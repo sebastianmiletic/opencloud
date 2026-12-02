@@ -4,14 +4,14 @@ Open **Sports** from the top bar. Use **Games** to see live fixtures, upcoming g
 
 ## Coverage
 
-- Football fixtures, live scores, and streams come from Camel. The featured slot prioritizes major live fixtures, then falls back to an upcoming match.
+- Football fixtures, live scores, and streams come from Camel. The hero rotates through major live fixtures and upcoming games.
 - Basketball, American football, ice hockey, and baseball fixtures and scores come from ESPN for supported leagues. Available video is indicated on individual games.
 - The standings button opens the selected competition where ESPN has a table. From the live player it opens the table for the current match.
 - ESPN publishes different video coverage across leagues and regions. Available game highlights are listed first, with analysis labeled separately. Highlight playback uses ESPN's public video file through OpenCloud’s own player.
 
 ## Playback
 
-Live football opens in a full-window player with sound enabled. If a browser blocks audible autoplay, use **Play**. The player offers pause, mute, fullscreen, standings, and source selection when multiple feeds exist. Minimize returns you to browsing while the stream continues. Closing playback releases the stream.
+Live football opens in a full-window player with sound enabled. If a browser blocks audible autoplay, use **Play**. The header provides Back, stream sources, and competition standings. Use the timeline to rewind within the feed’s available window and **Go live** to catch up. Back returns to the Sports page and releases the stream.
 
 Game search covers live and upcoming football fixtures in the provider’s current and next two UTC match days. Upcoming matches open their fixture details. Match times display in your local time zone.
 

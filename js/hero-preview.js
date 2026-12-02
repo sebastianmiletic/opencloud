@@ -58,17 +58,19 @@ export function createHeroPreview(section, getCurrentItem) {
   let run = 0;
   let scheduled = false;
   let dismissed = false;
+  let mostlyVisible = false;
 
   function stop() {
     clearTimeout(timer);
     run++;
     scheduled = false;
     panel.hidden = true;
+    section.classList.remove('has-preview');
     panel.replaceChildren();
   }
 
   function canPreview() {
-    return !document.hidden && !section.closest('.hidden') &&
+    return mostlyVisible && !document.hidden && !section.closest('.hidden') &&
       !document.querySelector('.modal:not(.hidden), .player-overlay:not(.hidden), dialog[open]');
   }
 
@@ -96,17 +98,19 @@ export function createHeroPreview(section, getCurrentItem) {
 
     const frame = document.createElement('iframe');
     const url = new URL(`/embed/${video.key}`, TRAILER_ORIGIN);
-    for (const [key, value] of Object.entries({ autoplay: '1', mute: '1', playsinline: '1', rel: '0' })) {
+    for (const [key, value] of Object.entries({ autoplay: '1', mute: '1', playsinline: '1', controls: '0',
+      disablekb: '1', fs: '0', iv_load_policy: '3', rel: '0' })) {
       url.searchParams.set(key, value);
     }
     if (/^https?:\/\//.test(location.origin)) url.searchParams.set('origin', location.origin);
     frame.title = `${item.title || item.name || 'Featured title'} · ${video.label}`;
     frame.referrerPolicy = 'strict-origin-when-cross-origin';
-    frame.allow = 'autoplay; encrypted-media; fullscreen; picture-in-picture';
-    frame.setAttribute('allowfullscreen', '');
+    frame.allow = 'autoplay; encrypted-media';
+    frame.tabIndex = -1;
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
     frame.src = url.href;
-    panel.append(top, frame);
+    panel.append(frame, top);
+    section.classList.add('has-preview');
     panel.hidden = false;
   }
 
@@ -134,7 +138,10 @@ export function createHeroPreview(section, getCurrentItem) {
     event.stopImmediatePropagation();
     closeFromKeyboard();
   }, true);
-  new IntersectionObserver(([entry]) => { if (!entry.isIntersecting) stop(); }).observe(section);
+  new IntersectionObserver(([entry]) => {
+    mostlyVisible = entry.intersectionRatio >= 0.51;
+    if (!mostlyVisible) stop();
+  }, { threshold: [0, 0.51] }).observe(section);
   const home = section.closest('#homeView');
   if (home) new MutationObserver(() => { if (!canPreview()) stop(); }).observe(home, {
     attributes: true, attributeFilter: ['class']

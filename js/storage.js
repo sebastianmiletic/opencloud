@@ -6,7 +6,7 @@ import {
   fetchUserSettings, saveUserSettings as syncSaveSettings,
   fetchFolders, saveFolders as syncSaveFolders,
   fetchWatchSessions, recordWatchSession as syncRecordSession,
-  updateProfile, fetchDataTombstones, syncDataTombstones, clearDataTombstone, backupMyUserData
+  fetchProfile, updateProfile, fetchDataTombstones, syncDataTombstones, clearDataTombstone, backupMyUserData
 } from './sync.js';
 import { getCurrentAuthUser } from './auth.js';
 import {
@@ -66,6 +66,7 @@ function loadLocalCache(userId) {
   _cache.progress = readLocalJson(_activeLocalPrefix + 'progress', {});
   _cache.folders = readLocalJson(_activeLocalPrefix + 'folders', []);
   _cache.settings = readLocalJson(_activeLocalPrefix + 'settings', null);
+  _cache.profile = readLocalJson(_activeLocalPrefix + 'profile', null);
   _cache.tombstones = readLocalJson(_activeLocalPrefix + 'tombstones', []);
 
   // One-time import of the old unscoped cache, but only for the account that created it.
@@ -107,6 +108,7 @@ function persistLocalCache() {
     localStorage.setItem(_activeLocalPrefix + 'folders', JSON.stringify(_cache.folders));
     localStorage.setItem(_activeLocalPrefix + 'tombstones', JSON.stringify(_cache.tombstones));
     if (_cache.settings) localStorage.setItem(_activeLocalPrefix + 'settings', JSON.stringify(_cache.settings));
+    if (_cache.profile) localStorage.setItem(_activeLocalPrefix + 'profile', JSON.stringify(_cache.profile));
     if (_pendingLegacyMigrationKey) {
       localStorage.setItem(_pendingLegacyMigrationKey, new Date().toISOString());
       _pendingLegacyMigrationKey = null;
@@ -158,10 +160,12 @@ export async function initStorage() {
     fetchUserSettings(userId),
     fetchFolders(userId),
     fetchDataTombstones(userId),
-    backupMyUserData()
+    backupMyUserData(),
+    fetchProfile(userId)
   ]);
 
-  const [collectionRes, historyRes, progressRes, settingsRes, foldersRes, tombstonesRes] = results;
+  const [collectionRes, historyRes, progressRes, settingsRes, foldersRes, tombstonesRes, , profileRes] = results;
+  if (profileRes?.status === 'fulfilled' && profileRes.value) _cache.profile = profileRes.value;
 
   const collection = collectionRes.status === 'fulfilled' ? collectionRes.value : [];
   const history    = historyRes.status    === 'fulfilled' ? historyRes.value    : [];
@@ -505,18 +509,11 @@ export function getLocalProfile() {
 }
 
 export async function saveLocalProfile(profile) {
+  const userId = getUserId();
+  if (!userId || !await updateProfile(userId, profile)) return false;
+  if (getUserId() !== userId) return false;
   _cache.profile = { ..._cache.profile, ...profile };
   persistLocalCache();
-  const userId = getUserId();
-  if (userId) {
-    const updates = {};
-    if (profile.username !== undefined) updates.username = profile.username;
-    if (profile.avatar_url !== undefined) updates.avatar_url = profile.avatar_url;
-    if (profile.avatar_color !== undefined) updates.avatar_color = profile.avatar_color;
-    if (Object.keys(updates).length > 0) {
-      await updateProfile(userId, updates);
-    }
-  }
   return true;
 }
 

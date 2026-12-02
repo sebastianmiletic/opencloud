@@ -1,17 +1,19 @@
 import { fetchSports } from './sports-api.js';
-import { filterSportsMatches, isMainFootballMatch, normalizeSportsMatches, sportsStreams, sportsStreamLabel, sportsCompetitionColors, crestVerticalOffset, selectFeaturedSportsMatch } from './sports-data.js';
+import { filterSportsMatches, isMainFootballMatch, normalizeSportsMatches, sportsStreams, sportsStreamLabel, sportsCompetitionColors, crestVerticalOffset, selectFeaturedSportsMatches } from './sports-data.js';
 import { createSportsPlayback } from './sports-playback.js';
 import { fetchSportsContent, getStandingsLeague, initSportsStandings, standingsLeagueForMatch, standingsLeagues } from './sports-standings.js';
 import { groupFixtureLeagues, highlightLeagues, highlightVideoSource, readHighlights, readScoreboard, sportsCatalog } from './sports-catalog.js';
 import { createSportsPicker } from './sports-picker.js';
 import { sportsIcon } from './sports-icons.js';
+import { bindSportsTimeline } from './sports-timeline.js';
 
 let initialized = false;
 const scheduleCache = new Map();
+const scheduleRequests = new Map();
 const crestOffsets = new Map();
 const CACHE_MS = 60000;
 const SCHEDULE_DAYS = [0, 1, 2];
-const BOARD_DAYS = [-1, ...SCHEDULE_DAYS];
+const BOARD_DAYS = [...SCHEDULE_DAYS, -1];
 const utcDate = (offset = 0) => {
   const day = new Date(); day.setUTCDate(day.getUTCDate() + offset);
   return day.toISOString().slice(0, 10);
@@ -27,12 +29,29 @@ function mergeMatches(groups) {
 }
 
 async function loadMatchDay(offset, { force = false, signal } = {}) {
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   const date = utcDate(offset);
   const cached = scheduleCache.get(date);
   if (!force && cached && Date.now() - cached.loadedAt < CACHE_MS) return cached.matches;
-  const data = await fetchSports('schedule', { date: date.replace(/-/g, '') }, signal);
-  const matches = normalizeSportsMatches(data).filter(isMainFootballMatch).map(match => ({ ...match, scheduleDate: date }));
-  scheduleCache.set(date, { matches, loadedAt: Date.now() });
+
+  // Warm-up, the board, and search can all need the same day.
+  if (!scheduleRequests.has(date)) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 12000);
+    const request = fetchSports('schedule', { date: date.replace(/-/g, '') }, controller.signal).then(data => {
+      const matches = normalizeSportsMatches(data).filter(isMainFootballMatch).map(match => ({ ...match, scheduleDate: date }));
+      if (scheduleCache.size >= 7) scheduleCache.delete(scheduleCache.keys().next().value);
+      scheduleCache.set(date, { matches, loadedAt: Date.now() });
+      return matches;
+    }).finally(() => {
+      clearTimeout(timeout);
+      scheduleRequests.delete(date);
+    });
+    scheduleRequests.set(date, request);
+  }
+
+  const matches = await scheduleRequests.get(date);
+  if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
   return matches;
 }
 
@@ -96,6 +115,7 @@ export function initLiveGames() {
   const featureMatch = document.getElementById('sportsFeaturedMatch');
   const featureDetail = document.getElementById('sportsFeaturedDetail');
   const featureAction = document.getElementById('sportsFeaturedAction');
+  const featureDots = document.getElementById('sportsFeatureDots');
   const refresh = document.getElementById('liveGamesRefresh');
   const updated = document.getElementById('liveGamesUpdated');
   const matchDetails = document.getElementById('sportsMatchDetails');
@@ -110,8 +130,7 @@ export function initLiveGames() {
   detailsClips.prepend(sportsIcon('play'));
   clipClose.append(sportsIcon('close'));
   for (const [id, icon] of [['sportsBrowseStandings', 'standings'], ['sportsPlayerStandings', 'standings'],
-    ['liveGamesRefresh', 'refresh'], ['sportsStandingsClose', 'close'], ['sportsPlayerClose', 'close'],
-    ['sportsFullscreen', 'fullscreen'], ['sportsMinimize', 'minimize']]) {
+    ['liveGamesRefresh', 'refresh'], ['sportsStandingsClose', 'close'], ['sportsFullscreen', 'fullscreen']]) {
     const button = document.getElementById(id);
     button.querySelector('i')?.replaceWith(sportsIcon(icon));
   }
@@ -123,17 +142,18 @@ export function initLiveGames() {
   const retry = document.getElementById('sportsRetry');
   const playButton = document.getElementById('sportsPlay');
   const pauseButton = document.getElementById('sportsPause');
-  const sound = document.getElementById('sportsSound');
   const playbackStatus = document.getElementById('sportsPlaybackStatus');
-  const closePlayer = document.getElementById('sportsPlayerClose');
-  const resumePlayer = document.getElementById('sportsResume');
-  const resumeTitle = document.getElementById('sportsResumeTitle');
+  const closePlayer = document.getElementById('sportsPlayerBack');
   let matches = [], active = false, stale = false, timer = null, loadedAt = 0;
   let scheduleController = null, loading = false, selected = null, streams = [];
   let selection = 0, streamController = null;
   let resumeOnReturn = false;
   let artworkKey = '';
   let featuredMatch = null;
+  let featuredItems = [];
+  let featureKey = '';
+  let featureTimer = null;
+  bindSportsTimeline(video, document.getElementById('sportsSeek'), document.getElementById('sportsGoLive'));
 
   const playback = createSportsPlayback({ video, monitorProgress: () => !document.hidden,
     onSourceChange(index) { source.value = String(index); },
@@ -210,14 +230,10 @@ export function initLiveGames() {
     return slot;
   }
 
-  function updateSound() {
-    const audible = !video.muted && video.volume > 0;
-    sound.setAttribute('aria-pressed', String(audible));
-    sound.setAttribute('aria-label', audible ? 'Mute sound' : 'Enable sound');
-    sound.querySelector('span').textContent = audible ? 'Sound on' : 'Sound off';
-    sound.querySelector('svg, i')?.replaceWith(sportsIcon(audible ? 'sound' : 'muted'));
-  }
-  video.addEventListener('volumechange', updateSound); updateSound();
+  video.addEventListener('volumechange', () => {
+    if (video.muted) video.muted = false;
+    if (video.volume === 0) video.volume = 1;
+  });
 
   function updatePause() {
     pauseButton.disabled = video.readyState < 2 || video.ended;
@@ -235,18 +251,8 @@ export function initLiveGames() {
   function showPlayer() {
     if (!selected) return;
     player.classList.remove('hidden');
-    resumePlayer.classList.add('hidden');
     document.body.classList.add('sports-expanded');
     closePlayer.focus({ preventScroll: true });
-  }
-
-  function minimizePlayer() {
-    if (!selected) return;
-    standings.close(false);
-    player.classList.add('hidden');
-    document.body.classList.remove('sports-expanded');
-    resumePlayer.classList.remove('hidden');
-    resumePlayer.focus({ preventScroll: true });
   }
 
   function stopWatching(restoreFocus = false) {
@@ -256,7 +262,6 @@ export function initLiveGames() {
     streamController?.abort(); streamController = null;
     playback.stop();
     player.classList.add('hidden');
-    resumePlayer.classList.add('hidden');
     playButton.classList.add('hidden');
     document.body.classList.remove('sports-expanded');
     const previous = selected;
@@ -310,12 +315,29 @@ export function initLiveGames() {
     return `${dayLabel(match)}, ${time}`;
   }
 
-  function renderFeatured() {
-    featuredMatch = view === 'games' ? selectFeaturedSportsMatch(visibleMatches()) : null;
+  function renderFeatured(preferredId = featuredMatch?.id) {
+    featuredItems = view === 'games' ? selectFeaturedSportsMatches(visibleMatches()) : [];
+    featuredMatch = featuredItems.find(match => match.id === preferredId) || featuredItems[0];
     feature.classList.toggle('hidden', !featuredMatch);
     if (!featuredMatch) return;
-
+    const key = featuredItems.map(match => `${match.id}:${match.phase}`).join('|');
+    if (key !== featureKey) {
+      featureKey = key;
+      featureDots.replaceChildren(...featuredItems.map(match => {
+        const button = element('button', 'hero-dot');
+        button.type = 'button';
+        button.setAttribute('aria-label', `${match.live ? 'Live' : 'Upcoming'}: ${match.home} vs ${match.away}`);
+        button.addEventListener('click', () => renderFeatured(match.id));
+        return button;
+      }));
+    }
+    featureDots.hidden = featuredItems.length < 2;
     const match = featuredMatch;
+    [...featureDots.children].forEach((button, index) => {
+      const selected = featuredItems[index].id === match.id;
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
     const score = matchScore(match);
     applyCompetitionColors(featureArt, match.competition);
     const nextArtworkKey = [match.id, match.home, match.away, match.homeLogo, match.awayLogo, score].join('|');
@@ -374,14 +396,19 @@ export function initLiveGames() {
   const leagueKey = match => standingsLeagueForMatch(match) || match.competitionId;
   const sportMatches = () => sport.id === 'soccer' ? matches : extraGames.get(sport.id)?.matches || [];
   const visibleMatches = () => sportMatches().filter(match => !league.value || leagueKey(match) === league.value);
+  let leagueLabels = new Map();
 
-  function syncLeagueFilter() {
+  function syncLeagueFilter(keepSelection = false) {
     const supported = standingsLeagues.filter(item => item.sport === sport.id);
     const leagues = new Map(sportMatches().map(match => [leagueKey(match), match.competition]));
     for (const item of supported) {
       if (view === 'highlights' || sport.id !== 'soccer') leagues.set(item.id, item.name);
     }
-    if (league.value && !leagues.has(league.value)) league.setValue('');
+    if (league.value && !leagues.has(league.value)) {
+      if (keepSelection && leagueLabels.has(league.value)) leagues.set(league.value, leagueLabels.get(league.value));
+      else if (!keepSelection) league.setValue('');
+    }
+    leagueLabels = leagues;
     league.setOptions([{ id: '', name: 'All leagues' }, ...[...leagues.entries()]
       .sort((a, b) => a[1].localeCompare(b[1])).map(([id, name]) => ({ id, name }))]);
     board.hidden = view !== 'games';
@@ -424,7 +451,8 @@ export function initLiveGames() {
     });
     const unavailable = sport.id !== 'soccer' && extraGames.get(sport.id)?.error;
     board.replaceChildren(...(shelves.length ? shelves : [element('p', 'live-games-empty',
-      unavailable ? 'Could not load games. Try refreshing.' : league.value ? 'No games for this league.' : 'No games scheduled.')]));
+      board.getAttribute('aria-busy') === 'true' ? 'Checking fixtures…' :
+        unavailable ? 'Could not load games. Try refreshing.' : league.value ? 'No games for this league.' : 'No games scheduled.')]));
     if (focusedId) board.querySelector(`[data-live-match-id="${focusedId}"]`)?.focus({ preventScroll: true });
   }
 
@@ -596,32 +624,35 @@ export function initLiveGames() {
     highlightsBoard.setAttribute('aria-busy', 'true');
     if (!loading) updated.textContent = '';
     const ids = league.value ? [league.value] : sport.id === 'soccer' ? highlightLeagues : sport.leagues.map(([id]) => id);
+    const shelves = new Map();
     try {
       const results = await Promise.allSettled(ids.map(async id => {
         const item = getStandingsLeague(id);
-        return item ? readHighlights(await fetchSportsContent('highlights', id, { signal: controller.signal }), item) : [];
-      }));
-      if (highlightRequest !== controller || view !== 'highlights') return;
-      const groups = results.flatMap(result => result.status === 'fulfilled' && result.value.length ? [result.value] : []);
-      const failed = results.every(result => result.status === 'rejected');
-      if (!groups.length) {
-        status.textContent = failed ? 'Could not load videos. Try refreshing.' :
-          league.value ? 'No videos available for this league.' : 'No videos available for this sport.';
-      } else {
+        const clips = item ? readHighlights(await fetchSportsContent('highlights', id, { signal: controller.signal }), item) : [];
+        if (!clips.length || highlightRequest !== controller || controller.signal.aborted || view !== 'highlights') return;
+        const items = clips.sort((a, b) => Number(b.isHighlight) - Number(a.isHighlight) ||
+          b.published - a.published).slice(0, league.value ? 16 : 4);
+        const shelf = element('section', 'sports-shelf');
+        shelf.dataset.league = id;
+        const grid = element('div', 'sports-clip-grid');
+        grid.append(...items.map(highlightCard));
+        shelf.append(element('h3', '', item.name), grid);
         status.classList.add('sr-only');
         status.textContent = '';
-        for (const clips of groups) {
-          const items = clips.sort((a, b) => Number(b.isHighlight) - Number(a.isHighlight) ||
-            b.published - a.published).slice(0, league.value ? 16 : 4);
-          const shelf = element('section', 'sports-shelf');
-          shelf.dataset.league = clips[0].leagueId;
-          const grid = element('div', 'sports-clip-grid');
-          grid.append(...items.map(highlightCard));
-          shelf.append(element('h3', '', clips[0].league), grid);
-          highlightsBoard.append(shelf);
-        }
+        const next = ids.slice(ids.indexOf(id) + 1).find(other => shelves.has(other));
+        highlightsBoard.insertBefore(shelf, shelves.get(next) || null);
+        shelves.set(id, shelf);
+      }));
+      if (highlightRequest !== controller || view !== 'highlights') return;
+      const failed = results.every(result => result.status === 'rejected');
+      if (!shelves.size) {
+        status.textContent = failed ? 'Could not load videos. Try refreshing.' :
+          league.value ? 'No videos available for this league.' : 'No videos available for this sport.';
       }
-      if (!failed) { highlightKey = key; highlightsLoadedAt = Date.now(); }
+      if (results.every(result => result.status === 'fulfilled')) {
+        highlightKey = key;
+        highlightsLoadedAt = Date.now();
+      }
     } finally {
       clearTimeout(timeout);
       if (highlightRequest === controller) highlightsBoard.setAttribute('aria-busy', 'false');
@@ -642,17 +673,27 @@ export function initLiveGames() {
     board.setAttribute('aria-busy', 'true');
     if (!existing?.matches.length) showLoading();
     updated.textContent = 'Checking…';
+    const available = [];
+    const current = () => contentRequest === controller && sport === currentSport && view === 'games';
     try {
       const sets = await Promise.allSettled(currentSport.leagues.flatMap(([id]) => {
         const dates = ['nba', 'nhl'].includes(id) ? [undefined, utcDate(0).replace(/-/g, '')] : [undefined];
-        return dates.map(async date => readScoreboard(
-          await fetchSportsContent('scores', id, { date, signal: controller.signal }), getStandingsLeague(id)));
+        return dates.map(async date => {
+          const scores = readScoreboard(
+            await fetchSportsContent('scores', id, { date, signal: controller.signal }), getStandingsLeague(id));
+          available.push(scores);
+          if (!current() || !scores.length || controller.signal.aborted) return;
+          extraGames.set(currentSport.id, { matches: mergeMatches(available), error: false });
+          syncLeagueFilter(true);
+          renderGames();
+        });
       }));
-      if (contentRequest !== controller || sport !== currentSport || view !== 'games') return;
+      if (!current()) return;
       const failed = sets.every(result => result.status === 'rejected');
-      const fresh = mergeMatches(sets.flatMap(result => result.status === 'fulfilled' ? [result.value] : []));
-      extraGames.set(currentSport.id, { matches: failed ? existing?.matches || [] : fresh, error: failed, loadedAt: Date.now() });
+      extraGames.set(currentSport.id, { matches: failed ? existing?.matches || [] : mergeMatches(available),
+        error: failed, loadedAt: Date.now() });
       updated.textContent = failed ? 'Games unavailable' : '';
+      board.setAttribute('aria-busy', 'false');
       syncLeagueFilter();
       renderGames();
     } finally {
@@ -674,29 +715,48 @@ export function initLiveGames() {
     const signal = scheduleController.signal;
     loading = true; refresh.disabled = true; board.setAttribute('aria-busy', 'true');
     updated.textContent = 'Checking…';
+    const days = BOARD_DAYS.map(offset => ({ offset, date: utcDate(offset) }));
+    const cached = days.map(({ date }) => scheduleCache.get(date)?.matches).filter(Boolean);
+    if (!matches.length && cached.length) {
+      matches = mergeMatches(cached);
+      stale = !days.some(({ offset, date }) => offset === 0 && Date.now() - (scheduleCache.get(date)?.loadedAt || 0) < CACHE_MS);
+      syncLeagueFilter(true);
+      renderGames();
+    }
     if (!matches.length) showLoading();
-    try {
-      const settled = await Promise.allSettled(BOARD_DAYS.map(offset => loadMatchDay(offset, { force, signal })));
-      if (signal.aborted || !active) return;
-      const available = [];
-      settled.forEach((result, index) => {
-        if (result.status === 'fulfilled') available.push(result.value);
-        else {
-          const cached = scheduleCache.get(utcDate(BOARD_DAYS[index]));
-          if (cached) available.push(cached.matches);
-        }
+    const fresh = new Map();
+    const visibleFootball = () => active && !signal.aborted && sport.id === 'soccer' && view === 'games';
+    function publishSchedule(final = false) {
+      const available = days.flatMap(({ offset, date }) => {
+        const day = fresh.get(offset) || scheduleCache.get(date)?.matches;
+        return day ? [day] : [];
       });
-      if (!settled.some(result => result.status === 'fulfilled')) {
-        throw settled.find(result => result.status === 'rejected')?.reason || new Error('Live games are unavailable.');
-      }
       matches = mergeMatches(available);
-      loadedAt = Date.now(); stale = settled.some(result => result.status === 'rejected');
-      if (sport.id === 'soccer' && view === 'games') {
-        updated.dataset.stale = String(stale);
-        updated.textContent = stale ? 'Some fixtures unavailable' : `Updated ${new Date(loadedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-        syncLeagueFilter();
+      stale = !fresh.has(0) && Date.now() - (scheduleCache.get(days[0].date)?.loadedAt || 0) >= CACHE_MS;
+      if (visibleFootball()) {
+        syncLeagueFilter(!final);
         renderGames();
       }
+    }
+    try {
+      const settled = await Promise.allSettled(days.map(async ({ offset }) => {
+        const day = await loadMatchDay(offset, { force, signal });
+        if (signal.aborted || !active) return;
+        fresh.set(offset, day);
+        if (day.length || matches.length) publishSchedule();
+      }));
+      if (signal.aborted || !active) return;
+      if (!fresh.size) {
+        throw settled.find(result => result.status === 'rejected')?.reason || new Error('Live games are unavailable.');
+      }
+      loadedAt = Date.now();
+      if (visibleFootball()) {
+        const partial = fresh.size !== days.length;
+        updated.dataset.stale = String(partial);
+        updated.textContent = partial ? 'Some fixtures unavailable' : `Updated ${new Date(loadedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+        board.setAttribute('aria-busy', 'false');
+      }
+      publishSchedule(true);
       const current = selected && matches.find(match => match.id === selected.id);
       if (current) {
         selected = current;
@@ -727,8 +787,6 @@ export function initLiveGames() {
     player.dataset.state = 'loading';
     const title = `${match.home} vs ${match.away}`;
     document.getElementById('sportsPlayerTitle').textContent = title;
-    resumeTitle.textContent = title;
-    resumePlayer.setAttribute('aria-label', `Return to live game: ${title}`);
     showPlayer();
     document.getElementById('sportsPlayerLeague').textContent = `${match.competition} · ${match.statusLabel}`;
     playbackStatus.textContent = 'Finding available streams…'; playbackStatus.dataset.state = 'loading';
@@ -737,7 +795,7 @@ export function initLiveGames() {
     source.replaceChildren(); source.disabled = true; document.getElementById('sportsSourceField').classList.add('hidden');
     video.muted = false;
     if (video.volume === 0) video.volume = 1;
-    updateSound(); renderGames();
+    renderGames();
     try {
       const available = sportsStreams(await fetchSports('streams', { matchId: match.id }, streamController.signal));
       if (run !== selection) return;
@@ -747,7 +805,7 @@ export function initLiveGames() {
         const option = element('option', '', sportsStreamLabel(stream, index)); option.value = String(index); source.append(option);
       });
       source.disabled = streams.length < 2;
-      document.getElementById('sportsSourceField').classList.toggle('hidden', streams.length < 2);
+      document.getElementById('sportsSourceField').classList.toggle('hidden', !streams.length);
       await playback.start(streams);
     } catch (error) {
       if (run !== selection) return;
@@ -840,9 +898,16 @@ export function initLiveGames() {
     const visible = !section.classList.contains('hidden') && !document.body.classList.contains('player-active');
     if (visible === active) return;
     active = visible; clearInterval(timer); timer = null;
+    clearInterval(featureTimer); featureTimer = null;
     if (active) {
       void refreshGames();
       timer = setInterval(() => void refreshGames(view === 'games'), CACHE_MS);
+      featureTimer = setInterval(() => {
+        if (document.hidden || view !== 'games' || featuredItems.length < 2 ||
+            feature.matches(':hover, :focus-within') || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+        const index = featuredItems.findIndex(match => match.id === featuredMatch?.id);
+        renderFeatured(featuredItems[(index + 1) % featuredItems.length].id);
+      }, 6500);
     } else {
       contentRequest?.abort(); contentRequest = null;
       highlightRequest?.abort(); highlightRequest = null;
@@ -851,6 +916,13 @@ export function initLiveGames() {
       refresh.disabled = false; board.setAttribute('aria-busy', 'false');
     }
   }
+
+  const sportsTab = document.querySelector('.nav-btn[data-tab="sports"]');
+  const warmSchedule = () => {
+    if (!active && !document.hidden) void loadMatchDay(0).catch(() => {});
+  };
+  sportsTab?.addEventListener('pointerenter', warmSchedule);
+  sportsTab?.addEventListener('focus', warmSchedule);
 
   const visibilityObserver = new MutationObserver(activate);
   visibilityObserver.observe(section, { attributes: true, attributeFilter: ['class'] });
@@ -907,23 +979,22 @@ export function initLiveGames() {
     tabs.find(tab => tab.dataset.sportsView === 'highlights').focus();
   });
   closePlayer.addEventListener('click', () => stopWatching(true));
-  document.getElementById('sportsMinimize').addEventListener('click', minimizePlayer);
-  resumePlayer.addEventListener('click', showPlayer);
   retry.addEventListener('click', () => { if (selected) void watch(selected); });
   playButton.addEventListener('click', () => void playback.play());
-  sound.addEventListener('click', () => {
-    const audible = !video.muted && video.volume > 0;
-    video.muted = audible;
-    if (!audible && video.volume === 0) video.volume = 1;
-    updateSound();
-  });
   source.addEventListener('change', () => { if (streams[Number(source.value)]) void playback.start(streams, Number(source.value)); });
   document.getElementById('sportsFullscreen').addEventListener('click', async () => {
     try {
-      if (video.requestFullscreen) await video.requestFullscreen();
+      if (document.fullscreenElement === player) await document.exitFullscreen();
+      else if (player.requestFullscreen) await player.requestFullscreen();
       else if (video.webkitEnterFullscreen) video.webkitEnterFullscreen();
       else playbackStatus.textContent = 'Fullscreen is unavailable on this device.';
     } catch { playbackStatus.textContent = 'Could not enter fullscreen.'; }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    const fullscreen = document.fullscreenElement === player;
+    const button = document.getElementById('sportsFullscreen');
+    button.setAttribute('aria-pressed', String(fullscreen));
+    button.setAttribute('aria-label', fullscreen ? 'Exit fullscreen' : 'Fullscreen live game');
   });
   syncLeagueFilter();
   activate();

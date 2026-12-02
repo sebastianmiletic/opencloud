@@ -192,29 +192,6 @@ body.sports-expanded #appContainer { visibility: hidden; pointer-events: none; }
 .sports-player-actions { display: flex; gap: 0.4rem; flex: 0 0 auto; }
 .sports-video-wrap { position: relative; flex: 1 1 0; min-height: 0; overflow: hidden; background: oklch(0.105 0.004 265); }
 .sports-video { display: block; width: 100%; height: 100%; object-fit: contain; }
-.sports-resume {
-  position: fixed;
-  z-index: 160;
-  right: max(1rem, env(safe-area-inset-right));
-  bottom: max(1rem, env(safe-area-inset-bottom));
-  display: flex;
-  align-items: center;
-  gap: 0.65rem;
-  max-width: min(24rem, calc(100vw - 2rem));
-  padding: 0.65rem 0.95rem;
-  border: 1px solid var(--border-hover);
-  border-radius: 999px;
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  box-shadow: var(--shadow-md);
-  font: 650 0.8rem/1.35 Inter, system-ui, sans-serif;
-  cursor: pointer;
-}
-body.player-active .sports-resume { display: none; }
-.sports-resume:hover { background: var(--bg-hover); }
-.sports-resume #sportsResumeTitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sports-resume-dot { flex: 0 0 0.42rem; width: 0.42rem; height: 0.42rem; border-radius: 50%; background: oklch(0.8 0.14 154); }
-
 .sports-video-placeholder { position: absolute; inset: 0; display: none; flex-direction: column; justify-content: center; align-items: center; gap: 0.875rem; padding: 1rem; color: oklch(0.72 0.008 265); pointer-events: none; }
 .sports-video-placeholder i { color: oklch(0.48 0.008 265); font-size: 1.5rem; }
 .sports-video-placeholder span { max-width: 45ch; text-align: center; font-size: 0.75rem; }
@@ -791,17 +768,6 @@ body:has(.sports-clip-player[open]) { overflow: hidden; }
   gap: 0.65rem;
 }
 .sports-player-identity > div { min-width: 0; }
-.sports-player-live {
-  flex-shrink: 0;
-  padding: 0.24rem 0.51rem;
-  border-radius: var(--control-pill);
-  background: oklch(0.51 0.2 21);
-  color: oklch(0.98 0.008 19);
-  font-size: 0.69rem;
-  font-weight: 760;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-}
 .sports-player-header h3 { color: inherit; font-size: clamp(0.85rem, 2vw, 1.3rem); }
 .sports-player-header p { color: oklch(0.82 0.018 264); }
 .sports-player-actions .live-games-icon-button, .sports-player .sports-control, .sports-player .sports-source-field select {
@@ -838,4 +804,57 @@ body:has(.sports-clip-player[open]) { overflow: hidden; }
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
   filter: drop-shadow(0 1px 3px oklch(0.12 0.015 264 / 0.9));
+}
+
+
+.sports-feature-dots {
+  position: absolute;
+  right: var(--page-gutter);
+  bottom: 1rem;
+  z-index: 1;
+}
+.sports-feature-dots[hidden] { display: none; }
+.sports-player-header .sports-player-identity > button { flex: none; color: inherit; }
+.sports-player-actions { align-items: center; }
+.sports-source-field select {
+  max-width: min(26vw, 9.5rem);
+  border-radius: var(--control-pill);
+}
+.sports-timeline {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex: 1 0 100%;
+}
+.sports-timeline input {
+  appearance: none;
+  width: 100%;
+  min-width: 0;
+  height: 1.35rem;
+  border-radius: 999px;
+  background: linear-gradient(to right, oklch(0.95 0.01 267) var(--played, 100%),
+    oklch(0.78 0.02 267 / 0.35) var(--played, 100%)) center / 100% 0.3rem no-repeat;
+  cursor: pointer;
+}
+.sports-timeline input:disabled { opacity: 0.45; cursor: default; }
+.sports-timeline input::-webkit-slider-thumb {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 50%;
+  background: oklch(0.95 0.01 267);
+}
+.sports-timeline input::-moz-range-thumb {
+  width: 1rem;
+  height: 1rem;
+  border: 0;
+  border-radius: 50%;
+  background: oklch(0.95 0.01 267);
+}
+.sports-timeline button { flex: 0 0 auto; min-width: 4.4rem; }
+.sports-player .sports-source-controls { margin-inline-start: auto; }
+.sports-source-controls #sportsFullscreen { color: oklch(0.96 0.012 268); }
+@media (max-width: 650px) {
+  .sports-feature-dots { position: relative; inset: auto; margin: 0.2rem var(--page-gutter) 0.5rem; justify-content: end; }
 }

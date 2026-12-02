@@ -7,8 +7,8 @@
   <meta name="referrer" content="no-referrer">
   <title>Open Cloud</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%23fff' d='M403.9 221.8c-5.5-57.9-54.9-103.2-114.3-103.2-46.5 0-86.6 27.6-105.2 67.3-5.5-1.1-11.2-1.7-17-1.7-47.5 0-86 38.5-86 86 0 5 .5 9.9 1.3 14.7C34.8 299.3 0 340.8 0 390c0 56.6 45.9 102.4 102.4 102.4h307.2C466.1 492.4 512 446.5 512 390c0-45.6-30.1-84.2-71.6-97.1 1.4-7.2 2.1-14.6 2.1-22.2 0-21.7-6.7-41.9-18.1-58.6l-20.7 9.7z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=40">
-  <link rel="stylesheet" href="sports.css?v=14">
+  <link rel="stylesheet" href="styles.css?v=41">
+  <link rel="stylesheet" href="sports.css?v=15">
 </head>
 <body>
   <a class="skip-link" href="#mainContent">Skip to content</a>
@@ -242,6 +242,7 @@
             </button>
           </div>
           <div class="match-art sports-feature-art" id="sportsFeaturedArt" aria-hidden="true"></div>
+          <div class="sports-feature-dots hero-dots" id="sportsFeatureDots" aria-label="Featured matches" role="group"></div>
         </section>
         <div class="sports-view-header">
           <h2 id="liveGamesTitle" tabindex="-1">Sports</h2>
@@ -526,38 +527,40 @@
     <div id="modalFolderDropdown" class="modal-folder-dropdown hidden"></div>
   </div>
 
-  <button type="button" class="sports-resume hidden" id="sportsResume" aria-controls="sportsPlayer">
-    <span class="sports-resume-dot" aria-hidden="true"></span><span id="sportsResumeTitle">Live game</span><i class="fas fa-expand" aria-hidden="true"></i>
-  </button>
-
   <section id="sportsPlayer" class="player-overlay sports-player hidden" data-manual-focus role="dialog" aria-modal="true" aria-labelledby="sportsPlayerTitle" data-state="idle">
     <div class="player-header-bar sports-player-header">
       <div class="sports-player-identity">
-        <span class="sports-player-live">Live</span>
+        <button type="button" class="live-games-icon-button" id="sportsPlayerBack" data-dialog-close aria-label="Back to Sports" title="Back to Sports">
+          <i class="fas fa-arrow-left" aria-hidden="true"></i>
+        </button>
         <div>
-        <p id="sportsPlayerLeague"></p>
-        <h3 id="sportsPlayerTitle">Live match</h3>
+          <p id="sportsPlayerLeague"></p>
+          <h3 id="sportsPlayerTitle">Live match</h3>
         </div>
       </div>
       <div class="sports-player-actions">
+        <label class="sports-source-field hidden" id="sportsSourceField">
+          <span class="sr-only">Video source</span><select id="sportsStream" aria-label="Video source" disabled></select>
+        </label>
         <button type="button" class="live-games-icon-button" id="sportsPlayerStandings" aria-label="Match competition standings" title="Match standings" aria-haspopup="dialog" aria-controls="sportsStandings"><i class="fas fa-table-list" aria-hidden="true"></i></button>
-        <button type="button" class="live-games-icon-button" id="sportsFullscreen" aria-label="Fullscreen live game" title="Fullscreen"><i class="fas fa-expand" aria-hidden="true"></i></button>
-        <button type="button" class="live-games-icon-button" id="sportsMinimize" aria-label="Minimize live game" title="Minimize live game"><i class="fas fa-window-minimize" aria-hidden="true"></i></button>
-        <button type="button" class="live-games-icon-button" id="sportsPlayerClose" data-dialog-close aria-label="Close live game player" title="Close player"><i class="fas fa-times" aria-hidden="true"></i></button>
       </div>
     </div>
     <div class="sports-video-wrap">
-      <video id="sportsVideo" class="sports-video" playsinline preload="none" aria-label="Live football video"></video>
+      <video id="sportsVideo" class="sports-video" playsinline preload="none" aria-label="Live match video"></video>
       <div class="sports-video-placeholder" aria-hidden="true"><i class="fas fa-futbol"></i><span id="sportsVideoMessage">Connecting to live video…</span></div>
-      <button type="button" class="sports-play-button hidden" id="sportsPlay" aria-label="Play live football"><i class="fas fa-play" aria-hidden="true"></i></button>
+      <button type="button" class="sports-play-button hidden" id="sportsPlay" aria-label="Play live match"><i class="fas fa-play" aria-hidden="true"></i></button>
     </div>
     <div class="sports-playback-footer">
       <p id="sportsPlaybackStatus" class="sports-playback-status" role="status"></p>
+      <div class="sports-timeline">
+        <label class="sr-only" for="sportsSeek">Live stream timeline</label>
+        <input type="range" id="sportsSeek" min="0" max="1" step="0.25" value="0" disabled>
+        <button type="button" class="sports-control" id="sportsGoLive" disabled>Live</button>
+      </div>
       <div class="sports-source-controls">
         <button type="button" class="sports-control" id="sportsPause" disabled>Pause</button>
-        <button type="button" class="sports-control" id="sportsSound" aria-label="Mute sound" aria-pressed="true"><i class="fas fa-volume-high" aria-hidden="true"></i><span>Sound on</span></button>
-        <label class="sports-source-field hidden" id="sportsSourceField"><span class="sr-only">Video source</span><select id="sportsStream" aria-label="Video source" disabled></select></label>
         <button type="button" class="sports-control hidden" id="sportsRetry"><i class="fas fa-rotate" aria-hidden="true"></i> Try again</button>
+        <button type="button" class="live-games-icon-button" id="sportsFullscreen" aria-label="Fullscreen live game" title="Fullscreen"><i class="fas fa-expand" aria-hidden="true"></i></button>
       </div>
     </div>
   </section>
@@ -794,7 +797,6 @@
         <h2><i class="fas fa-sliders"></i> Settings</h2>
         <div class="settings-tabs">
           <button type="button" class="settings-tab-btn active" data-tab="general">General</button>
-          <button type="button" class="settings-tab-btn" data-tab="themes">Themes</button>
           <button type="button" class="settings-tab-btn" data-tab="sources">Video Sources</button>
           <button type="button" class="settings-tab-btn" data-tab="blocker">Blocker</button>
           <button type="button" class="settings-tab-btn" data-tab="stats">Stats</button>
@@ -814,51 +816,6 @@
             <div class="form-group" style="display:flex;align-items:center;gap:0.75rem;">
               <input type="checkbox" id="settingsAutoPlay" checked style="width:auto;">
               <label for="settingsAutoPlay" style="margin-bottom:0;">Automatically play the next episode when the current episode ends</label>
-            </div>
-          </div>
-          <div class="settings-tab-panel hidden" data-panel="themes">
-            <div class="settings-section-heading">
-              <div>
-                <h3>Theme library</h3>
-                <p>Choose a cinematic palette. Changes apply immediately and stay on this device.</p>
-              </div>
-            </div>
-            <div class="theme-library" id="settingsThemeLibrary" role="radiogroup" aria-label="Application theme">
-              <button type="button" class="theme-option" data-theme-option="noir" role="radio" aria-checked="false">
-                <span class="theme-preview theme-preview-noir" aria-hidden="true"><span></span><span></span><span></span></span>
-                <span><strong>Noir</strong><small>Original high-contrast black</small></span>
-                <i class="fas fa-check" aria-hidden="true"></i>
-              </button>
-              <button type="button" class="theme-option" data-theme-option="graphite" role="radio" aria-checked="false">
-                <span class="theme-preview theme-preview-graphite" aria-hidden="true"><span></span><span></span><span></span></span>
-                <span><strong>Graphite</strong><small>Soft charcoal for long sessions</small></span>
-                <i class="fas fa-check" aria-hidden="true"></i>
-              </button>
-              <button type="button" class="theme-option" data-theme-option="midnight" role="radio" aria-checked="false">
-                <span class="theme-preview theme-preview-midnight" aria-hidden="true"><span></span><span></span><span></span></span>
-                <span><strong>Midnight</strong><small>Cool navy with a quiet blue accent</small></span>
-                <i class="fas fa-check" aria-hidden="true"></i>
-              </button>
-              <button type="button" class="theme-option" data-theme-option="ember" role="radio" aria-checked="false">
-                <span class="theme-preview theme-preview-ember" aria-hidden="true"><span></span><span></span><span></span></span>
-                <span><strong>Ember</strong><small>Warm cinema-inspired neutrals</small></span>
-                <i class="fas fa-check" aria-hidden="true"></i>
-              </button>
-              <button type="button" class="theme-option" data-theme-option="paper" role="radio" aria-checked="false">
-                <span class="theme-preview theme-preview-paper" aria-hidden="true"><span></span><span></span><span></span></span>
-                <span><strong>Paper</strong><small>Calm light theme for bright rooms</small></span>
-                <i class="fas fa-check" aria-hidden="true"></i>
-              </button>
-            </div>
-            <div class="setting-switch-row theme-shape-row">
-              <div>
-                <label for="settingsRoundedUI">Rounder UI</label>
-                <p>Uses larger corner radii and softer controls across the entire app.</p>
-              </div>
-              <label class="switch-control">
-                <input type="checkbox" id="settingsRoundedUI">
-                <span aria-hidden="true"></span>
-              </label>
             </div>
           </div>
           <div class="settings-tab-panel hidden" data-panel="sources">
@@ -924,18 +881,20 @@
           </div>
           <!-- Stats Panel -->
           <div class="settings-tab-panel hidden" data-panel="stats">
-            <div class="stats-dashboard" id="statsDashboard">
+            <div class="stats-dashboard" id="statsDashboard" aria-busy="false">
+              <p class="stats-note" id="statsStatus" role="status"></p>
+              <button class="btn btn-secondary hidden" type="button" id="statsRetry">Retry stats</button>
               <div class="stats-grid">
                 <div class="stats-card">
-                  <div class="stats-card-label">Total Hours Watched</div>
+                  <div class="stats-card-label">Time watched</div>
                   <div class="stats-card-value" id="statsTotalHours">0</div>
                 </div>
                 <div class="stats-card">
-                  <div class="stats-card-label">Movies Watched</div>
+                  <div class="stats-card-label">Movies started</div>
                   <div class="stats-card-value" id="statsMoviesCount">0</div>
                 </div>
                 <div class="stats-card">
-                  <div class="stats-card-label">TV Episodes</div>
+                  <div class="stats-card-label">TV episodes started</div>
                   <div class="stats-card-value" id="statsEpisodesCount">0</div>
                 </div>
                 <div class="stats-card">

@@ -1,15 +1,18 @@
 /** Open Cloud Settings */
 
 import { setAccountMenu } from './accessibility.js';
-import { getSettings, saveSettings, PROVIDERS, THEMES, applyDeviceClass, applyAppearanceSettings, getActiveProvider } from './config.js';
+import { getSettings, saveSettings, PROVIDERS, applyDeviceClass, applyAppearanceSettings, getActiveProvider } from './config.js';
 import { showToast } from './utils.js';
 import { initBlockerUI } from './blocker.js';
-import { getCurrentUser, getLocalProfile, saveLocalProfile } from './storage.js';
+import { getCurrentUser, getLocalProfile, getWatchProgress, saveLocalProfile } from './storage.js';
 import { getWatchSessions, aggregateStats } from './supabase.js';
+import { localDayKey } from './watch-stats.js';
+import { initUser, paintAccountAvatar } from './accounts.js';
 import { getUserEmail, updatePassword, updateEmail, deleteAccount } from './auth.js';
 
 let settings = getSettings();
 let currentSettingsTab = 'general';
+let statsRequest = 0;
 const providerHealthScores = new Map();
 
 const PRESET_COLORS = [
@@ -26,7 +29,6 @@ export function initSettings() {
   const cancel = document.getElementById('settingsCancel');
   const form = document.getElementById('settingsForm');
   const autoFailover = document.getElementById('settingsAutoFailover');
-  const roundedUI = document.getElementById('settingsRoundedUI');
 
   if (btn) btn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -51,22 +53,8 @@ export function initSettings() {
     showToast(autoFailover.checked ? 'Automatic failover enabled' : 'Automatic failover disabled', 'success');
   });
 
-  document.querySelectorAll('[data-theme-option]').forEach(option => {
-    option.addEventListener('click', () => {
-      const theme = option.dataset.themeOption;
-      if (!THEMES.includes(theme)) return;
-      settings = { ...getSettings(), theme };
-      saveSettings(settings);
-      renderThemeOptions();
-      showToast(`${option.querySelector('strong')?.textContent || 'Theme'} applied`, 'success');
-    });
-  });
-
-  roundedUI?.addEventListener('change', () => {
-    settings = { ...getSettings(), roundedUI: roundedUI.checked };
-    saveSettings(settings);
-    showToast(roundedUI.checked ? 'Rounder UI enabled' : 'Standard UI restored', 'success');
-  });
+  document.getElementById('statsRetry')?.addEventListener('click', renderStatsTab);
+  modal?.querySelector('.modal-overlay')?.addEventListener('click', () => modal.classList.add('hidden'));
 
   window.addEventListener('opencloud:provider-health', (event) => {
     const { provider, score, state } = event.detail || {};
@@ -93,15 +81,18 @@ export function initSettings() {
     avatarInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      if (!file.type.startsWith('image/')) {
-        showToast('Please select an image file', 'error');
+      if (!['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(file.type) || file.size > 1024 * 1024) {
+        showToast('Choose a PNG, JPEG, WebP, or GIF under 1 MB', 'error');
         return;
       }
-      // Convert to base64 (in production, upload to Supabase Storage)
       const reader = new FileReader();
-      reader.onload = (evt) => {
+      reader.onload = async (evt) => {
         const base64 = evt.target.result;
-        saveLocalProfile({ ...getLocalProfile(), avatar_url: base64 });
+        if (!await saveLocalProfile({ avatar_url: base64 })) {
+          showToast('Avatar could not be saved', 'error');
+          return;
+        }
+        initUser();
         initProfileAvatar();
         showToast('Avatar updated', 'success');
         window.dispatchEvent(new CustomEvent('profileUpdated'));
@@ -114,12 +105,16 @@ export function initSettings() {
   const presetsEl = document.getElementById('profileAvatarPresets');
   if (presetsEl) {
     presetsEl.innerHTML = PRESET_COLORS.map(color =>
-      `<div class="avatar-preset" data-color="${color}" style="background:${color};cursor:pointer;width:2rem;height:2rem;border-radius:50%;border:2px solid transparent;transition:border-color 0.15s;" title="${color}"></div>`
+      `<button type="button" class="avatar-preset" data-color="${color}" style="background:${color};width:2rem;height:2rem;border-radius:50%;border:2px solid transparent;" aria-label="Use avatar color ${color}"></button>`
     ).join('');
     presetsEl.querySelectorAll('.avatar-preset').forEach(p => {
-      p.addEventListener('click', () => {
+      p.addEventListener('click', async () => {
         const color = p.dataset.color;
-        saveLocalProfile({ ...getLocalProfile(), avatar_color: color });
+        if (!await saveLocalProfile({ avatar_color: color })) {
+          showToast('Color could not be saved', 'error');
+          return;
+        }
+        initUser();
         initProfileAvatar();
         showToast('Color updated', 'success');
       });
@@ -147,7 +142,7 @@ export function initSettings() {
       const email = input?.value?.trim();
       if (!email) { showToast('Enter a valid email', 'error'); return; }
       const { error } = await updateEmail(email);
-      if (!error) { showToast('Email updated', 'success'); input.value = ''; }
+      if (!error) { showToast('Check your inbox for the email change confirmation', 'success'); input.value = ''; }
       else showToast(error?.message || 'Failed to update email', 'error');
     });
   }
@@ -173,38 +168,15 @@ function switchSettingsTab(tab) {
   if (tab === 'blocker') {
     initBlockerUI();
   }
-  if (tab === 'themes') {
-    renderThemeOptions();
-  }
-}
-
-function renderThemeOptions() {
-  const activeTheme = getSettings().theme || 'noir';
-  document.querySelectorAll('[data-theme-option]').forEach(option => {
-    const selected = option.dataset.themeOption === activeTheme;
-    option.classList.toggle('active', selected);
-    option.setAttribute('aria-checked', String(selected));
-  });
 }
 
 export function openSettingsModal() {
   const modal = document.getElementById('settingsModal');
   const profile = getLocalProfile(getCurrentUser());
 
-  // Hydrate avatar + username
-  const profileAvatar = document.getElementById('profileAvatar');
+  initProfileAvatar();
   const profileUsername = document.getElementById('profileUsername');
-  if (profileAvatar) {
-    if (profile?.avatar_url) {
-      profileAvatar.innerHTML = `<img src="${profile.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--bg-tertiary);border:2px solid var(--border-color);">`;
-    } else {
-      profileAvatar.innerHTML = '';
-      profileAvatar.textContent = (profile?.username || getCurrentUser() || 'D').charAt(0).toUpperCase();
-      profileAvatar.style.background = profile?.avatar_color || 'var(--text-primary)';
-      profileAvatar.style.color = 'var(--bg-primary)';
-    }
-  }
-  if (profileUsername) profileUsername.value = profile?.username || '';
+  if (profileUsername) profileUsername.value = profile.username || getCurrentUser();
 
   // Hydrate account email
   const currentEmailEl = document.getElementById('accountCurrentEmail');
@@ -214,13 +186,10 @@ export function openSettingsModal() {
   const deviceSelect = document.getElementById('settingsDevice');
   const autoPlay = document.getElementById('settingsAutoPlay');
   const autoFailover = document.getElementById('settingsAutoFailover');
-  const roundedUI = document.getElementById('settingsRoundedUI');
 
   if (deviceSelect) deviceSelect.value = settings.device;
   if (autoPlay) autoPlay.checked = settings.autoPlay !== false;
   if (autoFailover) autoFailover.checked = settings.autoProviderFailover === true;
-  if (roundedUI) roundedUI.checked = settings.roundedUI === true;
-  renderThemeOptions();
 
   // Always re-render provider cards so they're fresh when the Sources tab is shown
   renderProviderCards();
@@ -298,7 +267,7 @@ async function saveSettingsFromForm() {
     return;
   }
 
-  if (currentSettingsTab === 'themes' || currentSettingsTab === 'sources' || currentSettingsTab === 'blocker' || currentSettingsTab === 'stats') {
+  if (currentSettingsTab === 'sources' || currentSettingsTab === 'blocker' || currentSettingsTab === 'stats') {
     // These tabs auto-save on interaction; just close the modal
     document.getElementById('settingsModal')?.classList.add('hidden');
     return;
@@ -307,8 +276,7 @@ async function saveSettingsFromForm() {
   const device = document.getElementById('settingsDevice')?.value || 'laptop';
   const autoPlay = document.getElementById('settingsAutoPlay')?.checked ?? true;
 
-  settings.device = device;
-  settings.autoPlay = autoPlay;
+  settings = { ...getSettings(), device, autoPlay };
 
   saveSettings(settings);
   
@@ -321,45 +289,53 @@ async function saveProfile() {
   const input = document.getElementById('profileUsername');
   const name = input?.value?.trim();
   if (!name) { showToast('Name cannot be empty', 'error'); return; }
-  const profile = getLocalProfile(getCurrentUser());
-  saveLocalProfile({ ...profile, username: name });
+  if (!await saveLocalProfile({ username: name })) {
+    showToast('Profile could not be saved', 'error');
+    return;
+  }
+  initUser();
   showToast('Profile updated', 'success');
-  window.dispatchEvent(new CustomEvent('profileUpdated'));
 }
 
 function initProfileAvatar() {
-  const profileAvatar = document.getElementById('profileAvatar');
-  const profile = getLocalProfile(getCurrentUser());
-  if (profileAvatar) {
-    if (profile?.avatar_url) {
-      profileAvatar.innerHTML = `<img src="${profile.avatar_url}" style="width:100%;height:100%;object-fit:cover;border-radius:50%;background:var(--bg-tertiary);border:2px solid var(--border-color);">`;
-    } else {
-      profileAvatar.innerHTML = '';
-      profileAvatar.textContent = (profile?.username || getCurrentUser() || 'D').charAt(0).toUpperCase();
-      profileAvatar.style.background = profile?.avatar_color || 'var(--text-primary)';
-      profileAvatar.style.color = 'var(--bg-primary)';
-    }
-  }
+  const profile = getLocalProfile();
+  paintAccountAvatar(document.getElementById('profileAvatar'), profile, profile.username || getCurrentUser());
 }
 
 /* ───── Stats Tab ───── */
 
 async function renderStatsTab() {
-  const sessions = await getWatchSessions(90);
-  const stats = aggregateStats(sessions);
-
-  const totalHours = document.getElementById('statsTotalHours');
-  const moviesCount = document.getElementById('statsMoviesCount');
-  const episodesCount = document.getElementById('statsEpisodesCount');
-  const streakEl = document.getElementById('statsStreak');
-
-  if (totalHours) totalHours.textContent = Math.round(stats.totalSeconds / 3600);
-  if (moviesCount) moviesCount.textContent = stats.movies;
-  if (episodesCount) episodesCount.textContent = stats.episodes;
-  if (streakEl) streakEl.innerHTML = `${stats.streak} <span style="font-size:0.75rem;font-weight:500;">days</span>`;
-
-  renderHeatmap(stats.daily);
-  renderDayBars(stats.dayOfWeek);
+  const run = ++statsRequest;
+  const status = document.getElementById('statsStatus');
+  const dashboard = document.getElementById('statsDashboard');
+  const retry = document.getElementById('statsRetry');
+  status.textContent = 'Loading your viewing activity…';
+  retry.classList.add('hidden');
+  dashboard.setAttribute('aria-busy', 'true');
+  try {
+    const sessions = await getWatchSessions(90, { strict: true });
+    if (run !== statsRequest) return;
+    const stats = aggregateStats(sessions);
+    const minutes = Math.floor(stats.totalSeconds / 60);
+    const elapsed = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
+      : minutes > 0 ? `${minutes}m` : `${stats.totalSeconds}s`;
+    document.getElementById('statsTotalHours').textContent = elapsed;
+    document.getElementById('statsMoviesCount').textContent = stats.movies;
+    document.getElementById('statsEpisodesCount').textContent = stats.episodes;
+    document.getElementById('statsStreak').textContent = `${stats.streak} ${stats.streak === 1 ? 'day' : 'days'}`;
+    const saved = Object.values(getWatchProgress()).filter(item => item.playbackSeconds > 0 ||
+      Object.values(item.episodes || {}).some(episode => episode?.playbackSeconds > 0)).length;
+    status.textContent = stats.totalSeconds > 0 ? 'Verified playback · Last 90 days'
+      : `No measured playback in the last 90 days.${saved ? ` Saved progress is available for ${saved} ${saved === 1 ? 'title' : 'titles'}.` : ''}`;
+    renderHeatmap(stats.daily);
+    renderDayBars(stats.dayOfWeek);
+  } catch {
+    if (run !== statsRequest) return;
+    status.textContent = 'Your viewing activity could not be loaded.';
+    retry.classList.remove('hidden');
+  } finally {
+    if (run === statsRequest) dashboard.setAttribute('aria-busy', 'false');
+  }
 }
 
 function renderHeatmap(daily) {
@@ -371,7 +347,7 @@ function renderHeatmap(daily) {
   for (let i = days - 1; i >= 0; i--) {
     const d = new Date(today);
     d.setDate(d.getDate() - i);
-    const key = d.toISOString().slice(0, 10);
+    const key = localDayKey(d);
     const minutes = (daily[key] || 0) / 60;
     let level = 0;
     if (minutes > 0) level = 1;
@@ -383,24 +359,7 @@ function renderHeatmap(daily) {
   }
   container.innerHTML = cells.join('');
 
-  // Simple tooltip on hover
-  container.querySelectorAll('.heatmap-cell').forEach(cell => {
-    cell.addEventListener('mouseenter', (e) => {
-      const text = e.target.getAttribute('title');
-      if (!text) return;
-      const tooltip = document.createElement('div');
-      tooltip.className = 'heatmap-tooltip';
-      tooltip.textContent = text;
-      tooltip.id = 'activeHeatmapTooltip';
-      document.body.appendChild(tooltip);
-      const rect = e.target.getBoundingClientRect();
-      tooltip.style.left = `${rect.left + rect.width / 2 - tooltip.offsetWidth / 2}px`;
-      tooltip.style.top = `${rect.top - tooltip.offsetHeight - 6}px`;
-    });
-    cell.addEventListener('mouseleave', () => {
-      document.getElementById('activeHeatmapTooltip')?.remove();
-    });
-  });
+
 }
 
 function renderDayBars(dayOfWeek) {
@@ -410,14 +369,14 @@ function renderDayBars(dayOfWeek) {
   const max = Math.max(...dayOfWeek, 1);
   container.innerHTML = days.map((label, i) => {
     const pct = Math.round((dayOfWeek[i] / max) * 100);
-    const hours = (dayOfWeek[i] / 3600).toFixed(1);
+    const minutes = Math.round(dayOfWeek[i] / 60);
     return `
       <div class="stats-bar-row">
         <div class="stats-bar-label">${label}</div>
         <div class="stats-bar-track">
           <div class="stats-bar-fill" style="width:${pct}%"></div>
         </div>
-        <div class="stats-bar-value">${hours}h</div>
+        <div class="stats-bar-value">${minutes}m</div>
       </div>`;
   }).join('');
 }

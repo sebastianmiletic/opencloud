@@ -514,29 +514,22 @@ export async function recordWatchSession(userId, session) {
   }
 }
 
-export async function fetchWatchSessions(userId, days = 365) {
+export async function fetchWatchSessions(userId, days = 365, { strict = false } = {}) {
   const sb = getClient();
   if (!sb || !userId) return [];
   try {
-    const base = () => sb.from('watch_sessions').select('*').eq('user_id', userId);
-    let records;
-    if (days === null) {
-      records = [];
-      const pageSize = 1000;
-      for (let offset = 0; ; offset += pageSize) {
-        const { data, error } = await base().order('started_at', { ascending: false })
-          .order('id', { ascending: false }).range(offset, offset + pageSize - 1);
-        if (error) throw error;
-        records.push(...(data || []));
-        if (!data || data.length < pageSize) break;
-      }
-    } else {
-      const since = new Date();
-      since.setDate(since.getDate() - days);
-      const { data, error } = await base().gte('started_at', since.toISOString())
-        .order('started_at', { ascending: false });
+    const since = new Date();
+    if (days !== null) since.setDate(since.getDate() - days);
+    const records = [];
+    const pageSize = 1000;
+    for (let offset = 0; ; offset += pageSize) {
+      let query = sb.from('watch_sessions').select('*').eq('user_id', userId);
+      if (days !== null) query = query.gte('started_at', since.toISOString());
+      const { data, error } = await query.order('started_at', { ascending: false })
+        .order('id', { ascending: false }).range(offset, offset + pageSize - 1);
       if (error) throw error;
-      records = data || [];
+      records.push(...(data || []));
+      if (!data || data.length < pageSize) break;
     }
     return records.map(row => ({
       tmdb_id: row.tmdb_id,
@@ -549,6 +542,7 @@ export async function fetchWatchSessions(userId, days = 365) {
       duration_seconds: row.duration_seconds
     }));
   } catch (err) {
+    if (strict) throw err;
     console.error('[Sync] fetch sessions failed:', err);
     return [];
   }
@@ -616,7 +610,6 @@ export async function createProfile(userId, email, username) {
       // Row exists — update it (RLS allows own update)
       const { error } = await sb.from('profiles').update({
         email,
-        username: username || email.split('@')[0],
         last_seen_at: new Date().toISOString()
       }).eq('id', userId);
       if (error) throw error;
@@ -635,6 +628,15 @@ export async function createProfile(userId, email, username) {
     console.error('[Sync] create profile failed:', err);
     return false;
   }
+}
+
+export async function fetchProfile(userId) {
+  const sb = getClient();
+  if (!sb || !userId) return null;
+  const { data, error } = await sb.from('profiles').select('username,avatar_url,avatar_color')
+    .eq('id', userId).maybeSingle();
+  if (error) throw error;
+  return data;
 }
 
 export async function updateProfile(userId, updates) {

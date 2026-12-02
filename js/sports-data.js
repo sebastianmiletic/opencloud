@@ -216,21 +216,30 @@ const FEATURED_COMPETITION_ORDER = [
 ];
 const FEATURED_KICKOFF_WINDOW = 90 * 60 * 1000;
 
-export function selectFeaturedSportsMatch(matches, now = Date.now()) {
+export function selectFeaturedSportsMatches(matches, now = Date.now()) {
   const rank = match => {
     const position = FEATURED_COMPETITION_ORDER.indexOf(sportsCompetitionColors(match.competition).palette);
     return position < 0 ? FEATURED_COMPETITION_ORDER.length : position;
   };
   // The existing sort resolves ties using availability, feed priority, and kickoff.
   const live = filterSportsMatches(matches, { phase: 'live' });
-  if (live.length) return live.sort((a, b) => rank(a) - rank(b))[0];
+  live.sort((a, b) => rank(a) - rank(b));
 
   const upcoming = matches.filter(match => match.phase === 'upcoming' && match.status === 1
     && Number.isFinite(match.startTime) && match.startTime >= now);
-  if (!upcoming.length) return null;
   const earliest = Math.min(...upcoming.map(match => match.startTime));
-  return upcoming.filter(match => match.startTime <= earliest + FEATURED_KICKOFF_WINDOW)
-    .sort((a, b) => rank(a) - rank(b) || a.startTime - b.startTime || a.id.localeCompare(b.id))[0];
+  upcoming.sort((a, b) => {
+    const inWindow = match => match.startTime <= earliest + FEATURED_KICKOFF_WINDOW;
+    return Number(inWindow(b)) - Number(inWindow(a)) ||
+      (inWindow(a) && inWindow(b) ? rank(a) - rank(b) : 0) ||
+      a.startTime - b.startTime || a.id.localeCompare(b.id);
+  });
+  const liveCount = upcoming.length ? 3 : 5;
+  return [...live.slice(0, liveCount), ...upcoming].slice(0, 5);
+}
+
+export function selectFeaturedSportsMatch(matches, now = Date.now()) {
+  return selectFeaturedSportsMatches(matches, now)[0] || null;
 }
 
 export function sportsStreamUrl(raw) {

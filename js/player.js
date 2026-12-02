@@ -7,6 +7,7 @@ import { fetchWithAuth } from './api.js';
 import { BASE_URL } from './config.js';
 import { showToast, lockScroll, unlockScroll } from './utils.js';
 import { recordWatchSession } from './supabase.js';
+import { measuredWatchSeconds } from './watch-stats.js';
 import { getWatchProgress, saveWatchProgress, syncWatchProgressCheckpoint, addToUserHistory } from './storage.js';
 import { invokeDesktop, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
@@ -606,10 +607,7 @@ function startProviderHealthProbes() {
 
 /* Active watch tracking */
 let _sessionStart = 0;
-let _totalPausedMs = 0;
-let _pausedAt = null;
-let _watchListenersAttached = false;
-let _lastSessionSnapshot = 0;
+let _sessionSeconds = 0;
 
 function getCurrentProgress() {
   return getWatchProgress();
@@ -758,6 +756,7 @@ function persistPlaybackSample(detail, forceCloud = false, forceLocal = forceClo
       previous.detail.sample.mediaId === detail.sample.mediaId && detail.sample.creditsStartSeconds == null) {
     observation.sample = { ...detail.sample, creditsStartSeconds: previous.detail.sample.creditsStartSeconds };
   }
+  trackWatchTime(previous?.interrupted ? null : previous?.detail, observation);
   const watchedRanges = mergeWatchedRanges(previous?.watchedRanges || [],
     observedPlaybackRanges(previous?.interrupted ? null : previous?.detail, observation));
   _lastPlaybackCheckpoint = { contextKey, detail: observation, watchedRanges };
@@ -958,70 +957,33 @@ function currentEpisodeCompleted() {
   );
 }
 
-/* Active watch time helpers */
-function getActiveDurationMs() {
-  if (!_sessionStart) return 0;
-  let paused = _totalPausedMs;
-  if (_pausedAt) paused += (Date.now() - _pausedAt);
-  return Math.max(0, Date.now() - _sessionStart - paused);
-}
-
-function pauseWatch() {
-  if (_pausedAt) return;
-  _pausedAt = Date.now();
-}
-
-function resumeWatch() {
-  if (!_pausedAt) return;
-  _totalPausedMs += (Date.now() - _pausedAt);
-  _pausedAt = null;
-}
-
-function attachWatchActivityListeners() {
-  if (_watchListenersAttached) return;
-  _watchListenersAttached = true;
-  document.addEventListener('visibilitychange', onVisibilityChange);
-  window.addEventListener('blur', pauseWatch);
-  window.addEventListener('focus', resumeWatch);
-}
-
-function detachWatchActivityListeners() {
-  if (!_watchListenersAttached) return;
-  _watchListenersAttached = false;
-  document.removeEventListener('visibilitychange', onVisibilityChange);
-  window.removeEventListener('blur', pauseWatch);
-  window.removeEventListener('focus', resumeWatch);
-}
-
-function onVisibilityChange() {
-  if (document.hidden) {
-    flushPlaybackCheckpoint();
-    pauseWatch();
-  }
-  else resumeWatch();
+/* Count only playback that the active media frame actually reports. */
+function trackWatchTime(previous, observation) {
+  if (!previous) return;
+  const seconds = measuredWatchSeconds(previous, observation);
+  if (!seconds) return;
+  if (!_sessionStart) _sessionStart = previous.observedAt;
+  _sessionSeconds += seconds;
+  if (_sessionSeconds >= 60) recordCurrentSession();
 }
 
 function recordCurrentSession() {
-  const dur = getActiveDurationMs();
-  if (dur < 5000) return; // ignore < 5s
+  if (!_sessionStart || _sessionSeconds < 1 || !playerState.id) return;
   const p = playerState;
-  if (!p.id) return;
-  recordWatchSession({
+  const duration = Math.floor(_sessionSeconds);
+  const title = p.tmdbData?.title || p.tmdbData?.name || p.title || `TMDB ${p.id}`;
+  void recordWatchSession({
     tmdb_id: p.id,
-    type: p.type,
+    media_type: p.type,
+    title,
     season: p.type === 'tv' ? p.season : null,
     episode: p.type === 'tv' ? p.episode : null,
-    started_at: new Date(Date.now() - dur - _totalPausedMs - (_pausedAt ? (Date.now() - _pausedAt) : 0)).toISOString(),
+    started_at: new Date(_sessionStart).toISOString(),
     ended_at: new Date().toISOString(),
-    duration_seconds: Math.round(dur / 1000)
+    duration_seconds: duration
   });
-}
-
-function resetWatchSession() {
-  recordCurrentSession();
-  _sessionStart = Date.now();
-  _totalPausedMs = 0;
-  _pausedAt = null;
+  _sessionStart = 0;
+  _sessionSeconds = 0;
 }
 
 /* Observe each embed generation independently so stale frame events cannot win a source switch. */
@@ -1083,7 +1045,7 @@ window.addEventListener('beforeunload', () => {
 // pagehide also runs on mobile navigation / BFCache, where beforeunload may not.
 // Flush the last observed media time synchronously to account-scoped localStorage.
 // Cloud writes are best effort; initStorage reconciles local checkpoints on reopen.
-window.addEventListener('pagehide', () => { flushPlaybackCheckpoint(); });
+window.addEventListener('pagehide', () => { flushPlaybackCheckpoint(); recordCurrentSession(); });
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) flushPlaybackCheckpoint();
 });
@@ -1385,10 +1347,8 @@ export function closePlayer() {
   clearNextEpisodePrompt();
   stopProviderHealthProbes();
   recordCurrentSession();
-  detachWatchActivityListeners();
   _sessionStart = 0;
-  _totalPausedMs = 0;
-  _pausedAt = null;
+  _sessionSeconds = 0;
   playerOverlay.classList.add('closing');
   const closingSession = _playerFrameSessionToken;
   setTimeout(async () => {
@@ -1424,6 +1384,7 @@ export async function openPlayer(id, type, season, episode) {
   if (!playerOverlay || !playerFrame) return;
   // Opening another title must not discard its last unsaved media sample.
   flushPlaybackCheckpoint();
+  recordCurrentSession();
 
   const openToken = ++_providerSwitchToken;
   closeProviderMenu();
@@ -1475,10 +1436,8 @@ export async function openPlayer(id, type, season, episode) {
   resetProviderSession(type);
   _metadataFailed = false;
 
-  _sessionStart = Date.now();
-  _totalPausedMs = 0;
-  _pausedAt = null;
-  attachWatchActivityListeners();
+  _sessionStart = 0;
+  _sessionSeconds = 0;
   document.body.classList.add('player-active');
   playerOverlay.classList.remove('hidden');
   playerOverlay.classList.remove('closing');
@@ -1628,7 +1587,9 @@ function playPromptedNextEpisode() {
 
 function finishEpisodeSession() {
   flushPlaybackCheckpoint();
-  resetWatchSession();
+  recordCurrentSession();
+  _sessionStart = 0;
+  _sessionSeconds = 0;
 }
 
 async function switchEpisode(season, episode, knownName = '', options = {}) {

@@ -142,7 +142,7 @@ export function createSportsPlayback({ video, onState, onSourceChange = () => {}
           onState('error', 'This device does not support live HLS video.');
           return;
         }
-        hls = new Hls({ enableWorker: false, maxBufferLength: 30, backBufferLength: 30,
+        hls = new Hls({ enableWorker: false, maxBufferLength: 30, backBufferLength: 180,
           manifestLoadingTimeOut: 10000, manifestLoadingMaxRetry: 1,
           levelLoadingTimeOut: 10000, levelLoadingMaxRetry: 2,
           fragLoadingTimeOut: 12000, fragLoadingMaxRetry: 2,

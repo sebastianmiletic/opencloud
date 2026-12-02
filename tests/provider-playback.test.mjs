@@ -162,7 +162,7 @@ async function storageHarness(localStorage, userId, remote = {}) {
     getCurrentAuthUser: () => ({ id: userId }),
     setUserCollection() {}, setUserHistory() {}, setWatchProgress() {}, setUserFolders() {},
     fetchCollection: async () => [], fetchWatchHistory: async () => [], fetchWatchProgress: async () => remote,
-    fetchUserSettings: async () => null, fetchFolders: async () => [], fetchDataTombstones: async () => [],
+    fetchUserSettings: async () => null, fetchProfile: async () => null, fetchFolders: async () => [], fetchDataTombstones: async () => [],
     backupMyUserData: async () => {}, syncDataTombstones: async () => {}, syncCollection: async () => {},
     syncWatchHistory: async () => {}, syncSaveFolders: async () => {},
     syncSaveProgress: async (id, item) => { uploaded.push({ id, item }); }
@@ -197,12 +197,12 @@ function playerHarness(storage, state = movie, key = 'platinum') {
       remove: name => classes.delete('prompt-' + name) } },
     playerUpNextStatus: { textContent: '' }, playerUpNextTitle: { textContent: '' },
     LOCAL_CHECKPOINT_INTERVAL_MS: 10000, CLOUD_CHECKPOINT_INTERVAL_MS: 60000,
-    _sessionStart: 0, _playerOpenedAt: 0, _pausedAt: null, _totalPausedMs: 0,
+    _sessionStart: 0, _sessionSeconds: 0, _playerOpenedAt: 0,
     _providerCandidates: [], _attemptedProviders: new Set(), _metadataFailed: false,
     isTauri: () => false, getCurrentProgress: storage.getWatchProgress,
     setCurrentProgress: storage.saveWatchProgress, syncWatchProgressCheckpoint: storage.syncWatchProgressCheckpoint,
     confirmPlayerFrameReady() {}, stopProviderHealthProbes() {}, clearTimeout() {},
-    updatePlaybackHealth() {},
+    updatePlaybackHealth() {}, trackWatchTime() {},
     getSettings: () => ({ autoPlay: true }),
     switchEpisode: (season, episode, _name, options) => { context.switched = { season, episode, options }; },
     showToast: text => toasts.push(text),
@@ -225,7 +225,7 @@ function playerHarness(storage, state = movie, key = 'platinum') {
   frame.contentWindow.postMessage = (data, origin) => commands.push({ data, origin });
   runInNewContext([
     segment('function currentPlaybackContext()', 'function requestProviderPlayback()'),
-    segment('function isActivePlaybackSample(', '/* Active watch time helpers */'),
+    segment('function isActivePlaybackSample(', '/* Count only playback that the active media frame actually reports. */'),
     segment('function clearNextEpisodePrompt()', 'function resetPlaybackMonitoring()'),
     segment('function getNextEp(', 'function configureNextButton('),
     segment('function updateNextEpisodePrompt(', 'function playPromptedNextEpisode('),
