@@ -547,7 +547,10 @@ export function initLiveGames() {
     if (pausedMatch && selected?.id === pausedMatch && !video.ended) void playback.play();
     pausedMatch = null;
     const highlightsTab = tabs.find(tab => tab.dataset.sportsView === 'highlights');
-    (clipTrigger?.isConnected ? clipTrigger : highlightsTab)?.focus({ preventScroll: true });
+    const focused = document.activeElement;
+    if (!focused || focused === document.body || clipPlayer.contains(focused)) {
+      (clipTrigger?.isConnected ? clipTrigger : highlightsTab)?.focus({ preventScroll: true });
+    }
     clipTrigger = null;
   });
 

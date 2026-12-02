@@ -28,6 +28,11 @@ let selectedUserId = null;
 let pageOffset = 0;
 let totalUsers = 0;
 let searchTimer = null;
+let refreshRun = 0;
+let detailRun = 0;
+let detailTab = 'Overview';
+
+const devVisible = () => isOwner && !document.getElementById('devView')?.classList.contains('hidden');
 
 function currentDeviceKind() {
   if (document.body.classList.contains('device-tv')) return 'tv';
@@ -190,9 +195,7 @@ function renderUsers() {
   currentUsers.forEach(user => {
     const row = document.createElement('tr');
     row.dataset.userId = user.id;
-    row.tabIndex = 0;
     row.classList.toggle('selected', user.id === selectedUserId);
-    row.setAttribute('aria-label', `Open ${user.username || 'user'} details`);
 
     const identityCell = document.createElement('td');
     const identity = document.createElement('div');
@@ -224,6 +227,7 @@ function renderUsers() {
     action.type = 'button';
     action.className = 'dev-row-action';
     action.setAttribute('aria-label', `Open ${user.username || 'user'} details`);
+    action.setAttribute('aria-pressed', String(user.id === selectedUserId));
     const icon = document.createElement('i');
     icon.className = 'fas fa-chevron-right';
     icon.setAttribute('aria-hidden', 'true');
@@ -231,20 +235,13 @@ function renderUsers() {
     actionCell.appendChild(action);
     row.appendChild(actionCell);
 
-    const select = () => selectUser(user.id);
-    row.addEventListener('click', select);
-    row.addEventListener('keydown', event => {
-      if (event.key === 'Enter' || event.key === ' ') {
-        event.preventDefault();
-        select();
-      }
-    });
+    row.addEventListener('click', () => selectUser(user.id, true));
     list.appendChild(row);
   });
 
   const start = totalUsers ? pageOffset + 1 : 0;
   const end = Math.min(pageOffset + currentUsers.length, totalUsers);
-  setText('devPaginationText', `${start}–${end} of ${totalUsers} accounts`);
+  setText('devPaginationText', totalUsers ? `${start}–${end} of ${totalUsers} accounts` : '0 accounts');
   const previous = document.getElementById('devPreviousBtn');
   const next = document.getElementById('devNextBtn');
   if (previous) previous.disabled = pageOffset === 0;
@@ -322,12 +319,13 @@ function appendConfirmedAction(parent, { label, confirmLabel, warning, className
   confirm.textContent = confirmLabel;
   const cancel = document.createElement('button');
   cancel.type = 'button';
-  cancel.className = 'btn btn-secondary';
+  cancel.className = 'btn btn-secondary dev-cancel-action';
   cancel.textContent = 'Cancel';
   confirmation.append(confirm, cancel);
   parent.appendChild(confirmation);
 
   button.addEventListener('click', () => {
+    parent.querySelector('.dev-action-confirm:not(.hidden) .dev-cancel-action')?.click();
     button.classList.add('hidden');
     confirmation.classList.remove('hidden');
     confirm.focus();
@@ -338,7 +336,9 @@ function appendConfirmedAction(parent, { label, confirmLabel, warning, className
     button.focus();
   });
   confirm.addEventListener('click', async () => {
-    confirm.disabled = true;
+    const available = [...parent.querySelectorAll('button:not(:disabled)')];
+    available.forEach(control => { control.disabled = true; });
+    parent.setAttribute('aria-busy', 'true');
     try {
       await run();
       showToast(success, 'success');
@@ -346,7 +346,9 @@ function appendConfirmedAction(parent, { label, confirmLabel, warning, className
     } catch (error) {
       console.error(`[Dev] ${label} failed:`, error);
       showToast(error?.message || `${label} failed`, 'error');
-      confirm.disabled = false;
+    } finally {
+      available.forEach(control => { control.disabled = false; });
+      parent.setAttribute('aria-busy', 'false');
     }
   });
 }
@@ -361,13 +363,14 @@ function renderDetail(user, detail) {
   appendText(header, 'h2', '', user.username || 'User');
   appendText(header, 'p', '', user.email || 'No email');
   appendText(header, 'p', '', `Joined ${formatDate(user.joined_at, false)}`);
+  const state = statusFor(user);
+  appendText(header, 'span', `dev-status ${state.className}`, state.label);
   container.appendChild(header);
 
   const activity = document.createElement('section');
   activity.className = 'dev-detail-section';
   appendText(activity, 'h3', '', 'Activity overview');
   appendStatGrid(activity, detail.stats || {});
-  container.appendChild(activity);
 
   const viewing = document.createElement('section');
   viewing.className = 'dev-detail-section';
@@ -377,7 +380,6 @@ function renderDetail(user, detail) {
     secondary: `${formatDate(item.watchedAt)}${item.durationSeconds ? ` · ${formatDuration(item.durationSeconds)}` : ''}`
   }));
   viewing.appendChild(makeDetailList(viewingItems.length ? viewingItems : [{ primary: 'No viewing history recorded' }]));
-  container.appendChild(viewing);
 
   const sessions = document.createElement('section');
   sessions.className = 'dev-detail-section';
@@ -387,7 +389,6 @@ function renderDetail(user, detail) {
     secondary: `${formatDate(item.startedAt)} · ${formatDuration(item.durationSeconds)}`
   }));
   sessions.appendChild(makeDetailList(sessionItems.length ? sessionItems : [{ primary: 'No watch sessions recorded' }]));
-  container.appendChild(sessions);
 
   const installations = document.createElement('section');
   installations.className = 'dev-detail-section';
@@ -397,7 +398,6 @@ function renderDetail(user, detail) {
     secondary: `${install.platform || 'Unknown'} · ${install.architecture || 'Unknown'} · ${install.isOnline ? 'Online since' : 'Last seen'} ${formatDate(install.lastSeenAt)}`
   }));
   installations.appendChild(makeDetailList(installationItems.length ? installationItems : [{ primary: 'No signed-in installations yet' }]));
-  container.appendChild(installations);
 
   const audit = document.createElement('section');
   audit.className = 'dev-detail-section';
@@ -407,7 +407,6 @@ function renderDetail(user, detail) {
     secondary: `${formatDate(entry.createdAt)}${entry.reason ? ` · ${entry.reason}` : ''}`
   }));
   audit.appendChild(makeDetailList(auditItems.length ? auditItems : [{ primary: 'No access changes' }]));
-  container.appendChild(audit);
 
   const access = document.createElement('section');
   access.className = 'dev-detail-section';
@@ -449,35 +448,83 @@ function renderDetail(user, detail) {
   }
 
   if (!user.is_owner) access.appendChild(actionArea);
-  container.appendChild(access);
+  const tabs = document.createElement('div');
+  tabs.className = 'dev-detail-tabs';
+  tabs.setAttribute('role', 'group');
+  tabs.setAttribute('aria-label', 'Account details');
+  const panels = [
+    ['Overview', [activity]], ['Devices', [installations]],
+    ['Viewing', [viewing, sessions]], ['Access', [access, audit]]
+  ].map(([label, sections]) => {
+    const panel = document.createElement('div');
+    panel.id = `dev-detail-${label.toLowerCase()}`;
+    panel.append(...sections);
+    const tab = appendText(tabs, 'button', 'sports-pill', label);
+    tab.type = 'button';
+    tab.setAttribute('aria-controls', panel.id);
+    tab.onclick = () => { detailTab = label; updateTabs(); };
+    return { label, tab, panel };
+  });
+  function updateTabs() {
+    for (const item of panels) {
+      item.panel.hidden = item.label !== detailTab;
+      item.tab.setAttribute('aria-pressed', String(!item.panel.hidden));
+    }
+  }
+  updateTabs();
+  container.append(tabs, ...panels.map(item => item.panel));
 }
 
-async function selectUser(userId) {
+async function selectUser(userId, explicit = false) {
+  if (!devVisible()) return;
+  const run = ++detailRun;
+  if (selectedUserId !== userId) detailTab = 'Overview';
   selectedUserId = userId;
-  renderUsers();
+  document.querySelectorAll('#devUserList tr[data-user-id]').forEach(row => {
+    const selected = row.dataset.userId === userId;
+    row.classList.toggle('selected', selected);
+    row.querySelector('button')?.setAttribute('aria-pressed', String(selected));
+  });
   const user = currentUsers.find(candidate => candidate.id === userId);
   const container = document.getElementById('devDetail');
   if (!user || !container) return;
   container.replaceChildren();
   const loading = document.createElement('div');
   loading.className = 'dev-detail-empty';
-  appendText(loading, 'p', '', 'Loading account details...');
-  container.appendChild(loading);
+  loading.setAttribute('role', 'status');
+  appendText(loading, 'p', '', 'Loading account details…');
+  container.append(loading);
+  if (explicit && matchMedia('(max-width: 980px)').matches) {
+    container.scrollIntoView({ block: 'start' });
+    container.focus({ preventScroll: true });
+  }
   try {
     const detail = await fetchDevUserDetail(userId);
-    renderDetail(user, detail || {});
+    if (run === detailRun && devVisible()) renderDetail(user, detail || {});
   } catch (error) {
+    if (run !== detailRun || !devVisible()) return;
     console.error('[Dev] Detail failed:', error);
     container.replaceChildren();
     const failed = document.createElement('div');
     failed.className = 'dev-detail-empty';
     appendText(failed, 'p', '', 'Account details could not be loaded.');
-    container.appendChild(failed);
+    const retry = appendText(failed, 'button', 'btn btn-secondary', 'Retry');
+    retry.type = 'button';
+    retry.onclick = () => selectUser(userId);
+    container.append(failed);
   }
 }
 
 async function refreshDevData(reselectId = selectedUserId) {
-  if (!isOwner) return;
+  if (!devVisible()) return;
+  const run = ++refreshRun;
+  detailRun++;
+  const refresh = document.getElementById('devRefreshBtn');
+  const list = document.getElementById('devUserList');
+  const previous = document.getElementById('devPreviousBtn');
+  const next = document.getElementById('devNextBtn');
+  refresh.disabled = previous.disabled = next.disabled = true;
+  list.setAttribute('aria-busy', 'true');
   renderLoading();
   const query = document.getElementById('devSearch')?.value?.trim() || '';
   const status = document.getElementById('devStatusFilter')?.value || 'all';
@@ -486,6 +533,7 @@ async function refreshDevData(reselectId = selectedUserId) {
       fetchDevSummary(),
       fetchDevUsers({ query, status, limit: PAGE_SIZE, offset: pageOffset })
     ]);
+    if (run !== refreshRun || !devVisible()) return;
     setText('devAccounts', summary?.accounts || 0);
     setText('devInstallations', summary?.installations || 0);
     setText('devOnlineUsers', summary?.onlineUsers || 0);
@@ -496,12 +544,17 @@ async function refreshDevData(reselectId = selectedUserId) {
     currentUsers = Array.isArray(userPage?.users) ? userPage.users : [];
     totalUsers = Number(userPage?.total) || 0;
     if (reselectId && currentUsers.some(user => user.id === reselectId)) selectedUserId = reselectId;
-    else selectedUserId = null;
+    else {
+      selectedUserId = null;
+      const detail = document.getElementById('devDetail');
+      detail.replaceChildren();
+      appendText(detail, 'div', 'dev-detail-empty', 'Select an account');
+    }
     renderUsers();
     if (selectedUserId) await selectUser(selectedUserId);
   } catch (error) {
+    if (run !== refreshRun || !devVisible()) return;
     console.error('[Dev] Refresh failed:', error);
-    const list = document.getElementById('devUserList');
     if (list) {
       list.replaceChildren();
       const row = document.createElement('tr');
@@ -512,10 +565,17 @@ async function refreshDevData(reselectId = selectedUserId) {
       row.appendChild(cell);
       list.appendChild(row);
     }
+  } finally {
+    if (run === refreshRun) {
+      refresh.disabled = false;
+      list.setAttribute('aria-busy', 'false');
+    }
   }
 }
 
 function closeDevPanel() {
+  clearTimeout(searchTimer);
+  detailRun++;
   document.getElementById('devView')?.classList.add('hidden');
   const home = document.getElementById('homeView');
   home?.classList.remove('hidden');
@@ -536,6 +596,7 @@ async function openDevPanel() {
   });
   document.getElementById('watchHistoryBtn')?.removeAttribute('aria-current');
   document.getElementById('devView')?.classList.remove('hidden');
+  window.scrollTo(0, 0);
   document.getElementById('devTitle')?.focus?.();
   await refreshDevData();
 }
@@ -554,6 +615,8 @@ export function initDevPanel() {
     refreshDevData();
   });
   document.getElementById('devSearch')?.addEventListener('input', () => {
+    refreshRun++;
+    detailRun++;
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => {
       pageOffset = 0;

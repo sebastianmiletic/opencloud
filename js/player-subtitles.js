@@ -201,7 +201,6 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, sendControl
     if (open === isOpen()) return;
     panel.classList.toggle('hidden', !open);
     button.setAttribute('aria-expanded', String(open));
-    overlay.classList.toggle('captions-menu-open', open);
     clearInterval(probeTimer);
     if (open) {
       checkContext();

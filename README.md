@@ -12,7 +12,7 @@ The browser version is available at **[opencloud-web.onrender.com](https://openc
 
 ## What’s in OpenCloud
 
-- **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Continue Watching restores saved episode and time.
+- **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Hover and hold for an available trailer or episode intro. Continue Watching shows the season and episode and restores your saved position.
 - **Search** updates the page as you type, with artwork for matching movies and TV shows and results for upcoming or live football fixtures.
 - **My Collection** organizes saved titles into folders, with a featured tile and quick actions on hover or keyboard focus.
 - **Sports** has live and upcoming fixtures, league standings, and ESPN highlights that play in the app. Live streams start with sound enabled when the browser permits it. See [Sports coverage and playback](docs/sports.md).

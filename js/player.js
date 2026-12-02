@@ -2,7 +2,7 @@
 import { resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
-import { getProviderCandidates, getProviderUrlFor, getSettings, saveSettings, PROVIDERS } from './config.js';
+import { getProviderCandidates, getProviderUrlFor, getSettings, PROVIDERS } from './config.js';
 import { fetchWithAuth } from './api.js';
 import { BASE_URL } from './config.js';
 import { showToast, lockScroll, unlockScroll } from './utils.js';
@@ -66,9 +66,6 @@ let _providerSwitchToken = 0;
 let _iframeErrorHandler = null;
 let _metadataFailed = false;
 let _isPlayerFullscreen = false;
-let _headerAutohide = false;
-let _headerHideTimer = null;
-let _lastHeaderToggleAt = Number.NEGATIVE_INFINITY;
 let _metadataRequestId = 0;
 let _playerFrameSessionToken = 0;
 let _activePlaybackFrameId = null;
@@ -98,7 +95,6 @@ let _playbackLastSeconds = null;
 let _playbackSignalsActive = false;
 const _seasonCache = new Map();
 const _preconnectedProviderOrigins = new Set();
-const PLAYER_HEADER_IDLE_MS = 5000;
 const PLAYER_CONTROL_CHANNEL = '__opencloud_player_control_v1__';
 const CLOUD_CHECKPOINT_INTERVAL_MS = 60000;
 const LOCAL_CHECKPOINT_INTERVAL_MS = 1000;
@@ -905,8 +901,6 @@ function handleBrowserProviderMessage(event) {
 
 function handlePlayerFrameInput(detail) {
   if (detail?.rootFrameCurrent !== true) return;
-  if (detail?.type === 'toggle-header') handlePlayerHeaderShortcut();
-  if (detail?.type === 'pointer-activity') showPlayerHeaderForMouseActivity();
   if (detail?.type === 'bridge-ready') sendResumeToProviderFrames();
   if (detail?.type === 'frame-ready') confirmPlayerFrameReady();
   if (detail?.type === 'media-startup' && detail.sessionKey === playbackContextKey() && !_mediaStarted) {
@@ -1141,59 +1135,6 @@ function togglePlayerFullscreen() {
   return setPlayerFullscreen(!_isPlayerFullscreen);
 }
 
-function clearPlayerHeaderHideTimer() {
-  if (_headerHideTimer) clearTimeout(_headerHideTimer);
-  _headerHideTimer = null;
-}
-
-function showPlayerHeaderForMouseActivity() {
-  if (!_headerAutohide || !document.body.classList.contains('device-laptop')) return;
-  playerOverlay?.classList.add('player-header-visible');
-  clearPlayerHeaderHideTimer();
-  _headerHideTimer = setTimeout(() => {
-    _headerHideTimer = null;
-    playerOverlay?.classList.remove('player-header-visible');
-  }, PLAYER_HEADER_IDLE_MS);
-}
-
-function setPlayerHeaderAutohide(enabled, notify = true, persist = false) {
-  const isLaptop = document.body.classList.contains('device-laptop');
-  _headerAutohide = Boolean(enabled && isLaptop);
-  clearPlayerHeaderHideTimer();
-  playerOverlay?.classList.toggle('player-header-autohide', _headerAutohide);
-  playerOverlay?.classList.remove('player-header-visible');
-  playerOverlay?.setAttribute('data-header-mode', _headerAutohide ? 'auto-hide' : 'fixed');
-  if (_headerAutohide && document.activeElement instanceof HTMLElement && document.activeElement.closest('.player-header-bar')) {
-    document.activeElement.blur();
-  }
-  if (persist) {
-    const settings = getSettings();
-    if (settings.playerHeaderAutoHide !== _headerAutohide) {
-      saveSettings({ ...settings, playerHeaderAutoHide: _headerAutohide });
-    }
-  }
-  if (!notify) return;
-  showToast(
-    _headerAutohide
-      ? 'Player bar hidden. Move the mouse to show it for 5 seconds, or press T to restore it.'
-      : 'Player bar will stay visible.',
-    'info'
-  );
-}
-
-function togglePlayerHeaderAutohide() {
-  setPlayerHeaderAutohide(!_headerAutohide, true, true);
-}
-
-function handlePlayerHeaderShortcut() {
-  if (playerOverlay?.classList.contains('hidden') || !document.body.classList.contains('device-laptop')) return false;
-  const now = performance.now();
-  if (now - _lastHeaderToggleAt < 250) return true;
-  _lastHeaderToggleAt = now;
-  togglePlayerHeaderAutohide();
-  return true;
-}
-
 export function initPlayer() {
   playerUpNextPlay?.addEventListener('click', playPromptedNextEpisode);
   playerUpNextDismiss?.addEventListener('click', () => {
@@ -1232,7 +1173,6 @@ export function initPlayer() {
     loadPlayerIframe();
   });
   playerFrameChooseBtn?.addEventListener('click', () => {
-    playerOverlay?.classList.add('player-header-visible');
     openProviderMenu('selected');
   });
   playerHealth?.addEventListener('click', (event) => {
@@ -1268,7 +1208,6 @@ export function initPlayer() {
     if (isProviderMenuOpen() && !playerProviderControl?.contains(event.target)) closeProviderMenu();
   });
   playerFullscreenBtn?.addEventListener('click', togglePlayerFullscreen);
-  playerOverlay?.addEventListener('mousemove', showPlayerHeaderForMouseActivity);
   window.addEventListener('opencloud:player-frame-input', (event) => {
     handlePlayerFrameInput(event.detail);
   });
@@ -1301,10 +1240,6 @@ export function initPlayer() {
   window.addEventListener('online', () => {
     if (!playerOverlay?.classList.contains('hidden')) probeCurrentProvider();
   });
-  window.addEventListener('opencloud:device-layout', (event) => {
-    const enabled = event.detail?.device === 'laptop' && getSettings().playerHeaderAutoHide === true;
-    setPlayerHeaderAutohide(enabled, false);
-  });
   document.addEventListener('fullscreenchange', () => updateFullscreenButton(Boolean(document.fullscreenElement)));
   document.addEventListener('webkitfullscreenchange', () => updateFullscreenButton(Boolean(document.webkitFullscreenElement)));
 
@@ -1312,11 +1247,6 @@ export function initPlayer() {
     const playerIsOpen = playerOverlay && !playerOverlay.classList.contains('hidden');
     const target = e.target;
     const isTyping = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-    if (playerIsOpen && !isTyping && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 't') {
-      if (!handlePlayerHeaderShortcut()) return;
-      e.preventDefault();
-      return;
-    }
     if (playerIsOpen && !isTyping && e.key.toLowerCase() === 'f') {
       e.preventDefault();
       togglePlayerFullscreen();
@@ -1447,7 +1377,6 @@ export function closePlayer() {
   _providerSwitchToken += 1;
   closeProviderMenu();
   _metadataRequestId += 1;
-  setPlayerHeaderAutohide(false, false);
   if (_isPlayerFullscreen) setPlayerFullscreen(false);
   flushPlaybackCheckpoint();
   const finalCheckpoint = requestFreshPlaybackCheckpoint(145).catch(() => false);
@@ -1498,9 +1427,7 @@ export async function openPlayer(id, type, season, episode) {
 
   const openToken = ++_providerSwitchToken;
   closeProviderMenu();
-  _lastHeaderToggleAt = Number.NEGATIVE_INFINITY;
   _autoplayNextEpisode = false;
-  setPlayerHeaderAutohide(getSettings().playerHeaderAutoHide === true, false);
 
   let startSeason = season ?? 1;
   let startEpisode = episode ?? 1;

@@ -255,9 +255,15 @@ export function initUpdater(button) {
 
   if (button && button.dataset.updaterWired !== 'true') {
     button.dataset.updaterWired = 'true';
+    const web = window.ENV?.APP_PLATFORM === 'web';
+    if (web) button.querySelector('span')?.replaceChildren('Reload for updates');
     button.addEventListener('click', (event) => {
       event.stopPropagation();
       setAccountMenu(false, true);
+      if (web) {
+        window.location.reload();
+        return;
+      }
       if (!isTauri()) {
         showToast('Redownload the ZIP from GitHub for updates', 'info');
         return;

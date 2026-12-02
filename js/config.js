@@ -235,7 +235,6 @@ const DEFAULT_SETTINGS = Object.freeze({
   device: 'laptop',
   autoPlay: true,
   autoProviderFailover: false,
-  playerHeaderAutoHide: false,
   theme: 'noir',
   roundedUI: false,
   _version: SETTINGS_VERSION

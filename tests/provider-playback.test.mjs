@@ -211,7 +211,7 @@ function playerHarness(storage, state = movie, key = 'platinum') {
     resetPlaybackMonitoring: () => { context._browserProgress = {}; },
     updatePlayerTitle() {}, configureNextButton() {}, persistProgress: async () => {},
     loadSeasonData: async () => {}, handleSeasonLoadFailure() {},
-    closeProviderMenu() {}, setPlayerHeaderAutohide() {}, requestFreshPlaybackCheckpoint: async () => false,
+    closeProviderMenu() {}, requestFreshPlaybackCheckpoint: async () => false,
     flushElapsedAndSave() {}, stopProgressInterval() {}, stopFrameMonitoring() {}, clearHealthTimer() {},
     recordCurrentSession() {}, detachWatchActivityListeners() {}, setPlayerHealth() {}, unlockScroll() {},
     document: { body: { classList: { remove() {} } } },

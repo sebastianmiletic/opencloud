@@ -4,6 +4,7 @@ import { initUser } from './accounts.js';
 import { initSettings } from './settings.js';
 import { initPlayer } from './player.js';
 import { initHero } from './hero.js';
+import { initMoviePreview } from './movie-preview.js';
 import { showWhatsNewOnce } from './whats-new.js';
 import { initBlocker } from './blocker.js';
 import {
@@ -45,7 +46,9 @@ function revealApp() {
   app.setAttribute('aria-busy', 'false');
   if (!splash || splash.hidden) return;
   splash.classList.add('is-ready');
-  setTimeout(() => { splash.hidden = true; }, 240);
+  setTimeout(() => {
+    if (splash.classList.contains('is-ready')) splash.hidden = true;
+  }, 350);
 }
 initAccessibility();
 
@@ -165,6 +168,7 @@ async function initAppContent() {
   initModals();
   initPlayer();
   initHero();
+  initMoviePreview();
 
   /* Hero events */
   window.addEventListener('heroOpenModal', (e) => { if (e.detail?.id) openItemModal(e.detail.id, e.detail.type || 'movie'); });
@@ -178,6 +182,13 @@ async function initAppContent() {
   const accountBtn = document.getElementById('accountBtn');
   const accountMenu = accountBtn?.closest('.account-menu');
   accountBtn?.addEventListener('click', () => setAccountMenu(accountBtn.getAttribute('aria-expanded') !== 'true'));
+  accountBtn?.addEventListener('keydown', event => {
+    if (event.key !== 'ArrowDown') return;
+    event.preventDefault();
+    event.stopPropagation();
+    setAccountMenu(true);
+    accountMenu?.querySelector('.dropdown-item:not(.hidden)')?.focus();
+  });
   document.addEventListener('click', (e) => {
     if (!accountMenu?.contains(e.target)) setAccountMenu(false);
   });

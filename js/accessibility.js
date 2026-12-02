@@ -159,6 +159,7 @@ function handleKeydown(event) {
   }
 
   if (!event.key.startsWith('Arrow')) return;
+  if (target.id === 'accountBtn' && event.key === 'ArrowDown') return;
   if (target.matches('input,textarea,select,.category-row') || target.closest('iframe')) return;
   const useSpatialNavigation = document.body.classList.contains('device-tv') || target.matches(INTERACTIVE_SELECTOR);
   if (useSpatialNavigation && moveSpatially(target, event.key)) event.preventDefault();

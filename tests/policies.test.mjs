@@ -97,11 +97,9 @@ test('Plasma becomes the default once for new and existing settings', async () =
 
   localValues.set('openccloud_settings', JSON.stringify({
     _version: 7,
-    provider: 'vidlink',
-    playerHeaderAutoHide: true
+    provider: 'vidlink'
   }));
   assert.equal(getSettings().provider, 'vidlink');
-  assert.equal(getSettings().playerHeaderAutoHide, true);
 
   localValues.set('openccloud_settings', JSON.stringify({
     _version: 7,
@@ -444,22 +442,8 @@ test('native child-frame bridge forwards controls and resumes the content video'
     }
   });
 
-  let prevented = false;
-  let stopped = false;
-  listeners.keydown({
-    key: 't',
-    repeat: false,
-    ctrlKey: false,
-    metaKey: false,
-    altKey: false,
-    target: {},
-    preventDefault: () => { prevented = true; },
-    stopImmediatePropagation: () => { stopped = true; }
-  });
-  listeners.mousemove();
-
-  assert.equal(prevented, true);
-  assert.equal(stopped, true);
+  assert.equal(listeners.keydown, undefined);
+  assert.equal(listeners.mousemove, undefined);
   assert.equal(video.currentTime, 321.4);
   assert.ok(messages.some(message => message.type === 'frame-ready' && message.documentReady === true));
   assert.ok(messages.some(message => message.type === 'resume-applied' && message.sessionKey === 'movie:99'));
@@ -470,6 +454,4 @@ test('native child-frame bridge forwards controls and resumes the content video'
   assert.ok(messages.some(message => message.type === 'playback-progress' && message.eventName === 'waiting'));
   assert.equal(recoveryPlayCalls, 1);
   assert.ok(messages.some(message => message.type === 'playback-progress' && message.eventName === 'recovery-observed'));
-  assert.ok(messages.some(message => message.type === 'toggle-header'));
-  assert.ok(messages.some(message => message.type === 'pointer-activity'));
 });

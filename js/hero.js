@@ -2,6 +2,7 @@
 import { heroSlides, currentHeroIndex, setCurrentHeroIndex, setHeroSlideInterval, userCollection } from './state.js';
 import { HERO_SLIDE_DURATION } from './config.js';
 import { openPlayer } from './player.js';
+import { createHeroPreview, heroPreviewKey } from './hero-preview.js';
 import { addTitleArtwork } from './title-art.js';
 import { formatPlaybackTime } from './playback-progress.js';
 import { escapeAttribute, escapeHtml } from './utils.js';
@@ -16,6 +17,7 @@ let slidesContainer = null;
 let timerStart = 0;
 let timerId = null;
 let personalSlides = [];
+let heroPreview;
 const displayedSlides = () => {
   const personalKeys = new Set(personalSlides.map(titleKey));
   const featured = [...new Map(heroSlides.filter(item => !personalKeys.has(titleKey(item)))
@@ -38,6 +40,7 @@ export function initHero() {
   progressBar = document.getElementById('heroProgressBar');
 
   if (heroSection) {
+    heroPreview = createHeroPreview(heroSection, () => displayedSlides()[currentHeroIndex]);
     heroSection.addEventListener('mouseenter', pauseHero);
     heroSection.addEventListener('mouseleave', resumeHero);
     heroSection.addEventListener('focusin', pauseHero);
@@ -60,8 +63,10 @@ export function renderHeroSlides(preferFirst = false) {
 
   clearTimeout(transitionTimer);
   transitionTimer = null;
-  const previousKey = slideElements[currentHeroIndex]?.dataset.titleKey;
+  const previousSlide = slideElements[currentHeroIndex];
+  const previousKey = previousSlide?.dataset.titleKey;
   const currentIndex = preferFirst ? 0 : Math.max(0, items.findIndex(item => titleKey(item) === previousKey));
+  if (previousSlide?.dataset.previewKey !== heroPreviewKey(items[currentIndex])) heroPreview?.stop();
   const count = items.length;
   heroSection?.classList.toggle('has-slides', count > 0);
   if (count === 0) {
@@ -96,6 +101,7 @@ export function renderHeroSlides(preferFirst = false) {
     if (content) {
       content.addEventListener('click', (e) => {
         if (e.target.closest('.hero-actions')) return;
+        heroPreview?.stop();
         window.dispatchEvent(new CustomEvent('heroOpenModal', {
           detail: { id: item.id, type: item.media_type || 'movie' }
         }));
@@ -153,7 +159,8 @@ function buildSlideHtml(item, index) {
     : `<button class="btn btn-secondary hero-collection-btn" data-index="${index}"><i class="fas fa-plus"></i> Add to Collection</button>`;
 
   return `
-    <div class="hero-slide${resume ? ' hero-slide-resume' : ''}" data-title-key="${escapeHtml(titleKey(item))}">
+    <div class="hero-slide${resume ? ' hero-slide-resume' : ''}" data-title-key="${escapeHtml(titleKey(item))}"
+      data-preview-key="${escapeAttribute(heroPreviewKey(item))}">
       <div class="hero-slide-backdrop" style="background-image: url('${backdrop}')"></div>
       <div class="hero-slide-content">
         <div class="hero-info">
@@ -223,6 +230,7 @@ export function nextHeroSlide() {
 function goToSlide(index) {
   if (!slideElements[index] || index === currentHeroIndex) return;
 
+  heroPreview?.stop();
   clearTimeout(transitionTimer);
   slideElements.forEach(slide => slide.classList.remove('is-entering', 'is-leaving'));
   const previous = slideElements[currentHeroIndex];

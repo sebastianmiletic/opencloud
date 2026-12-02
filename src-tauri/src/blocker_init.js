@@ -82,7 +82,6 @@
   const mediaIdentities = new WeakMap();
   let nextMediaId = 0;
   let pendingResume = { seconds: 0, durationSeconds: 0, sessionKey: '' };
-  let lastPointerActivityAt = 0;
 
   const forwardPlayerInput = (type, payload = {}) => {
     if (window.top === window) return;
@@ -399,25 +398,6 @@
       });
     } catch (_) {}
   };
-
-  window.addEventListener('keydown', (event) => {
-    if (window.top === window || event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    const target = event.target;
-    const isTyping = target instanceof HTMLElement
-      && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
-    if (isTyping || event.key?.toLowerCase() !== 't') return;
-    event.preventDefault();
-    event.stopImmediatePropagation();
-    forwardPlayerInput('toggle-header');
-  }, true);
-
-  window.addEventListener('mousemove', () => {
-    if (window.top === window) return;
-    const now = Date.now();
-    if (now - lastPointerActivityAt < 500) return;
-    lastPointerActivityAt = now;
-    forwardPlayerInput('pointer-activity');
-  }, true);
 
   window.addEventListener('message', (event) => {
     const data = event.data;

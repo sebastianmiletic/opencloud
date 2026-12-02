@@ -17,6 +17,7 @@ import { fetchWithAuth, getOMDBRatingsBatch, getOMDBRating } from './api.js';
 import { showToast, lockScroll, unlockScroll, showConfirm, escapeAttribute, escapeHtml } from './utils.js';
 import { openPlayer } from './player.js';
 import { renderHeroSlides, setPersonalHeroSlides } from './hero.js';
+import { titleArtworkReady } from './title-art.js';
 import { setDisclosure, setAccountMenu } from './accessibility.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, selectEpisodeCheckpoint, episodeProgressKey, isEpisodeComplete, isMovieComplete, isMovieFiledAsWatched, isRecentMovieCheckpoint, formatPlaybackTime } from './playback-progress.js';
 import { resolveUpNextEpisode } from './series.js';
@@ -1239,17 +1240,21 @@ export async function loadHomeCategories() {
   }));
 
   await Promise.allSettled([resumeReady, editorialSeriesReady]);
-  const backdrop = document.querySelector('.hero-slide.is-active .hero-slide-backdrop');
+  const activeSlide = document.querySelector('.hero-slide.is-active');
+  const backdrop = activeSlide?.querySelector('.hero-slide-backdrop');
   const imageUrl = backdrop?.style.backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
+  const artwork = [titleArtworkReady(activeSlide?.querySelector('h1'))];
   if (imageUrl) {
     const image = new Image();
     image.src = imageUrl;
-    let timeout;
-    try {
-      await Promise.race([image.decode(), new Promise(resolve => { timeout = setTimeout(resolve, 2200); })]);
-    } catch { /* Keep the hero's background when its image is unavailable. */ }
-    finally { clearTimeout(timeout); }
+    if (image.decode) artwork.push(image.decode());
   }
+  let timeout;
+  await Promise.race([
+    Promise.allSettled(artwork),
+    new Promise(resolve => { timeout = setTimeout(resolve, 2200); })
+  ]);
+  clearTimeout(timeout);
 
   // Attach See All listeners to genre headers once.
   document.querySelectorAll('.category-header[data-genre]').forEach(header => {
@@ -1404,7 +1409,7 @@ export async function loadContinueWatching() {
   section.classList.toggle('hidden', !items.length);
   container.innerHTML = items.slice(0, 12).map(({ id, type, title, backdrop, next, episodeName, seconds, duration }) => {
     const label = next.advanced && !seconds ? 'Next episode' : 'Resume';
-    const episode = type === 'tv' ? `S${next.season} E${next.episode}` : 'Movie';
+    const episode = type === 'tv' ? `Season ${next.season} · Episode ${next.episode}` : 'Movie';
     const timeLabel = seconds > 0 ? ` at ${formatPlaybackTime(seconds)}` : '';
     const minutesLeft = duration ? Math.max(1, Math.ceil((duration - seconds) / 60)) : 0;
     const progress = duration ? Math.min(100, Math.floor(seconds / duration * 100)) : 0;
@@ -1417,7 +1422,11 @@ export async function loadContinueWatching() {
         <span class="up-next-label">${label}${timeLabel}</span>
         ${progress ? `<span class="up-next-progress" aria-hidden="true" style="--watched:${progress}%"></span>` : ''}
       </span>
-      <span class="up-next-copy"><strong>${escapeHtml(title)}</strong><span>${escapeHtml(subtitle)}</span></span>
+      <span class="up-next-copy">
+        <strong>${escapeHtml(title)}</strong>
+        <span class="up-next-episode">${escapeHtml(episode)}${minutesLeft && seconds ? ` · ${minutesLeft} min left` : ''}</span>
+        ${episodeName ? `<span class="up-next-episode-name">${escapeHtml(episodeName)}</span>` : ''}
+      </span>
     </button>`;
   }).join('');
   container.querySelectorAll('.up-next-card').forEach(card => {
