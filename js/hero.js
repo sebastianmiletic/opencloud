@@ -1,9 +1,13 @@
-/** Hero Carousel with Seamless Infinite Loop */
+/** Featured titles carousel */
 import { heroSlides, currentHeroIndex, setCurrentHeroIndex, setHeroSlideInterval, userCollection } from './state.js';
 import { HERO_SLIDE_DURATION } from './config.js';
 import { openPlayer } from './player.js';
+import { addTitleArtwork } from './title-art.js';
+import { formatPlaybackTime } from './playback-progress.js';
+import { escapeAttribute, escapeHtml } from './utils.js';
 
-let isTransitioning = false;
+let transitionTimer = null;
+const HERO_TRANSITION_MS = 400;
 let slideElements = [];
 let dotElements = [];
 let progressBar = null;
@@ -11,6 +15,22 @@ let heroSection = null;
 let slidesContainer = null;
 let timerStart = 0;
 let timerId = null;
+let personalSlides = [];
+const displayedSlides = () => {
+  const personalKeys = new Set(personalSlides.map(titleKey));
+  const featured = [...new Map(heroSlides.filter(item => !personalKeys.has(titleKey(item)))
+    .map(item => [titleKey(item), item])).values()];
+  const [first, ...other] = personalSlides;
+  if (!first) return featured;
+  const gap = Math.min(2, Math.ceil(featured.length / 2));
+  return [first, ...featured.slice(0, gap), ...other, ...featured.slice(gap)];
+};
+
+export function setPersonalHeroSlides(items) {
+  const firstPersonalLoad = personalSlides.length === 0 && items.length > 0;
+  personalSlides = items;
+  renderHeroSlides(firstPersonalLoad);
+}
 
 export function initHero() {
   heroSection = document.getElementById('heroSection');
@@ -20,55 +40,58 @@ export function initHero() {
   if (heroSection) {
     heroSection.addEventListener('mouseenter', pauseHero);
     heroSection.addEventListener('mouseleave', resumeHero);
+    heroSection.addEventListener('focusin', pauseHero);
+    heroSection.addEventListener('focusout', (event) => {
+      if (!heroSection.contains(event.relatedTarget)) requestAnimationFrame(resumeHero);
+    });
   }
   window.addEventListener('opencloud:player-opened', pauseHero);
   window.addEventListener('opencloud:player-closed', resumeHero);
 }
 
-export function renderHeroSlides() {
+export function renderHeroSlides(preferFirst = false) {
   if (!slidesContainer) return;
   const dotsContainer = document.getElementById('heroDots');
   if (!dotsContainer) return;
 
-  const count = heroSlides.length;
+  const items = displayedSlides();
+  const controls = heroSection?.querySelector('.hero-controls');
+  if (controls) controls.hidden = items.length < 2;
+
+  clearTimeout(transitionTimer);
+  transitionTimer = null;
+  const previousKey = slideElements[currentHeroIndex]?.dataset.titleKey;
+  const currentIndex = preferFirst ? 0 : Math.max(0, items.findIndex(item => titleKey(item) === previousKey));
+  const count = items.length;
+  heroSection?.classList.toggle('has-slides', count > 0);
   if (count === 0) {
+    stopHeroTimer();
     slidesContainer.innerHTML = '';
     dotsContainer.innerHTML = '';
     return;
   }
 
-  // Build slides + clones for seamless loop
-  const slidesHtml = heroSlides.map((item, i) => buildSlideHtml(item, i)).join('');
-  const firstClone = buildSlideHtml(heroSlides[0], 0, true);
-  const lastClone = buildSlideHtml(heroSlides[count - 1], count - 1, true);
-
-  slidesContainer.innerHTML = lastClone + slidesHtml + firstClone;
+  slidesContainer.innerHTML = items.map(buildSlideHtml).join('');
   slideElements = slidesContainer.querySelectorAll('.hero-slide');
+  setCurrentHeroIndex(currentIndex);
 
-  // Position at the first real slide (index 1 because of lastClone)
-  slidesContainer.style.transition = 'none';
-  slidesContainer.style.transform = `translateX(-100%)`;
-  setCurrentHeroIndex(0);
-
-  // Dots for real slides only
-  dotsContainer.innerHTML = heroSlides.map((_, i) =>
-    `<button class="hero-dot ${i === 0 ? 'active' : ''}" data-index="${i}"></button>`
+  dotsContainer.innerHTML = items.map((_, i) =>
+    `<button class="hero-dot" type="button" aria-label="Show featured title ${i + 1} of ${count}" data-index="${i}"></button>`
   ).join('');
   dotElements = dotsContainer.querySelectorAll('.hero-dot');
+  updateSlideAccess(currentIndex);
 
   dotElements.forEach(dot => {
     dot.addEventListener('click', () => {
-      if (isTransitioning) return;
       const idx = parseInt(dot.dataset.index);
       goToSlide(idx);
     });
   });
 
-  // Attach action listeners to real slides (skip clones)
-  const realSlides = Array.from(slideElements).slice(1, -1);
-  realSlides.forEach((slide, i) => {
-    const item = heroSlides[i];
+  slideElements.forEach((slide, i) => {
+    const item = items[i];
 
+    addTitleArtwork(slide.querySelector('h1'), item.media_type || 'movie', item.id);
     const content = slide.querySelector('.hero-slide-content');
     if (content) {
       content.addEventListener('click', (e) => {
@@ -85,7 +108,7 @@ export function renderHeroSlides() {
     if (watchBtn) {
       watchBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        openPlayer(item.id, item.media_type || 'movie');
+        openPlayer(item.id, item.media_type || 'movie', item.resume?.next.season, item.resume?.next.episode);
       });
     }
     if (colBtn) {
@@ -103,44 +126,50 @@ export function renderHeroSlides() {
     }
   });
 
-  // Enable transition after initial positioning
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      slidesContainer.style.transition = 'transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)';
-      startHeroTimer();
-    });
-  });
+  startHeroTimer();
 }
 
-function buildSlideHtml(item, index, isClone = false) {
-  const backdrop = item.backdrop_path ? `https://image.tmdb.org/t/p/original${item.backdrop_path}` : '';
+function titleKey(item) {
+  return `${item.media_type || 'movie'}:${item.id}`;
+}
+
+function buildSlideHtml(item, index) {
+  const backdrop = item.backdrop_path ? `https://image.tmdb.org/t/p/w1280${item.backdrop_path}` : '';
   const title = item.title || item.name;
   const overview = item.overview || '';
   const year = (item.release_date || item.first_air_date || '').slice(0, 4);
   const rating = item.omdbRating != null ? item.omdbRating.toFixed(1) : (item.vote_average != null ? item.vote_average.toFixed(1) : 'N/A');
   const typeLabel = item.media_type === 'tv' ? 'TV Series' : 'Movie';
-  const cloneAttr = isClone ? ' data-clone="true"' : '';
+  const resume = item.resume;
+  const continueLabel = resume?.next.advanced && !resume.seconds ? 'Next episode' : 'Resume';
+  const episode = resume?.type === 'tv' ? `S${resume.next.season} E${resume.next.episode}` : '';
+  const time = resume?.seconds > 0 ? formatPlaybackTime(resume.seconds) : '';
+  const detail = [episode, resume?.episodeName, time && `Resume at ${time}`].filter(Boolean).join(' · ');
+  const progress = resume?.duration > 0 ? Math.min(100, Math.max(0, resume.seconds / resume.duration * 100)) : 0;
+  const watchLabel = resume ? continueLabel : 'Watch now';
   const isInCollection = userCollection.some(c => c.id === item.id && c.media_type === item.media_type);
   const colBtnHtml = isInCollection
     ? `<button class="btn btn-secondary hero-collection-btn" data-index="${index}" disabled><i class="fas fa-check"></i> In Collection</button>`
     : `<button class="btn btn-secondary hero-collection-btn" data-index="${index}"><i class="fas fa-plus"></i> Add to Collection</button>`;
 
   return `
-    <div class="hero-slide" data-index="${index}"${cloneAttr}>
+    <div class="hero-slide${resume ? ' hero-slide-resume' : ''}" data-title-key="${escapeHtml(titleKey(item))}">
       <div class="hero-slide-backdrop" style="background-image: url('${backdrop}')"></div>
       <div class="hero-slide-content">
         <div class="hero-info">
-          <span class="hero-badge">${typeLabel}</span>
-          <h1>${title}</h1>
-          <p>${overview}</p>
+          <span class="hero-badge">${item.personalLabel || (resume ? 'Continue Watching' : typeLabel)}</span>
+          <h1><span class="title-text-fallback">${escapeHtml(title ?? '')}</span></h1>
+          ${detail ? `<div class="hero-resume-detail">${escapeHtml(detail)}</div>` : ''}
+          ${overview ? `<p>${escapeHtml(overview)}</p>` : ''}
           <div class="hero-meta">
             <span>${year || ''}</span>
             <span class="hero-rating"><i class="fas fa-star"></i> ${rating}</span>
           </div>
           <div class="hero-actions">
-            <button class="btn btn-primary hero-watch-btn" data-index="${index}"><i class="fas fa-play"></i> Watch Now</button>
+            <button class="btn btn-primary hero-watch-btn" data-index="${index}" aria-label="${escapeAttribute(`${watchLabel} ${title || ''}${episode ? ', ' + episode : ''}`)}"><i class="fas fa-play" aria-hidden="true"></i> ${watchLabel}</button>
             ${colBtnHtml}
           </div>
+          ${progress > 0 ? `<div class="hero-resume-progress" aria-label="${Math.floor(progress)} percent watched" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(progress)}"><span style="width:${progress}%"></span></div>` : ''}
         </div>
       </div>
     </div>`;
@@ -148,7 +177,8 @@ function buildSlideHtml(item, index, isClone = false) {
 
 function startHeroTimer() {
   stopHeroTimer();
-  if (document.body.classList.contains('player-active')) return;
+  if (displayedSlides().length < 2 || document.body.classList.contains('player-active') ||
+      heroSection?.matches(':focus-within, :hover')) return;
   timerStart = Date.now();
   if (progressBar) {
     progressBar.style.transition = 'none';
@@ -157,11 +187,7 @@ function startHeroTimer() {
     progressBar.style.transition = `width ${HERO_SLIDE_DURATION}ms linear`;
     progressBar.style.width = '100%';
   }
-  timerId = setInterval(() => {
-    if (!isTransitioning) {
-      nextHeroSlide();
-    }
-  }, HERO_SLIDE_DURATION);
+  timerId = setInterval(nextHeroSlide, HERO_SLIDE_DURATION);
   setHeroSlideInterval(timerId);
 }
 
@@ -169,10 +195,11 @@ function stopHeroTimer() {
   if (timerId) {
     clearInterval(timerId);
     timerId = null;
+    setHeroSlideInterval(null);
   }
   if (progressBar) {
     progressBar.style.transition = 'none';
-    const elapsed = Date.now() - timerStart;
+    const elapsed = timerStart ? Date.now() - timerStart : 0;
     const pct = Math.min(100, (elapsed / HERO_SLIDE_DURATION) * 100);
     progressBar.style.width = `${pct}%`;
   }
@@ -183,73 +210,50 @@ export function pauseHero() {
 }
 
 export function resumeHero() {
-  if (heroSlides.length > 0) {
+  if (displayedSlides().length > 0) {
     startHeroTimer();
   }
 }
 
 export function nextHeroSlide() {
-  if (isTransitioning || heroSlides.length === 0) return;
-  const nextIndex = (currentHeroIndex + 1) % heroSlides.length;
-  goToSlide(nextIndex, 'next');
+  if (displayedSlides().length < 2) return;
+  goToSlide((currentHeroIndex + 1) % displayedSlides().length);
 }
 
-function goToSlide(index, explicitDirection = null) {
-  if (isTransitioning || !slidesContainer || heroSlides.length === 0) return;
-  isTransitioning = true;
+function goToSlide(index) {
+  if (!slideElements[index] || index === currentHeroIndex) return;
 
-  const count = heroSlides.length;
-
-  let direction = explicitDirection;
-  if (!direction) {
-    if (index === 0 && currentHeroIndex === count - 1) direction = 'next';
-    else if (index === count - 1 && currentHeroIndex === 0) direction = 'prev';
-    else if (index > currentHeroIndex) direction = 'next';
-    else direction = 'prev';
-  }
-
-  let targetPos = index + 1;
-  const isWrappingNext = direction === 'next' && index === 0 && currentHeroIndex === count - 1;
-  const isWrappingPrev = direction === 'prev' && index === count - 1 && currentHeroIndex === 0;
-
-  if (isWrappingNext) targetPos = count + 1;
-  else if (isWrappingPrev) targetPos = 0;
-
-  slidesContainer.style.transition = 'transform 0.8s cubic-bezier(0.4, 0, 0.2, 1)';
-  slidesContainer.style.transform = `translateX(-${targetPos * 100}%)`;
-
-  updateDots(index);
+  clearTimeout(transitionTimer);
+  slideElements.forEach(slide => slide.classList.remove('is-entering', 'is-leaving'));
+  const previous = slideElements[currentHeroIndex];
+  const next = slideElements[index];
+  if (previous?.contains(document.activeElement)) dotElements[index]?.focus({ preventScroll: true });
+  updateSlideAccess(index);
   setCurrentHeroIndex(index);
 
-  if (isWrappingNext || isWrappingPrev) {
-    slidesContainer.addEventListener('transitionend', function handler(e) {
-      if (e.target !== slidesContainer) return;
-      slidesContainer.removeEventListener('transitionend', handler);
-
-      slidesContainer.style.transition = 'none';
-      if (isWrappingNext) {
-        slidesContainer.style.transform = `translateX(-100%)`;
-      } else {
-        slidesContainer.style.transform = `translateX(-${count * 100}%)`;
-      }
-
-      requestAnimationFrame(() => {
-        requestAnimationFrame(() => {
-          isTransitioning = false;
-        });
-      });
-    }, { once: true });
-  } else {
-    setTimeout(() => {
-      isTransitioning = false;
-    }, 850);
+  if (previous && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    previous.classList.add('is-leaving');
+    next.classList.add('is-entering');
+    transitionTimer = setTimeout(() => {
+      previous.classList.remove('is-leaving');
+      next.classList.remove('is-entering');
+      transitionTimer = null;
+    }, HERO_TRANSITION_MS);
   }
-
   startHeroTimer();
 }
 
-function updateDots(activeIndex) {
+function updateSlideAccess(activeIndex) {
+  slideElements.forEach((slide, i) => {
+    const active = i === activeIndex;
+    slide.classList.toggle('is-active', active);
+    slide.setAttribute('aria-hidden', String(!active));
+    slide.querySelectorAll('button').forEach(button => {
+      button.tabIndex = active ? 0 : -1;
+    });
+  });
   dotElements.forEach((dot, i) => {
     dot.classList.toggle('active', i === activeIndex);
+    dot.setAttribute('aria-pressed', String(i === activeIndex));
   });
 }

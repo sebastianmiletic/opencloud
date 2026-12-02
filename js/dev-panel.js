@@ -1,5 +1,6 @@
 /** Owner-only Dev workspace and signed-in installation authorization. */
 
+import { setAccountMenu } from './accessibility.js';
 import { clearRevokedSession } from './auth.js';
 import {
   banDevUser,
@@ -518,7 +519,7 @@ function closeDevPanel() {
   document.getElementById('devView')?.classList.add('hidden');
   const home = document.getElementById('homeView');
   home?.classList.remove('hidden');
-  document.querySelectorAll('.nav-btn').forEach(button => button.classList.toggle('active', button.dataset.tab === 'home'));
+  document.querySelector('.nav-btn[data-tab="home"]')?.click();
   document.getElementById('mainContent')?.focus();
 }
 
@@ -527,9 +528,13 @@ async function openDevPanel() {
     showToast('Dev access denied', 'error');
     return;
   }
-  document.getElementById('accountDropdown')?.classList.add('hidden');
+  setAccountMenu(false);
   document.querySelectorAll('#mainContent > section').forEach(section => section.classList.add('hidden'));
-  document.querySelectorAll('.nav-btn').forEach(button => button.classList.remove('active'));
+  document.querySelectorAll('.nav-btn').forEach(button => {
+    button.classList.remove('active');
+    button.removeAttribute('aria-current');
+  });
+  document.getElementById('watchHistoryBtn')?.removeAttribute('aria-current');
   document.getElementById('devView')?.classList.remove('hidden');
   document.getElementById('devTitle')?.focus?.();
   await refreshDevData();

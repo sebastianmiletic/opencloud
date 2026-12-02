@@ -1,5 +1,5 @@
 const INTERACTIVE_SELECTOR = [
-  '.category-card', '.grid-item', '.search-result-item', '.collection-card',
+  '.category-card', '.grid-item', '.collection-card',
   '.collection-tile', '.franchise-tile', '.provider-card', '.avatar-preset', '#logoHome',
   '.ep-popover-list li'
 ].join(',');
@@ -12,7 +12,7 @@ const FOCUSABLE_SELECTOR = [
 let lastFocusedBeforeDialog = null;
 
 function isVisible(element) {
-  if (!element || element.closest('.hidden')) return false;
+  if (!element || element.closest('.hidden,[aria-hidden="true"],[inert]')) return false;
   const rect = element.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
 }
@@ -45,10 +45,29 @@ function activeDialog() {
     .at(-1) || null;
 }
 
+export function setDisclosure(trigger, panel, open, { activeClass, restoreFocus = false } = {}) {
+  if (!trigger || !panel) return;
+  panel.classList.toggle('hidden', !open);
+  trigger.setAttribute('aria-expanded', String(open));
+  if (activeClass) trigger.classList.toggle(activeClass, open);
+  if (restoreFocus) trigger.focus();
+}
+
+export function setAccountMenu(open, restoreFocus = false) {
+  setDisclosure(document.getElementById('accountBtn'), document.getElementById('accountDropdown'), open,
+    { activeClass: 'open', restoreFocus });
+}
+
 function closeTopLayer() {
-  // Let the player handle Escape first when it owns native/browser fullscreen.
-  if (document.body.classList.contains('player-fullscreen') || document.fullscreenElement) return false;
+  // The player owns Escape while its provider menu or fullscreen is active.
+  if (document.body.classList.contains('player-fullscreen') || document.fullscreenElement ||
+      isVisible(document.getElementById('playerProviderMenu'))) return false;
   const dialog = activeDialog();
+  const folderDropdown = document.getElementById('modalFolderDropdown');
+  if (dialog?.contains(folderDropdown) && isVisible(folderDropdown)) {
+    setDisclosure(document.getElementById('modalCollectionBtn'), folderDropdown, false, { restoreFocus: true });
+    return true;
+  }
   if (dialog) {
     const close = dialog.querySelector('#epPopoverClose,#playerBackBtn,.modal-close,[data-dialog-close]');
     if (close) {
@@ -56,16 +75,14 @@ function closeTopLayer() {
       return true;
     }
   }
-  const dropdown = document.getElementById('accountDropdown');
-  if (dropdown && !dropdown.classList.contains('hidden')) {
-    dropdown.classList.add('hidden');
-    document.getElementById('accountBtn')?.focus();
+  if (isVisible(document.getElementById('accountDropdown'))) {
+    setAccountMenu(false, true);
     return true;
   }
-  const search = document.getElementById('searchResults');
-  if (search && !search.classList.contains('hidden')) {
-    search.classList.add('hidden');
-    document.getElementById('searchInput')?.focus();
+  const filters = document.getElementById('searchFiltersDropdown');
+  if (isVisible(filters)) {
+    setDisclosure(document.getElementById('searchFiltersToggle'), filters, false,
+      { activeClass: 'active', restoreFocus: true });
     return true;
   }
   return false;
@@ -106,6 +123,17 @@ function handleKeydown(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
 
+  if (target.closest('[data-sports-picker][data-open]') &&
+      ['Escape', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
+  if (event.key === 'Escape') {
+    const captions = document.querySelector('#playerCaptionsBtn[aria-expanded="true"]');
+    if (isVisible(captions)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      captions.click();
+      return;
+    }
+  }
   if (event.key === 'Escape' && closeTopLayer()) {
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -131,7 +159,7 @@ function handleKeydown(event) {
   }
 
   if (!event.key.startsWith('Arrow')) return;
-  if (target.matches('input,textarea,select') || target.closest('iframe')) return;
+  if (target.matches('input,textarea,select,.category-row') || target.closest('iframe')) return;
   const useSpatialNavigation = document.body.classList.contains('device-tv') || target.matches(INTERACTIVE_SELECTOR);
   if (useSpatialNavigation && moveSpatially(target, event.key)) event.preventDefault();
 }
@@ -143,7 +171,8 @@ function observeDialogs() {
       if (mutation.type === 'childList') mutation.addedNodes.forEach(enhanceElement);
       if (mutation.type !== 'attributes') continue;
       const element = mutation.target;
-      if (!(element instanceof HTMLElement) || !element.matches('.modal,.ep-popover-overlay,.player-overlay')) continue;
+      if (!(element instanceof HTMLElement) || element.hasAttribute('data-manual-focus') ||
+          !element.matches('.modal,.ep-popover-overlay,.player-overlay')) continue;
       if (!element.classList.contains('hidden') && !knownVisible.has(element)) {
         lastFocusedBeforeDialog = document.activeElement;
         knownVisible.add(element);

@@ -38,7 +38,7 @@ test('Continue Watching advances completed episodes and crosses season boundarie
     { season_number: 2, episode_count: 6 }
   ] };
   assert.deepEqual(
-    resolveUpNextEpisode(show, { season: 1, episode: 8, elapsedMinutes: 44, episodeRuntime: 45 }),
+    resolveUpNextEpisode(show, { season: 1, episode: 8, completed: true }),
     { season: 2, episode: 1, advanced: true }
   );
 });
@@ -54,7 +54,7 @@ test('Continue Watching stays on the series finale instead of inventing an episo
 test('home exposes one episode-aware Continue Watching row and no Up Next heading', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.equal((html.match(/id="continueWatchingSection"/g) || []).length, 1);
-  assert.match(html, /<h3>Continue Watching<\/h3>/);
+  assert.match(html, /<h3[^>]*>Continue Watching<\/h3>/);
   assert.match(html, /class="category-row up-next-row" id="continueWatchingRow"/);
   assert.doesNotMatch(html, /<h3>Up Next<\/h3>/);
 });
@@ -188,7 +188,7 @@ test('player source transitions replace the iframe and expose loading and recove
   assert.match(playerSource, /dns\.rel = 'dns-prefetch'/);
   assert.match(playerSource, /connection\.rel = 'preconnect'/);
   assert.match(playerSource, /warmProviderConnections\(getSettings\(\)\.provider\)/);
-  assert.match(playerSource, /requestFreshPlaybackCheckpoint\(40\)/);
+  assert.match(playerSource, /requestFreshPlaybackCheckpoint\(145\)/);
   assert.match(playerSource, /const forceLocal = forceCloud \|\| detail\.eventName === 'seeked'/);
 });
 
@@ -200,7 +200,7 @@ test('playback suspends background rendering and persists only progress checkpoi
 
   assert.match(playerSource, /document\.body\.classList\.add\('player-active'\)/);
   assert.match(playerSource, /CLOUD_CHECKPOINT_INTERVAL_MS = 60000/);
-  assert.match(playerSource, /LOCAL_CHECKPOINT_INTERVAL_MS = 10000/);
+  assert.match(playerSource, /LOCAL_CHECKPOINT_INTERVAL_MS = 1000/);
   assert.match(heroSource, /opencloud:player-opened', pauseHero/);
   assert.match(css, /body\.player-active \.main-header,[\s\S]*?visibility:\s*hidden/);
   assert.match(storageSource, /function persistLocalProgress\(\)[\s\S]*?\+ 'progress'/);
@@ -329,7 +329,8 @@ test('exact playback checkpoints stay isolated per episode', () => {
   assert.equal(getSavedPlaybackSeconds(second, 'tv', 1, 2), 413.7);
   assert.equal(getSavedPlaybackDuration(second, 'tv', 1, 2), 2712.4);
   assert.equal(getSavedPlaybackSeconds(second, 'tv', 1, 3), 12.3);
-  assert.equal(second.progress_seconds, 12);
+  assert.equal(second.progress_seconds, 414);
+  assert.equal(second.episode, 2);
 });
 
 test('movie checkpoints preserve sub-second local precision and reject short ad samples', () => {

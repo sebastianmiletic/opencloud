@@ -1,6 +1,6 @@
 # Open Cloud
 
-A black-and-white themed Tauri desktop streaming tracker with TMDB/OMDB integration, an inline video player, Supabase authentication, Netflix-style animations, and a built-in native ad/popup blocker. Track what you watch, save your favorites, and resume where you left off. The Electron shell remains temporarily available as a migration rollback path.
+OpenCloud brings movie and TV discovery, a personal collection, playback progress, and live sports together in one app. Use it on the web or download the Tauri desktop app for macOS, Windows, or Linux.
 
 ---
 
@@ -10,6 +10,23 @@ A black-and-white themed Tauri desktop streaming tracker with TMDB/OMDB integrat
 
 The browser version is available at **[opencloud-web.onrender.com](https://opencloud-web.onrender.com/)**. Accounts remain signed in on the same browser through Supabase's persistent local session, including while the Render service sleeps or restarts. Clearing browser site data or using private browsing removes that local session.
 
+## What’s in OpenCloud
+
+- **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Continue Watching restores saved episode and time.
+- **Search** updates the page as you type, with artwork for matching movies and TV shows and results for upcoming or live football fixtures.
+- **My Collection** organizes saved titles into folders, with a featured tile and quick actions on hover or keyboard focus.
+- **Sports** has live and upcoming fixtures, league standings, and ESPN highlights that play in the app. Live streams start with sound enabled when the browser permits it. See [Sports coverage and playback](docs/sports.md).
+
+## Screenshots
+
+![OpenCloud Home with featured artwork and Continue Watching](screenshot.png)
+
+![Sports with the featured live match, competition colors, and browse controls](docs/screenshots/sports.png)
+
+![My Collection with a featured title and poster tiles](docs/screenshots/collection.png)
+
+These screenshots use a demo account and sample fixtures.
+
 ## How to Download & Install
 
 <p align="center">
@@ -18,10 +35,6 @@ The browser version is available at **[opencloud-web.onrender.com](https://openc
 
 <p align="center">
   <a href="https://github.com/sebastianmiletic/opencloud/releases/latest"><strong>View all releases ↗</strong></a>
-</p>
-
-<p align="center">
-  <img src="screenshot.png" alt="Open Cloud Screenshot" width="100%">
 </p>
 
 ---

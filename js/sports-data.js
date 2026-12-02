@@ -41,7 +41,7 @@ function score(values, status) {
   return Number.isInteger(Number(value)) && Number(value) >= 0 ? Number(value) : null;
 }
 
-const nameKey = value => String(value || '').normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+export const nameKey = value => String(value || '').normalize('NFKD').replace(/\p{Diacritic}/gu, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
 const NON_SENIOR = /\b(?:u[\s.-]*[1-9]\d?s?|under[\s-]*[1-9]\d?s?|youth|reserves?|academy|academies|development|amateur|regional|school|university|futsal|beach|esoccer)\b|\bpremier league 2\b/i;
 const JUNIOR = /\bjuniors?\b/i;
 // "Juniors" is part of several real senior clubs' names, not their age category.
@@ -88,6 +88,46 @@ const MAIN_COMPETITIONS = new Set([
   'UEFA Women Champions League', "UEFA Women's Champions League", "FIFA Women's World Cup"
 ].map(nameKey));
 const MAIN_INTERNATIONAL = /^(?:(?:fifa )?world cup|(?:uefa )?(?:european championship|euro)|(?:uefa |concacaf )?nations league|(?:uefa )?(?:champions league|europa league|europa conference league|conference league|super cup)|(?:conmebol )?(?:copa america|copa libertadores|copa sudamericana)|(?:caf )?(?:africa cup of nations|champions league|confederation cup)|(?:afc )?(?:asian cup|champions league(?: elite| two)?)|(?:concacaf )?(?:gold cup|champions cup|champions league)|(?:ofc )?(?:nations cup|champions league))(?: qualification.*| qualifiers.*| qualifying.*)?$/;
+
+const COMPETITION_PALETTES = [
+  [/^(?:uefa )?(?:women(?: s)? )?champions league/, 'champions-league'],
+  [/^(?:(?:english|england) )?premier league$/, 'premier-league'],
+  [/europa league/, 'europa-league'],
+  [/conference league/, 'conference-league'],
+  [/la ?liga/, 'laliga'],
+  [/copa del rey|spanish super cup/, 'copa-del-rey'],
+  [/^(?:(?:german|germany) )?bundesliga(?: 2)?$|dfb pokal/, 'bundesliga'],
+  [/^(?:(?:italian|italy) )?serie a$|coppa italia/, 'serie-a'],
+  [/ligue 1|coupe de france/, 'ligue-1'],
+  [/\ba league\b|australia cup/, 'a-league'],
+  [/championship|efl cup/, 'championship'],
+  [/major league soccer|mls/, 'mls'],
+  [/world cup|nations league|euro |copa america/, 'international']
+];
+
+export function sportsCompetitionColors(competition) {
+  const name = nameKey(competition);
+  const known = COMPETITION_PALETTES.find(([pattern]) => pattern.test(name));
+  const hash = Array.from(name).reduce((value, letter) => Math.imul(value, 31) + letter.codePointAt(0), 0) >>> 0;
+  return { palette: known?.[1] || '', hue: hash % 360 };
+}
+
+// Signed vertical adjustment, as a fraction of a square, based on visible ink.
+export function crestVerticalOffset(pixels, width, height) {
+  let mass = 0;
+  let verticalMoment = 0;
+  for (let index = 3; index < pixels.length; index += 4) {
+    const alpha = pixels[index];
+    if (alpha < 8) continue;
+    const y = Math.floor((index - 3) / (4 * width));
+    mass += alpha;
+    verticalMoment += (y + 0.5) * alpha;
+  }
+  if (!mass) return 0;
+  const inkCenter = verticalMoment / mass / height;
+  const displayHeight = Math.min(1, height / width);
+  return Math.max(-0.18, Math.min(0.18, (0.5 - inkCenter) * displayHeight));
+}
 
 export function isMainFootballMatch(match) {
   if (!match?.home || !match?.away || !match?.competition) return false;
@@ -168,6 +208,29 @@ export function filterSportsMatches(matches, { query = '', phase = 'all' } = {})
       || Number(b.featured) - Number(a.featured)
       || (Number.isFinite(a.startTime) ? a.startTime : Infinity) - (Number.isFinite(b.startTime) ? b.startTime : Infinity)
       || a.id.localeCompare(b.id));
+}
+
+const FEATURED_COMPETITION_ORDER = [
+  'champions-league', 'premier-league', 'laliga', 'serie-a', 'bundesliga',
+  'ligue-1', 'europa-league', 'international', 'copa-del-rey', 'a-league'
+];
+const FEATURED_KICKOFF_WINDOW = 90 * 60 * 1000;
+
+export function selectFeaturedSportsMatch(matches, now = Date.now()) {
+  const rank = match => {
+    const position = FEATURED_COMPETITION_ORDER.indexOf(sportsCompetitionColors(match.competition).palette);
+    return position < 0 ? FEATURED_COMPETITION_ORDER.length : position;
+  };
+  // The existing sort resolves ties using availability, feed priority, and kickoff.
+  const live = filterSportsMatches(matches, { phase: 'live' });
+  if (live.length) return live.sort((a, b) => rank(a) - rank(b))[0];
+
+  const upcoming = matches.filter(match => match.phase === 'upcoming' && match.status === 1
+    && Number.isFinite(match.startTime) && match.startTime >= now);
+  if (!upcoming.length) return null;
+  const earliest = Math.min(...upcoming.map(match => match.startTime));
+  return upcoming.filter(match => match.startTime <= earliest + FEATURED_KICKOFF_WINDOW)
+    .sort((a, b) => rank(a) - rank(b) || a.startTime - b.startTime || a.id.localeCompare(b.id))[0];
 }
 
 export function sportsStreamUrl(raw) {

@@ -8,7 +8,7 @@ export const IMG_BASE = 'https://image.tmdb.org/t/p/';
 export const OMDB_KEY = ENV.OMDB_API_KEY || '';
 export const OMDB_URL = ENV.OMDB_API_BASE || 'https://www.omdbapi.com/';
 
-export const HERO_SLIDE_DURATION = 12000;
+export const HERO_SLIDE_DURATION = 6000;
 
 export const STAR_WARS_SAGA_ORDER = [
   'The Phantom Menace', 'Attack of the Clones', 'Revenge of the Sith',
@@ -42,7 +42,7 @@ export const PROVIDERS = {
     speed: 'Fast',
     description: 'Premium player with built-in next-episode and selector UI.',
     movieUrl: 'https://player.videasy.net/movie/{id}',
-    tvUrl: 'https://player.videasy.net/tv/{id}/{season}/{episode}?nextEpisode=true&episodeSelector=true'
+    tvUrl: 'https://player.videasy.net/tv/{id}/{season}/{episode}'
   },
   ultra: {
     name: 'Ultra',

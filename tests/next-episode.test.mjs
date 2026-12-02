@@ -12,7 +12,8 @@ const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
 test('episode completion exposes a bottom-right Up next action and honors autoplay setting', () => {
   assert.match(html, /id="playerUpNext"[\s\S]*?id="playerUpNextPlay"/);
   assert.match(css, /\.player-up-next\s*\{[\s\S]*?right:[\s\S]*?bottom:/);
-  assert.match(player, /detail\.eventName === 'ended'\) showNextEpisodePrompt\(\)/);
+  assert.match(player, /detail\.eventName === 'ended'[\s\S]*?currentEpisodeCompleted\(\).*?showNextEpisodePrompt\('ended'\)/);
+  assert.match(player, /phase === 'ended' && getSettings\(\)\.autoPlay !== false/);
   assert.match(player, /getSettings\(\)\.autoPlay !== false/);
   assert.match(player, /switchEpisode\(target\.season, target\.episode, '', \{ autoplay: true \}\)/);
   assert.match(player, /url\.searchParams\.set\('autoplay', '1'\)/);

@@ -3,7 +3,7 @@ import { authorizeSportsStream, sportsStreamName } from './sports-data.js';
 
 /** Independent live playback. Never writes movie history, accounts or progress. */
 export function createSportsPlayback({ video, onState, onSourceChange = () => {}, request = fetchSports,
-  loadHls = () => import('hls.js'), timers = globalThis, now = Date.now }) {
+  loadHls = () => import('hls.js'), timers = globalThis, now = Date.now, monitorProgress = () => true }) {
   let generation = 0, attempt = 0, controller = null, hls = null, listeners = [];
   let startupTimer = null, refreshTimer = null, watchdog = null;
   let sources = [], selected = 0, attempted = new Set(), tokenRetries = new Set();
@@ -110,6 +110,10 @@ export function createSportsPlayback({ video, onState, onSourceChange = () => {}
       });
       watchdog = timers.setInterval(() => {
         if (!current() || !startedPlaying || video.paused || video.ended) return;
+        if (!monitorProgress()) {
+          lastProgress = now();
+          return;
+        }
         if (video.currentTime !== lastTime) {
           lastTime = video.currentTime; lastProgress = now();
         } else if (now() - lastProgress > 15000) {

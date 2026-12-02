@@ -1,3 +1,4 @@
+import { setAccountMenu } from './accessibility.js';
 import { invokeDesktop, isTauri, listenNativeEvent, openExternal } from './desktop.js';
 import { showToast } from './utils.js';
 
@@ -223,7 +224,7 @@ function startLaunchCheck() {
   if (!navigator.onLine) window.addEventListener('online', () => check(false), { once: true });
 }
 
-export function initUpdater(button, accountDropdown) {
+export function initUpdater(button) {
   const ui = elements();
   if (!initialized) {
     initialized = true;
@@ -256,7 +257,7 @@ export function initUpdater(button, accountDropdown) {
     button.dataset.updaterWired = 'true';
     button.addEventListener('click', (event) => {
       event.stopPropagation();
-      accountDropdown?.classList.add('hidden');
+      setAccountMenu(false, true);
       if (!isTauri()) {
         showToast('Redownload the ZIP from GitHub for updates', 'info');
         return;

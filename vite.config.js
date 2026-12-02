@@ -1,4 +1,5 @@
 import { defineConfig, loadEnv } from 'vite';
+import { createStandingsHandler } from './js/sports-standings-server.js';
 import packageJson from './package.json' with { type: 'json' };
 
 export default defineConfig(({ mode }) => {
@@ -18,6 +19,12 @@ export default defineConfig(({ mode }) => {
     plugins: [{
       name: 'opencloud-local-env',
       configureServer(server) {
+        const standings = createStandingsHandler();
+        server.middlewares.use((request, response, next) => {
+          const url = new URL(request.url || '/', 'http://localhost');
+          if (!['/api/standings', '/api/sports-content'].includes(url.pathname)) return next();
+          void standings(request, response, url);
+        });
         server.middlewares.use('/env.js', (_request, response) => {
           response.setHeader('Content-Type', 'application/javascript; charset=utf-8');
           response.setHeader('Cache-Control', 'no-store');

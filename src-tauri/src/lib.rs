@@ -519,11 +519,13 @@ fn complete_legacy_migration(state: State<'_, MigrationState>) -> Result<(), Str
 #[tauri::command]
 fn open_external(url: String) -> Result<(), String> {
     let parsed = Url::parse(&url).map_err(|error| error.to_string())?;
+    let espn_clip = parsed.host_str() == Some("www.espn.com")
+        && parsed.path().strip_prefix("/video/clip/_/id/")
+            .and_then(|path| path.split('/').next())
+            .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()));
     let permitted = parsed.scheme() == "https"
-        && matches!(
-            parsed.host_str(),
-            Some("www.themoviedb.org") | Some("github.com")
-        );
+        && parsed.username().is_empty() && parsed.password().is_none() && parsed.port().is_none()
+        && (matches!(parsed.host_str(), Some("www.themoviedb.org") | Some("github.com")) || espn_clip);
     if !permitted {
         return Err("external URL is outside the Open Cloud allowlist".into());
     }

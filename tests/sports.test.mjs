@@ -4,7 +4,7 @@ import { createCipheriv, webcrypto } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import {
   sportsUpstream, camelData, normalizeSportsMatches, filterSportsMatches,
-  sportsStreams, sportsStreamName, sportsStreamLabel, sportsImage, authorizeSportsStream, isMainFootballMatch
+  sportsStreams, sportsStreamName, sportsStreamLabel, sportsImage, authorizeSportsStream, isMainFootballMatch, sportsCompetitionColors, crestVerticalOffset, selectFeaturedSportsMatch
 } from '../js/sports-data.js';
 import { createSportsPlayback } from '../js/sports-playback.js';
 
@@ -324,13 +324,19 @@ test('HLS token rejection renews once before fallback, and destroyed-engine even
   assert.equal(requests, 3); assert.equal(video.src, '');
 });
 
-test('Live Games sits below Continue Watching with no Sports tab or Camel website embed', () => {
+test('Sports has a dedicated tab and watch history belongs to the account menu', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  assert.ok(!html.includes('data-tab="sports"'));
-  assert.ok(html.indexOf('id="continueWatchingSection"') < html.indexOf('id="liveGamesSection"'));
-  assert.ok(html.indexOf('id="liveGamesSection"') < html.indexOf('id="starWarsSection"'));
-  assert.ok(html.includes('id="liveGamesLive"'));
-  assert.ok(html.includes('id="liveGamesUpcoming"'));
+  const homeStart = html.indexOf('id="homeView"');
+  const homeEnd = html.indexOf('</section>', homeStart);
+  const sportsStart = html.indexOf('id="liveGamesSection"');
+  const profileStart = html.indexOf('id="accountDropdown"');
+  const historyAction = html.indexOf('id="watchHistoryBtn"');
+  assert.match(html, /data-tab="sports"/);
+  assert.doesNotMatch(html, /data-tab="history"/);
+  assert.ok(sportsStart > homeEnd && historyAction > profileStart && historyAction < homeStart);
+  assert.match(html, /class="sports-fixtures" id="liveGamesBoard"/);
+  assert.match(html, /id="sportsPlayer" class="player-overlay sports-player hidden"/);
+  assert.ok(html.indexOf('id="sportsPlayer"') > html.indexOf('<!-- OVERLAYS:'));
   assert.ok(html.includes('id="gameSearchSection"'));
   assert.ok(html.includes('id="sportsVideo"'));
   assert.ok(html.includes('<meta name="referrer" content="no-referrer">'));
@@ -340,6 +346,64 @@ test('Live Games sits below Continue Watching with no Sports tab or Camel websit
   const ui = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
   assert.ok(/export async function searchLiveGames/.test(sports));
   assert.match(ui, /initLiveGames, openLiveGame, searchLiveGames/);
-  assert.ok(!/sportsView|data-tab=["']sports/.test(ui));
+  assert.match(ui, /sportsView\?\.classList\.toggle\('hidden', tab !== 'sports'\)/);
   assert.ok(!/innerHTML|window\.open|userHistory|saveWatchProgress|userCollection/.test(sports));
+});
+
+
+test('competition posters use distinct brand palettes and stable fallback colors', () => {
+  const examples = new Map([
+    ['English Premier League', 'premier-league'], ['UEFA Champions League', 'champions-league'],
+    ['Spain La Liga', 'laliga'], ['LaLiga', 'laliga'], ['German Bundesliga', 'bundesliga'],
+    ['Italy Serie A', 'serie-a'], ['France Ligue 1', 'ligue-1'], ['Australia A-League Men', 'a-league'],
+    ['Copa del Rey', 'copa-del-rey']
+  ]);
+  for (const [competition, palette] of examples) {
+    assert.equal(sportsCompetitionColors(competition).palette, palette);
+  }
+  assert.equal(sportsCompetitionColors('Brazilian Serie A').palette, '');
+  assert.deepEqual(sportsCompetitionColors('Campeonato Brasileiro Série B'), sportsCompetitionColors('Campeonato Brasileiro Serie B'));
+});
+
+test('crest centering compensates for off-center visible pixels without changing fully centered images', () => {
+  const pixels = new Uint8ClampedArray(100 * 100 * 4);
+  assert.equal(crestVerticalOffset(pixels, 100, 100), 0);
+  pixels.fill(255);
+  assert.equal(crestVerticalOffset(pixels, 100, 100), 0);
+  pixels.fill(0);
+  for (let y = 12; y < 68; y++) {
+    for (let x = 25; x < 75; x++) pixels[(y * 100 + x) * 4 + 3] = 255;
+  }
+  assert.ok(Math.abs(crestVerticalOffset(pixels, 100, 100) - 0.1) < 0.001);
+});
+
+
+test('sports hero prioritizes major live games over other live matches and every upcoming match', () => {
+  const now = 100000;
+  const live = (id, competition, extra = {}) => ({
+    id, competition, live: true, phase: 'live', watchable: true, startTime: now - 1000, ...extra
+  });
+  const cup = live('cup', 'Copa del Rey', { featured: true });
+  const premier = live('premier', 'English Premier League');
+  const champions = live('champions', 'UEFA Champions League');
+  const upcoming = { ...champions, live: false, phase: 'upcoming', status: 1, startTime: now + 1000 };
+  assert.equal(selectFeaturedSportsMatch([cup, upcoming, premier], now), premier);
+  assert.equal(selectFeaturedSportsMatch([cup, premier, champions], now), champions);
+  assert.equal(selectFeaturedSportsMatch([live('score-only', champions.competition, { watchable: false }), champions], now), champions);
+});
+
+test('sports hero weighs nearby kickoffs and ignores completed, past and untimed fixtures', () => {
+  const now = 100000;
+  const game = (id, competition, minutes, extra = {}) => ({
+    id, competition, live: false, phase: 'upcoming', status: 1, startTime: now + minutes * 60000, ...extra
+  });
+  const earliest = game('local', 'A-League Men', 12);
+  const premier = game('premier', 'Premier League', 40);
+  const distant = game('champions', 'UEFA Champions League', 103);
+  const past = game('past', 'UEFA Champions League', -1);
+  const ended = game('ended', 'UEFA Champions League', 0, { phase: 'results', status: 8 });
+  const tbc = game('tbc', 'UEFA Champions League', 5, { status: 13 });
+  assert.equal(selectFeaturedSportsMatch([past, ended, tbc], now), null);
+  assert.equal(selectFeaturedSportsMatch([past, earliest, distant], now), earliest);
+  assert.equal(selectFeaturedSportsMatch([past, earliest, premier, distant], now), premier);
 });

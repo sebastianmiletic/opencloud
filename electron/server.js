@@ -64,6 +64,7 @@ function makeEnvScript(env) {
 
 function createOpenCloudServer({ baseDir, host = '127.0.0.1', port = 38475 }) {
   const rootDir = path.resolve(baseDir);
+  const standings = import('../js/sports-standings-server.js').then(({ createStandingsHandler }) => createStandingsHandler());
 
   const server = http.createServer(async (req, res) => {
     try {
@@ -72,6 +73,11 @@ function createOpenCloudServer({ baseDir, host = '127.0.0.1', port = 38475 }) {
 
       res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate');
       res.setHeader('X-Content-Type-Options', 'nosniff');
+
+      if (['/api/standings', '/api/sports-content'].includes(pathname)) {
+        const handler = await standings;
+        return await handler(req, res, requestUrl);
+      }
 
       if (pathname === '/env.js') {
         const env = loadEnv(rootDir);

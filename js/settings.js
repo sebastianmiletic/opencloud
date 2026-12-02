@@ -1,5 +1,6 @@
 /** Open Cloud Settings */
 
+import { setAccountMenu } from './accessibility.js';
 import { getSettings, saveSettings, PROVIDERS, THEMES, applyDeviceClass, applyAppearanceSettings, getActiveProvider } from './config.js';
 import { showToast } from './utils.js';
 import { initBlockerUI } from './blocker.js';
@@ -29,7 +30,7 @@ export function initSettings() {
 
   if (btn) btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    document.getElementById('accountDropdown')?.classList.add('hidden');
+    setAccountMenu(false, true);
     openSettingsModal();
   });
 

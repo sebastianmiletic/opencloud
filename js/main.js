@@ -4,6 +4,7 @@ import { initUser } from './accounts.js';
 import { initSettings } from './settings.js';
 import { initPlayer } from './player.js';
 import { initHero } from './hero.js';
+import { showWhatsNewOnce } from './whats-new.js';
 import { initBlocker } from './blocker.js';
 import {
   initNav, initSearch, initModals, loadHomeCategories, openItemModal,
@@ -13,7 +14,7 @@ import { showToast, lockScroll, unlockScroll } from './utils.js';
 import { applyAppearanceSettings, hydrateSettingsFromCloud } from './config.js';
 import { initSupabase, isSupabaseReachable, checkSession, signIn, signUp, getUserDisplayName, signOut } from './auth.js';
 import { initUpdater } from './updater.js';
-import { initAccessibility } from './accessibility.js';
+import { initAccessibility, setAccountMenu } from './accessibility.js';
 import { initDevPanel, initializeSignedInRuntime, showConnectionRequired, stopSignedInRuntime } from './dev-panel.js';
 
 /* Global error handler */
@@ -27,16 +28,25 @@ window.addEventListener('unhandledrejection', (e) => {
 /* Splash */
 applyAppearanceSettings();
 
-function initSplash() {
+function showStartup() {
+  const app = document.getElementById('appContainer');
+  const splash = document.getElementById('splashScreen');
+  app.inert = true;
+  app.setAttribute('aria-busy', 'true');
+  splash.classList.remove('is-ready');
+  splash.hidden = false;
+}
+
+function revealApp() {
   const splash = document.getElementById('splashScreen');
   const app = document.getElementById('appContainer');
-  if (!splash) return;
-  setTimeout(() => {
-    splash.style.display = 'none';
-    if (app) app.classList.add('visible');
-  }, 900);
+  app.classList.add('visible');
+  app.inert = false;
+  app.setAttribute('aria-busy', 'false');
+  if (!splash || splash.hidden) return;
+  splash.classList.add('is-ready');
+  setTimeout(() => { splash.hidden = true; }, 240);
 }
-initSplash();
 initAccessibility();
 
 /* Auth Modal Helpers */
@@ -99,8 +109,7 @@ function initAuthModal() {
       unlockScroll();
       updateAuthUI(user);
       showToast(`Welcome back, ${getUserDisplayName()}!`, 'success');
-      await hydrateSettingsFromCloud();
-      await initAppContent();
+      await enterSignedInApp();
     }
   });
 
@@ -120,9 +129,28 @@ function initAuthModal() {
       unlockScroll();
       updateAuthUI(user);
       showToast(`Welcome, ${getUserDisplayName()}!`, 'success');
-      await initAppContent();
+      await enterSignedInApp();
     }
   });
+}
+
+async function enterSignedInApp() {
+  showStartup();
+  try {
+    await hydrateSettingsFromCloud();
+    await initAppContent();
+  } catch (error) {
+    showStartupError(error);
+  } finally {
+    revealApp();
+  }
+}
+
+function showStartupError(error) {
+  console.error('Open Cloud init failed:', error);
+  document.getElementById('moduleErrorMsg').textContent = 'OpenCloud could not finish loading.';
+  document.getElementById('moduleErrorRetry').style.display = 'inline-flex';
+  document.getElementById('moduleError').style.display = 'flex';
 }
 
 /* ── App Content ── */
@@ -144,41 +172,31 @@ async function initAppContent() {
 
   await initBlocker();
 
-  /* Logo click -> home */
-  const logoHome = document.getElementById('logoHome');
-  if (logoHome) {
-    logoHome.addEventListener('click', () => {
-      const homeBtn = document.querySelector('.nav-btn[data-tab="home"]');
-      if (homeBtn) homeBtn.click();
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-  }
+  document.getElementById('logoHome')?.addEventListener('click', () => window.location.reload());
 
   /* Account dropdown */
   const accountBtn = document.getElementById('accountBtn');
-  const accountDropdown = document.getElementById('accountDropdown');
-  if (accountBtn) {
-    accountBtn.addEventListener('click', (e) => { e.stopPropagation(); accountDropdown?.classList.toggle('hidden'); accountBtn.classList.toggle('open'); });
-  }
+  const accountMenu = accountBtn?.closest('.account-menu');
+  accountBtn?.addEventListener('click', () => setAccountMenu(accountBtn.getAttribute('aria-expanded') !== 'true'));
   document.addEventListener('click', (e) => {
-    if (!e.target.closest('.account-menu')) { accountDropdown?.classList.add('hidden'); accountBtn?.classList.remove('open'); }
+    if (!accountMenu?.contains(e.target)) setAccountMenu(false);
   });
-
-  /* Check for Updates */
-  const updateCheckBtn = document.getElementById('updateCheckBtn');
-  initUpdater(updateCheckBtn, accountDropdown);
+  accountMenu?.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && !accountMenu.contains(e.relatedTarget)) setAccountMenu(false);
+  });
 
   /* Sign Out */
   document.getElementById('signOutBtn')?.addEventListener('click', async (e) => {
     e.stopPropagation();
-    accountDropdown?.classList.add('hidden');
+    setAccountMenu(false);
     stopSignedInRuntime();
     await signOut();
     location.reload();
   });
 
   /* Load home */
-  loadHomeCategories().catch(err => console.error('Failed to load home categories:', err));
+  await loadHomeCategories();
+  showWhatsNewOnce();
 }
 
 /* ── Auth UI ── */
@@ -237,7 +255,7 @@ function showAuthModal() {
 
 function showEnvErrorModal(missing) {
   const splash = document.getElementById('splashScreen');
-  if (splash) splash.style.display = 'none';
+  if (splash) splash.hidden = true;
   const appContainer = document.getElementById('appContainer');
   if (appContainer) {
     appContainer.classList.add('visible');
@@ -290,12 +308,8 @@ async function initApp() {
       return;
     }
 
-    // Mark as loaded immediately — env is confirmed, JS modules loaded fine.
-    // The error screen should never fire from this point on.
-    window._appLoaded = true;
-
     // Signed update checks run for every desktop launch, including signed-out sessions.
-    initUpdater(document.getElementById('updateCheckBtn'), document.getElementById('accountDropdown'));
+    initUpdater(document.getElementById('updateCheckBtn'));
 
     // Check if Supabase is reachable BEFORE creating the client.
     // If the project is paused/deleted, creating the client triggers
@@ -339,12 +353,12 @@ async function initApp() {
     if (user) updateAuthUI(user);
     await initAppContent();
 
-    window._appLoaded = true;
-    document.getElementById('moduleError')?.classList.add('hidden');
+    document.getElementById('moduleError').style.display = 'none';
   } catch (err) {
-    console.error('Open Cloud init failed:', err);
+    showStartupError(err);
+  } finally {
     window._appLoaded = true;
-    document.getElementById('moduleError')?.classList.add('hidden');
+    revealApp();
   }
 }
 

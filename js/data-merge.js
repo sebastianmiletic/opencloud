@@ -1,3 +1,5 @@
+import { episodeProgressKey, isEpisodeComplete, isMovieComplete, mergeWatchedRanges } from './playback-progress.js';
+
 const PLACEHOLDER_TITLES = new Set(['', 'unknown', 'untitled']);
 
 export function dataItemKey(item) {
@@ -122,19 +124,53 @@ export function mergeProgressMaps(localProgress, remoteProgress) {
     const remoteTime = timestamp(remote.updated_at);
     const newer = localTime > remoteTime ? local : remote;
     const older = newer === local ? remote : local;
-    const episodes = { ...(older.episodes || {}) };
-    for (const [key, candidate] of Object.entries(newer.episodes || {})) {
-      const existing = episodes[key];
-      episodes[key] = !existing || timestamp(candidate.updated_at) >= timestamp(existing.updated_at)
-        ? { ...existing, ...candidate }
-        : { ...candidate, ...existing };
+    const episodes = {};
+    for (const entry of [older, newer]) {
+      const movie = entry.mediaType === 'movie' ? { playbackSeconds: entry.playbackSeconds ?? entry.progress_seconds,
+        durationSeconds: entry.durationSeconds, updated_at: entry.updated_at } : null;
+      const entries = movie && !entry.episodes?.movie ? { ...entry.episodes, movie } : entry.episodes;
+      for (const [key, candidate] of Object.entries(entries || {})) {
+        const existing = episodes[key];
+        const latest = !existing || timestamp(candidate.updated_at) >= timestamp(existing.updated_at)
+          ? { ...existing, ...candidate } : { ...candidate, ...existing };
+        if (existing && (key === 'movie' || /^s\d+e\d+$/.test(key))) {
+          if (candidate.watchedRanges || existing.watchedRanges) {
+            latest.watchedRanges = mergeWatchedRanges(existing.watchedRanges || [], candidate.watchedRanges || []);
+          }
+          const isComplete = key === 'movie' ? isMovieComplete : isEpisodeComplete;
+          if (isComplete(existing) || isComplete(candidate)) latest.completed = true;
+        }
+        episodes[key] = latest;
+      }
     }
+    // Today's schema uses one row for each TMDB ID. Carry movie progress in
+    // the JSON on collision and keep the series cursor in the main columns.
+    let resume = newer;
+    if (older.season && older.episode) {
+      const oldEpisode = episodes[episodeProgressKey(older.season, older.episode)] || older;
+      const earlier = Number(older.season) < Number(newer.season) ||
+        (Number(older.season) === Number(newer.season) && Number(older.episode) < Number(newer.episode));
+      if ((!newer.season && newer.mediaType === 'movie') ||
+          (earlier && !isEpisodeComplete(oldEpisode) && (oldEpisode.playbackSeconds ?? oldEpisode.progress_seconds) > 0)) {
+        resume = older;
+      }
+    }
+    const cursor = resume.season && resume.episode ? episodes[episodeProgressKey(resume.season, resume.episode)] : episodes.movie;
+    const playbackSeconds = Number(cursor?.playbackSeconds ?? resume.playbackSeconds ?? resume.progress_seconds
+      ?? older.playbackSeconds ?? older.progress_seconds) || 0;
+    const durationSeconds = cursor?.durationSeconds ?? resume.durationSeconds;
     merged[id] = {
       ...older,
       ...newer,
+      mediaType: resume.mediaType || newer.mediaType || older.mediaType,
+      season: resume.season,
+      episode: resume.episode,
       episodes,
-      playbackSeconds: Number(newer.playbackSeconds ?? newer.progress_seconds
-        ?? older.playbackSeconds ?? older.progress_seconds) || 0
+      durationSeconds,
+      playbackSeconds,
+      progress_seconds: Math.round(playbackSeconds),
+      elapsedMinutes: resume.season ? playbackSeconds / 60 : undefined,
+      episodeRuntime: resume.season && durationSeconds > 0 ? durationSeconds / 60 : undefined
     };
   }
   return merged;

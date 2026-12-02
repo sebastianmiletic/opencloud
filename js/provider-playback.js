@@ -2,6 +2,8 @@
 import { isPlausiblePlaybackSample } from './playback-progress.js';
 
 export const BROWSER_PLAYBACK = Object.freeze({
+  titan: { origins: ['https://cdn.vidspark.to', 'https://vidspark.to'], resumeParam: 't', protocol: 'vidspark' },
+  delta: { origins: ['https://vidcore.org'], resumeParam: 'startAt', protocol: 'vidcore' },
   vsembed: { origins: ['https://vsembed.ru'], resumeParam: 'startAt', protocol: 'vidapi' },
   platinum: { origins: ['https://cinesrc.st'], resumeParam: 't', protocol: 'cinesrc' },
   ultra: {
@@ -79,6 +81,19 @@ export function parseProviderEvent(event, options, previous = {}) {
       if (!eventNames[name]) return null;
       data = envelope;
     }
+  } else if (protocol === 'vidspark' || protocol === 'vidcore') {
+    if (protocol === 'vidspark') {
+      if (envelope.source !== 'vidspark-player') return null;
+      name = envelope.event === 'playerstatus' ? 'checkpoint' : envelope.event;
+    } else {
+      if (!['vidcore:play', 'vidcore:pause', 'vidcore:ended'].includes(envelope.type)) return null;
+      name = envelope.type.slice(8);
+    }
+    if ((!eventNames[name] && name !== 'checkpoint') ||
+        typeof envelope.currentTime !== 'number' || typeof envelope.duration !== 'number') return null;
+    // These protocols use dedicated iframe URLs per title/episode and omit
+    // identity from time events. Require the current frame and exact origin.
+    data = envelope;
   } else {
     if (envelope.type !== 'PLAYER_EVENT') return null;
     data = objectData(envelope.data);
@@ -92,7 +107,8 @@ export function parseProviderEvent(event, options, previous = {}) {
       if (typeof data.player_status !== 'string') return null;
       name = vidapiEventNames[data.player_status];
       if (!name) return null;
-      data = { currentTime: data.player_progress, duration: data.player_duration };
+      data = { currentTime: data.player_progress, duration: data.player_duration,
+        creditsStartSeconds: data.creditsStartSeconds };
       // Every VidAPI event carries its own time and duration. Never reuse the
       // previous sample when a malformed or startup event omits either field.
       if (typeof data.currentTime !== 'number' || typeof data.duration !== 'number') return null;
@@ -108,6 +124,7 @@ export function parseProviderEvent(event, options, previous = {}) {
   // Reject coercions such as null, booleans, arbitrary strings, NaN and Infinity.
   if (typeof time !== 'number' || typeof duration !== 'number') return null;
   const sample = { seconds: time, durationSeconds: duration };
+  if (Number.isFinite(data.creditsStartSeconds)) sample.creditsStartSeconds = data.creditsStartSeconds;
   if (!isPlausiblePlaybackSample(sample)) return null;
   const eventName = eventNames[name] || name;
   return { kind: 'progress', eventName, sample };
@@ -115,10 +132,10 @@ export function parseProviderEvent(event, options, previous = {}) {
 
 export function withBrowserResume(urlString, providerKey, seconds) {
   const api = BROWSER_PLAYBACK[providerKey];
-  if (!api || !Number.isFinite(seconds) || seconds < 1) return urlString;
+  if (!api || !Number.isFinite(seconds) || seconds <= 0) return urlString;
   const url = new URL(urlString);
   if (!api.origins.includes(url.origin)) return urlString;
-  url.searchParams.set(api.resumeParam, String(Math.round(seconds * 10) / 10));
+  url.searchParams.set(api.resumeParam, String(seconds));
   if (api.protocol === 'cinesrc') url.searchParams.set('continueprompt', 'false');
   return url.toString();
 }

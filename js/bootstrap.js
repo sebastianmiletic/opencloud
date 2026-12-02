@@ -22,9 +22,9 @@ function loadStyle(href) {
 }
 
 async function prepareRuntime() {
-  if (isTauri()) {
-    const [{ createClient }] = await Promise.all([
-      import('@supabase/supabase-js'),
+  const native = isTauri();
+  if (native || import.meta.env?.MODE) {
+    const styling = Promise.all([
       import('@fontsource/inter/300.css'),
       import('@fontsource/inter/400.css'),
       import('@fontsource/inter/500.css'),
@@ -32,15 +32,23 @@ async function prepareRuntime() {
       import('@fontsource/inter/700.css'),
       import('@fontsource/inter/800.css'),
       import('@fortawesome/fontawesome-free/css/all.min.css')
+    ]).catch(console.warn);
+    const [{ createClient }, config] = await Promise.all([
+      import('@supabase/supabase-js'),
+      native ? getPublicConfig() : loadScript('/env.js?v=22')
     ]);
+    await styling;
     window.supabase = { createClient };
-    window.ENV = await getPublicConfig();
-    await importLegacyElectronStorage();
+    if (native) {
+      window.ENV = config;
+      await importLegacyElectronStorage();
+    }
     return;
   }
+  // Typography and icons can load alongside sign-in.
+  void loadStyle('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap').catch(console.warn);
+  void loadStyle('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css').catch(console.warn);
   await Promise.all([
-    loadStyle('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap'),
-    loadStyle('https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css'),
     loadScript('/env.js?v=22'),
     loadScript('https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js')
   ]);
@@ -54,6 +62,8 @@ async function bootstrap() {
   } catch (error) {
     console.error('[Bootstrap] Open Cloud failed to start', error);
     window._appLoaded = true;
+    document.getElementById('splashScreen').hidden = true;
+    document.getElementById('moduleErrorRetry').style.display = 'inline-flex';
     const moduleError = document.getElementById('moduleError');
     const message = document.getElementById('moduleErrorMsg');
     if (message) {

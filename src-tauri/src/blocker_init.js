@@ -79,6 +79,8 @@
   const VIDEO_REPORT_INTERVAL_MS = 5000;
   let videoHeartbeatTimer = null;
   const appliedResumeTargets = new WeakMap();
+  const mediaIdentities = new WeakMap();
+  let nextMediaId = 0;
   let pendingResume = { seconds: 0, durationSeconds: 0, sessionKey: '' };
   let lastPointerActivityAt = 0;
 
@@ -109,6 +111,21 @@
     } catch (_) {}
   };
 
+  const endCreditsStart = (video) => {
+    let start;
+    for (const track of Array.from(video.textTracks || [])) {
+      if (track.kind !== 'chapters') continue;
+      if (track.mode === 'disabled') track.mode = 'hidden';
+      for (const cue of Array.from(track.cues || [])) {
+        const title = String(cue.text || cue.value?.title || '').trim();
+        if (!/^(?:end|closing|outro)[\s_-]+credits$|^credits$/i.test(title)) continue;
+        if (Number.isFinite(cue.startTime) && cue.startTime >= video.duration * (2 / 3) &&
+            cue.startTime < video.duration - 2 && (start == null || cue.startTime < start)) start = cue.startTime;
+      }
+    }
+    return start;
+  };
+
   const videoSample = (video) => {
     const rect = video.getBoundingClientRect?.();
     const currentTime = Number(video.currentTime);
@@ -123,8 +140,21 @@
         }
       }
     } catch (_) {}
+    const playedRanges = [];
+    for (let index = 0; index < video.played?.length; index += 1) {
+      playedRanges.push([video.played.start(index), video.played.end(index)]);
+    }
+    let identity = mediaIdentities.get(video);
+    const source = video.currentSrc || '';
+    if (!identity || identity.source !== source) {
+      identity = { id: ++nextMediaId, source };
+      mediaIdentities.set(video, identity);
+    }
     return {
+      mediaId: identity.id,
       seconds: currentTime,
+      playedRanges,
+      creditsStartSeconds: endCreditsStart(video),
       durationSeconds: Number(video.duration),
       paused: !!video.paused,
       ended: !!video.ended,
@@ -162,18 +192,18 @@
     const duration = Number(video.duration);
     const resumeSeconds = Number(pendingResume.seconds);
     const expectedDuration = Number(pendingResume.durationSeconds);
-    if (!Number.isFinite(resumeSeconds) || resumeSeconds < 1) return;
+    if (!Number.isFinite(resumeSeconds) || resumeSeconds <= 0) return;
     if (!Number.isFinite(duration) || duration < MIN_CONTENT_DURATION_SECONDS) return;
     if (Number.isFinite(expectedDuration) && expectedDuration >= MIN_CONTENT_DURATION_SECONDS) {
       const allowedDifference = Math.max(30, expectedDuration * 0.08);
       if (Math.abs(duration - expectedDuration) > allowedDifference) return;
     } else if (duration < Math.max(600, resumeSeconds + 60)) {
-      // Cloud-only checkpoints do not know the duration. Be conservative so a
+      // Old checkpoints may lack a duration. Be conservative so a
       // pre-roll video cannot consume the resume seek before the feature starts.
       return;
     }
-    if (resumeSeconds > duration - 3) return;
-    const target = resumeSeconds;
+    if (resumeSeconds > duration + 2) return;
+    const target = Math.min(resumeSeconds, duration);
     if (target < 1 || appliedResumeTargets.get(video) === target) return;
     // loadedmetadata/durationchange do not mean HLS has attached its buffers.
     // Seeking then can abort the initial segment before the provider is ready.
@@ -215,6 +245,76 @@
     }, 10000);
   };
 
+  let subtitleVideo = null;
+  let subtitleSession = '';
+  let lastSubtitleClockAt = 0;
+  const captionTracks = video => Array.from(video.textTracks || []).filter(track =>
+    track.kind === 'subtitles' || track.kind === 'captions').slice(0, 80);
+
+  const reportSubtitleClock = (video, eventName, force = false) => {
+    if (video !== subtitleVideo || subtitleSession !== pendingResume.sessionKey) return;
+    const now = Date.now();
+    if (!force && now - lastSubtitleClockAt < 90) return;
+    lastSubtitleClockAt = now;
+    forwardPlayerInput('subtitle-clock', {
+      eventName,
+      sessionKey: subtitleSession,
+      sample: {
+        seconds: video.currentTime, durationSeconds: video.duration, rate: video.playbackRate,
+        paused: video.paused, seeking: video.seeking, readyState: video.readyState, ended: video.ended,
+        mediaId: mediaIdentities.get(video)?.id
+      }
+    });
+  };
+
+  const handleSubtitleControl = (data) => {
+    if (!data.sessionKey || data.sessionKey !== pendingResume.sessionKey || data.targetFrameId !== frameId) return;
+    const video = [...trackedVideos].find(candidate =>
+      candidate.isConnected && mediaIdentities.get(candidate)?.id === data.mediaId);
+    if (!video || !Number.isFinite(video.duration) || video.duration < MIN_CONTENT_DURATION_SECONDS) return;
+    if (data.type === 'subtitle-subscribe') {
+      subtitleVideo = data.enabled === true ? video : null;
+      subtitleSession = data.sessionKey;
+      if (subtitleVideo) reportSubtitleClock(video, 'checkpoint', true);
+      return;
+    }
+    const tracks = captionTracks(video);
+    if (data.type === 'subtitle-select') {
+      const index = Number(data.track);
+      if (!Number.isInteger(index) || index < -1 || index >= tracks.length) return;
+      tracks.forEach((track, position) => { track.mode = index === position ? 'showing' : 'disabled'; });
+    }
+    const send = (type, payload) => forwardPlayerInput(type, {
+      ...payload, sessionKey: data.sessionKey, requestId: data.requestId, mediaId: data.mediaId
+    });
+    if (data.type !== 'subtitle-reference') {
+      send('subtitle-tracks', { tracks: tracks.map((track, index) => ({
+        index, language: String(track.language || '').slice(0, 25),
+        label: String(track.label || '').slice(0, 80), showing: track.mode === 'showing'
+      })) });
+      return;
+    }
+    const index = Number(data.track);
+    const track = Number.isInteger(index) && index >= 0 ? tracks[index] : null;
+    if (!track) { send('subtitle-reference', { cues: [] }); return; }
+    const previousMode = track.mode;
+    if (previousMode === 'disabled') track.mode = 'hidden';
+    const collect = (attempt = 0) => {
+      const source = Array.from(track.cues || []);
+      if (!source.length && attempt < 12 && track.mode !== 'disabled') {
+        setTimeout(() => collect(attempt + 1), 250);
+        return;
+      }
+      if (previousMode === 'disabled' && track.mode === 'hidden') track.mode = 'disabled';
+      if (pendingResume.sessionKey !== data.sessionKey || mediaIdentities.get(video)?.id !== data.mediaId) return;
+      const stride = Math.max(1, Math.ceil(source.length / 3000));
+      const cues = source.flatMap((cue, index) => index % stride === 0 && typeof cue.text === 'string' &&
+        Number.isFinite(cue.startTime) ? [{ start: cue.startTime, text: cue.text.slice(0, 300) }] : []);
+      send('subtitle-reference', { cues });
+    };
+    collect();
+  };
+
   const instrumentVideo = (video) => {
     if (!video || instrumentedVideos.has(video)) return;
     instrumentedVideos.add(video);
@@ -230,7 +330,13 @@
       }, true);
     });
     video.addEventListener('progress', () => applyPendingResume(video), true);
-    video.addEventListener('timeupdate', () => reportVideoProgress(video, 'timeupdate'), true);
+    video.addEventListener('timeupdate', () => {
+      reportVideoProgress(video, 'timeupdate');
+      reportSubtitleClock(video, 'timeupdate');
+    }, true);
+    for (const eventName of ['playing', 'pause', 'seeking', 'seeked', 'ratechange', 'waiting', 'ended', 'emptied']) {
+      video.addEventListener(eventName, () => reportSubtitleClock(video, eventName, true), true);
+    }
     ['playing', 'pause', 'seeked', 'ended'].forEach((eventName) => {
       video.addEventListener(eventName, () => {
         if (eventName === 'playing') applyPendingResume(video);
@@ -240,7 +346,10 @@
     ['waiting', 'stalled', 'error', 'abort'].forEach((eventName) => {
       video.addEventListener(eventName, () => reportVideoProgress(video, eventName, true), true);
     });
-    video.addEventListener('emptied', () => appliedResumeTargets.delete(video), true);
+    video.addEventListener('emptied', () => {
+      appliedResumeTargets.delete(video);
+      mediaIdentities.delete(video);
+    }, true);
     applyPendingResume(video);
   };
 
@@ -315,6 +424,13 @@
     if (!data) return;
 
     if (data.channel === PLAYER_CONTROL_CHANNEL && event.source === window.parent) {
+      if (['subtitle-probe', 'subtitle-select', 'subtitle-reference', 'subtitle-subscribe'].includes(data.type)) {
+        if (data.targetFrameId === frameId) handleSubtitleControl(data);
+        else document.querySelectorAll('iframe').forEach(frame => {
+          try { frame.contentWindow?.postMessage(data, '*'); } catch (_) {}
+        });
+        return;
+      }
       if (data.type === 'resume') {
         const seconds = Number(data.seconds);
         const durationSeconds = Number(data.durationSeconds);
@@ -360,7 +476,11 @@
         seconds: data.seconds,
         durationSeconds: data.durationSeconds,
         sessionKey: String(data.sessionKey || '').slice(0, 160),
-        documentReady: data.documentReady === true
+        documentReady: data.documentReady === true,
+        requestId: Number(data.requestId) || 0,
+        mediaId: Number(data.mediaId) || 0,
+        tracks: data.tracks,
+        cues: data.cues
       };
       if (window.top === window) {
         const currentPlayerFrame = document.getElementById?.('playerFrame');

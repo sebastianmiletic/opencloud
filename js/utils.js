@@ -32,6 +32,10 @@ export function escapeHtml(text) {
   return div.innerHTML;
 }
 
+export function escapeAttribute(value) {
+  return escapeHtml(String(value)).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
 export function debounce(fn, ms) {
   let t;
   return (...args) => {

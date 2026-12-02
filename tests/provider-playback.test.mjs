@@ -5,6 +5,7 @@ import { runInNewContext } from 'node:vm';
 import * as adapters from '../js/provider-playback.js';
 import * as playback from '../js/playback-progress.js';
 import * as merge from '../js/data-merge.js';
+import { PROVIDERS, getProviderUrlFor } from '../js/config.js';
 
 const frameWindow = {};
 const movie = { id: '550', type: 'movie', season: null, episode: null };
@@ -130,7 +131,7 @@ test('resume URLs use only verified provider parameters and preserve TV coordina
   ];
   for (const [key, input, param] of cases) {
     const result = new URL(adapters.withBrowserResume(input, key, 321.46));
-    assert.equal(result.searchParams.get(param), '321.5');
+    assert.equal(result.searchParams.get(param), '321.46');
     assert.equal(result.pathname, new URL(input).pathname);
     if (key === 'platinum') {
       assert.equal(result.searchParams.get('s'), '1');
@@ -140,9 +141,11 @@ test('resume URLs use only verified provider parameters and preserve TV coordina
     }
     assert.equal(adapters.withBrowserResume(input, key, 0), input);
   }
-  const unsupported = 'https://vidcore.org/embed/movie/550';
-  assert.equal(adapters.withBrowserResume(unsupported, 'delta', 321), unsupported);
+  const unsupported = 'https://embedmaster.link/movie/550';
+  assert.equal(adapters.withBrowserResume(unsupported, 'omega', 321), unsupported);
   assert.equal(adapters.withBrowserResume(unsupported, 'platinum', 321), unsupported);
+  assert.equal(new URL(adapters.withBrowserResume('https://cinesrc.st/embed/movie/550', 'platinum', 0.375))
+    .searchParams.get('t'), '0.375');
 });
 
 // Execute the actual storage and player persistence functions, with only network
@@ -164,7 +167,7 @@ async function storageHarness(localStorage, userId, remote = {}) {
     syncWatchHistory: async () => {}, syncSaveFolders: async () => {},
     syncSaveProgress: async (id, item) => { uploaded.push({ id, item }); }
   };
-  runInNewContext(`${storageSource}\nthis.storage = { initStorage, getWatchProgress, saveWatchProgress, syncWatchProgressItem };`, context);
+  runInNewContext(`${storageSource}\nthis.storage = { initStorage, getWatchProgress, saveWatchProgress, syncWatchProgressCheckpoint };`, context);
   await context.storage.initStorage();
   return { ...context.storage, uploaded };
 }
@@ -181,22 +184,29 @@ function playerHarness(storage, state = movie, key = 'platinum') {
   const context = {
     console, ...adapters, ...playback, URL, Date, Number, String, Object, Math,
     playerState: { ...state, tmdbData: { title: 'Series', 1: 10 } },
-    playerFrame: frame, playerOverlay: { classList: { contains: x => classes.has(x),
+    playerFrame: frame, playerFrameStatus: null, playerOverlay: { classList: { contains: x => classes.has(x),
       add: x => classes.add(x), remove: x => classes.delete(x) } },
     _browserProgress: {}, _currentProviderKey: key, _playerFrameSessionToken: 1, _providerSwitchToken: 1,
     _metadataRequestId: 1, _isPlayerFullscreen: false, _activePlaybackFrameId: null,
     _activePlaybackDuration: 0, _activePlaybackFrameSeenAt: 0, _sessionResumePoint: null,
-    _lastPlaybackCheckpoint: null, _lastLocalCheckpointAt: 0, _lastCloudCheckpointAt: 0,
+    _lastPlaybackCheckpoint: null, _seriesResumeAnchor: null, _lastLocalCheckpointAt: 0, _lastCloudCheckpointAt: 0,
     _checkpointResolvers: [], _resumeConfirmationKey: null, _autoplayNextEpisode: false,
     _mediaStarted: false, _mediaStartupTimer: null, _playbackSignalsActive: false,
+    _nextEpisodeTarget: null, _nextEpisodePhase: null, _nextEpisodeTimer: null, _dismissedNextEpisodeKey: null,
+    playerUpNext: { classList: { add: name => classes.add('prompt-' + name),
+      remove: name => classes.delete('prompt-' + name) } },
+    playerUpNextStatus: { textContent: '' }, playerUpNextTitle: { textContent: '' },
     LOCAL_CHECKPOINT_INTERVAL_MS: 10000, CLOUD_CHECKPOINT_INTERVAL_MS: 60000,
     _sessionStart: 0, _playerOpenedAt: 0, _pausedAt: null, _totalPausedMs: 0,
     _providerCandidates: [], _attemptedProviders: new Set(), _metadataFailed: false,
     isTauri: () => false, getCurrentProgress: storage.getWatchProgress,
-    setCurrentProgress: storage.saveWatchProgress, syncWatchProgressItem: storage.syncWatchProgressItem,
+    setCurrentProgress: storage.saveWatchProgress, syncWatchProgressCheckpoint: storage.syncWatchProgressCheckpoint,
     confirmPlayerFrameReady() {}, stopProviderHealthProbes() {}, clearTimeout() {},
-    showToast: text => toasts.push(text), showNextEpisodePrompt: () => { context.prompted = true; },
-    saveCurrentEpisodeElapsed: () => context.flushPlaybackCheckpoint(),
+    updatePlaybackHealth() {},
+    getSettings: () => ({ autoPlay: true }),
+    switchEpisode: (season, episode, _name, options) => { context.switched = { season, episode, options }; },
+    showToast: text => toasts.push(text),
+    finishEpisodeSession: () => context.flushPlaybackCheckpoint(),
     setPlayerState: next => { context.playerState = { ...context.playerState, ...next }; },
     resetPlaybackMonitoring: () => { context._browserProgress = {}; },
     updatePlayerTitle() {}, configureNextButton() {}, persistProgress: async () => {},
@@ -215,7 +225,10 @@ function playerHarness(storage, state = movie, key = 'platinum') {
   frame.contentWindow.postMessage = (data, origin) => commands.push({ data, origin });
   runInNewContext([
     segment('function currentPlaybackContext()', 'function requestProviderPlayback()'),
-    segment('function formatPlaybackTime(', 'function handlePlayerFrameInput('),
+    segment('function isActivePlaybackSample(', '/* Active watch time helpers */'),
+    segment('function clearNextEpisodePrompt()', 'function resetPlaybackMonitoring()'),
+    segment('function getNextEp(', 'function configureNextButton('),
+    segment('function updateNextEpisodePrompt(', 'function playPromptedNextEpisode('),
     segment('function getPlayerSrc(', 'function preconnectProvider('),
     segment('export function closePlayer()', 'export async function openPlayer(').replace('export ', ''),
     "window.addEventListener('pagehide', () => { flushPlaybackCheckpoint(); });"
@@ -293,7 +306,8 @@ test('Plasma completion is saved as a real end event, without duplicate desktop 
   const h = playerHarness(storage, tv, 'vsembed');
   h.send(plasmaEvent(7200, 'completed', tv));
   assert.equal(storage.getWatchProgress()['1399'].episodes.s1e2.playbackSeconds, 7200);
-  assert.equal(h.context.prompted, true);
+  assert.equal(h.context._nextEpisodeTarget, null);
+  assert.equal(storage.getWatchProgress()['1399'].episodes.s1e2.completed, false);
   h.context.isTauri = () => true;
   h.send(plasmaEvent(100, 'seeked', tv));
   assert.equal(storage.getWatchProgress()['1399'].episodes.s1e2.playbackSeconds, 7200);
@@ -334,6 +348,7 @@ test('same-frame CineSrc episode navigation preserves the old episode and never 
   h.send({ type: 'cinesrc:timeupdate', currentTime: 1, duration: 3500 });
   assert.equal(storage.getWatchProgress()['1399'].episodes.s1e2.playbackSeconds, 777);
   assert.equal(storage.getWatchProgress()['1399'].episodes.s1e3.playbackSeconds, 1);
+  assert.equal(storage.getWatchProgress()['1399'].episode, 2);
 });
 
 test('startup samples cannot overwrite a saved resume point; backwards seeks work after resume', async () => {
@@ -359,4 +374,304 @@ test('closed players and desktop-native bridge sessions ignore browser messages'
   h.context.isTauri = () => true;
   h.send({ type: 'cinesrc:timeupdate', currentTime: 100, duration: 7200 });
   assert.equal(storage.getWatchProgress()['550'], undefined);
+});
+
+for (const [key, provider] of Object.entries(PROVIDERS)) {
+  for (let index = 0; index < 20; index++) {
+    test(`${provider.name}: isolated desktop playback checkpoint ${index + 1}`, async () => {
+      const local = localHarness();
+      const storage = await storageHarness(local, 'fixture');
+      const initial = { ...tv, season: 1 + index % 4, episode: 2 + index % 5 };
+      const next = { ...initial, episode: initial.episode + 1 };
+      const h = playerHarness(storage, initial, key);
+      h.context.isTauri = () => true;
+      const send = (context, seconds, eventName, playedRanges = [], rootFrameCurrent = true) => {
+        h.context.handlePlayerFrameInput({ rootFrameCurrent, type: 'playback-progress', eventName,
+          sessionKey: `tv:${context.id}:s${context.season}:e${context.episode}`, frameId: 'native',
+          sample: { seconds, durationSeconds: 1800, playedRanges } });
+      };
+      const position = 1189.125 + index / 1000;
+      send(initial, position, 'pause', [[0, position]]);
+      send(initial, 1800, 'ended', [[0, position]]);
+      assert.equal(storage.getWatchProgress()[tv.id].episode, initial.episode);
+      assert.equal(storage.getWatchProgress()[tv.id].episodes[
+        playback.episodeProgressKey(initial.season, initial.episode)].completed, false);
+      assert.equal(h.context._nextEpisodeTarget, null);
+      send(initial, position, 'seeked', [[0, position]]);
+      h.context.playerState.episode = next.episode;
+      send(initial, 0, 'pause');
+      send(next, 71, 'pause', [], false);
+      send(next, 5.375, 'pause');
+      h.context.flushPlaybackCheckpoint();
+      const recovered = (await storageHarness(local, 'fixture')).getWatchProgress()[tv.id];
+      assert.equal(recovered.episode, initial.episode);
+      assert.equal(playback.getSavedPlaybackSeconds(recovered, 'tv', initial.season, initial.episode), position);
+      assert.equal(playback.getSavedPlaybackSeconds(recovered, 'tv', next.season, next.episode), 5.375);
+      assert.match(new URL(getProviderUrlFor(key, 'tv', tv.id, next.season, next.episode)).href, /1399/);
+    });
+  }
+}
+
+for (const [key, adapter] of Object.entries(adapters.BROWSER_PLAYBACK)) {
+  for (let index = 0; index < 12; index++) {
+    test(`${key}: browser checkpoint protocol ${index + 1}`, () => {
+      const season = index % 4 + 1, episode = index + 1, seconds = 120.567 + index;
+      const context = { ...tv, season, episode };
+      const sample = { currentTime: seconds, duration: 2300 };
+      const data = adapter.protocol === 'cinesrc' ? { type: 'cinesrc:timeupdate', ...sample }
+        : adapter.protocol === 'vidapi' ? plasmaEvent(seconds, 'paused', context, 2300)
+        : adapter.protocol === 'vidspark' ? { source: 'vidspark-player', event: 'pause', ...sample }
+        : adapter.protocol === 'vidcore' ? { type: 'vidcore:pause', ...sample }
+        : playerEvent(seconds, { tmdbId: tv.id, mediaType: 'tv', season, episode, duration: 2300 });
+      assert.equal(message(key, data, context).sample.seconds, seconds);
+      assert.equal(message(key, data, context, { source: {} }), null);
+      assert.equal(new URL(adapters.withBrowserResume(getProviderUrlFor(key, 'tv', tv.id, season, episode), key, seconds))
+        .searchParams.get(adapter.resumeParam), String(seconds));
+    });
+  }
+}
+
+test('completion requires two-thirds of distinct playback and a near-end position', () => {
+  const durationSeconds = 1800;
+  const make = (watchedRanges, seconds = 1800) => playback.mergePlaybackCheckpoint({}, tv,
+    { seconds, durationSeconds, watchedRanges }).episodes.s1e2;
+  assert.equal(make([[0, 1199.999]]).completed, false);
+  assert.equal(make([[0, 1200]]).completed, true);
+  assert.equal(make([[0, 1200]], 1200).completed, false);
+  assert.equal(make([[0, 800], [400, 1000]]).completed, false);
+  assert.equal(make([[0, 900], [1500, 1800]]).completed, true);
+  assert.equal(make([]).completed, false);
+});
+
+test('watching across reopens counts coverage once and moving to another episode preserves the unfinished cursor', () => {
+  const sample = (seconds, watchedRanges) => ({ seconds, durationSeconds: 1800, watchedRanges });
+  let progress = playback.mergePlaybackCheckpoint({}, tv, sample(800, [[0, 800]]));
+  progress = playback.mergePlaybackCheckpoint(progress, { ...tv, episode: 3 }, sample(20.125, [[0, 20.125]]));
+  assert.equal(progress.episode, 2);
+  progress = playback.mergePlaybackCheckpoint(progress, tv, sample(1640, [[1200, 1640]]));
+  assert.equal(progress.episodes.s1e2.completed, true);
+  progress = playback.mergePlaybackCheckpoint(progress, { ...tv, episode: 3 }, sample(25.125, [[20.125, 25.125]]));
+  assert.equal(progress.episode, 3);
+  assert.equal(progress.playbackSeconds, 25.125);
+  assert.equal(progress.episodes.s1e2.playbackSeconds, 1640);
+});
+
+test('seeks, pause gaps and a changed iframe do not add browser watch time', () => {
+  const observation = (seconds, observedAt, extra = {}) => ({
+    frameId: 'a', eventName: 'timeupdate', observedAt, sample: { seconds, durationSeconds: 1800 }, ...extra
+  });
+  const before = observation(130, 0);
+  assert.deepEqual(playback.observedPlaybackRanges(before, observation(135, 5000)), [[130, 135]]);
+  assert.deepEqual(playback.observedPlaybackRanges(before, observation(1300, 5000)), []);
+  assert.deepEqual(playback.observedPlaybackRanges(before, observation(132, 5000, { eventName: 'seeked' })), []);
+  assert.deepEqual(playback.observedPlaybackRanges(before, observation(132, 5000, { frameId: 'b' })), []);
+  assert.deepEqual(playback.observedPlaybackRanges(observation(130, 0, { eventName: 'pause' }), observation(132, 5000)), []);
+  assert.deepEqual(playback.observedPlaybackRanges(before, observation(132, 90000)), []);
+});
+
+test('movie and series checkpoints sharing a TMDB number retain separate exact positions', () => {
+  const film = { id: tv.id, type: 'movie' };
+  const legacySeries = { season: 1, episode: 2, playbackSeconds: 165.684, durationSeconds: 1800 };
+  assert.equal(playback.getSavedPlaybackSeconds(legacySeries, 'movie'), 0);
+  assert.equal(playback.getSavedPlaybackDuration(legacySeries, 'movie'), 0);
+  const movieProgress = playback.mergePlaybackCheckpoint({}, film, { seconds: 300.123, durationSeconds: 7000 });
+  const tvProgress = playback.mergePlaybackCheckpoint({}, tv, { seconds: 165.684, durationSeconds: 1800 });
+  for (const first of [movieProgress, tvProgress]) {
+    const combined = merge.mergeProgressMaps({ [tv.id]: first }, { [tv.id]: first === movieProgress ? tvProgress : movieProgress })[tv.id];
+    assert.equal(playback.getSavedPlaybackSeconds(combined, 'movie'), 300.123);
+    assert.equal(playback.getSavedPlaybackSeconds(combined, 'tv', 1, 2), 165.684);
+    assert.equal(playback.getSavedPlaybackDuration(combined, 'movie'), 7000);
+    assert.equal(playback.getSavedPlaybackDuration(combined, 'tv', 1, 2), 1800);
+    const updated = playback.mergePlaybackCheckpoint(combined, film, { seconds: 600.123, durationSeconds: 7000 });
+    assert.equal(playback.getSavedPlaybackSeconds(updated, 'tv', 1, 2), 165.684);
+    assert.equal(playback.getSavedPlaybackSeconds(updated, 'movie'), 600.123);
+  }
+});
+
+test('account reload prefers exact cloud JSON over legacy integer episode columns', async () => {
+  const syncSource = readFileSync(new URL('../js/sync.js', import.meta.url), 'utf8');
+  const raw = syncSource.slice(syncSource.indexOf('export async function fetchWatchProgress'),
+    syncSource.indexOf('/* ─── Settings ─── */')).replace('export ', '');
+  const data = [{ tmdb_id: 1399, media_type: 'tv', season: 1, episode: 2, progress_seconds: 601,
+    duration_seconds: 1800, updated_at: '2026-12-02T01:00:00Z',
+    episode_progress: { s1e2: { playbackSeconds: 600.625, durationSeconds: 1799.625,
+      watchedRanges: [[0, 600.625]], completed: false } } }];
+  const context = { console, getClient: () => ({ from: () => ({ select: () => ({ eq: async () => ({ data }) }) }) }) };
+  runInNewContext(raw, context);
+  const progress = await context.fetchWatchProgress('fixture');
+  assert.equal(progress[1399].playbackSeconds, 600.625);
+  assert.equal(progress[1399].durationSeconds, 1799.625);
+  assert.equal(progress[1399].episodes.s1e2.watchedRanges[0][1], 600.625);
+});
+
+test('a final provider reply during the close animation can still save the latest timestamp', async () => {
+  const storage = await storageHarness(localHarness(), 'fixture');
+  const h = playerHarness(storage);
+  h.send({ type: 'cinesrc:timeupdate', currentTime: 325.75, duration: 7200 });
+  h.context.requestFreshPlaybackCheckpoint = async () => {
+    h.context._checkpointResolvers.push(() => {});
+  };
+  h.context.closePlayer();
+  h.send({ type: 'cinesrc:response', command: 'getCurrentTime', result: 326.125 });
+  await h.callbacks.at(-1)();
+  assert.equal(storage.getWatchProgress()['550'].playbackSeconds, 326.125);
+});
+
+
+test('an early Next click preserves the originally opened episode even before its first telemetry', () => {
+  const progress = playback.mergePlaybackCheckpoint({}, { ...tv, episode: 3 }, {
+    seconds: 3.625, durationSeconds: 1800, resumeAnchor: { season: 1, episode: 2 }
+  });
+  assert.equal(progress.episode, 2);
+  assert.equal(playback.getSavedPlaybackSeconds(progress, 'tv', 1, 2), 0);
+  assert.equal(playback.getSavedPlaybackSeconds(progress, 'tv', 1, 3), 3.625);
+  assert.equal(progress.episodes.s1e2, undefined);
+});
+
+
+test('a real credits chapter shows Play Next without starting the autoplay countdown', async () => {
+  const storage = await storageHarness(localHarness(), 'credits-fixture');
+  const h = playerHarness(storage, tv);
+  h.context.isTauri = () => true;
+  const detail = (seconds, eventName = 'timeupdate') => ({
+    rootFrameCurrent: true, type: 'playback-progress', frameId: 'active', sessionKey: 'tv:1399:s1:e2', eventName,
+    sample: { seconds, durationSeconds: 1800, creditsStartSeconds: 1550, playedRanges: [[0, seconds]] }
+  });
+  h.context.handlePlayerFrameInput(detail(1549));
+  assert.equal(h.context._nextEpisodeTarget, null);
+  h.context.handlePlayerFrameInput(detail(1550));
+  assert.equal(h.context.playerUpNextStatus.textContent, 'Credits started');
+  assert.equal(storage.getWatchProgress()['1399'].episodes.s1e2.completed, true);
+  assert.equal(h.context._nextEpisodeTarget.episode, 3);
+  assert.equal(h.callbacks.length, 0);
+  h.context.handlePlayerFrameInput(detail(1420, 'seeked'));
+  assert.equal(h.context._nextEpisodeTarget, null);
+  h.context.handlePlayerFrameInput(detail(1800, 'ended'));
+  h.context.handlePlayerFrameInput(detail(1800, 'ended'));
+  assert.equal(h.callbacks.length, 1);
+  h.callbacks[0]();
+  assert.equal(h.context.switched.episode, 3);
+  assert.equal(h.context.switched.options.autoplay, true);
+});
+
+test('near-end fallback waits for watched playback and suppresses dismissed or finale prompts', async () => {
+  const storage = await storageHarness(localHarness(), 'credits-fixture');
+  const h = playerHarness(storage, tv);
+  h.context.isTauri = () => true;
+  const detail = (seconds, watchedTo, eventName = 'timeupdate') => ({
+    rootFrameCurrent: true, type: 'playback-progress', eventName,
+    frameId: 'active', sessionKey: 'tv:1399:s1:e2',
+    sample: { seconds, durationSeconds: 1800, playedRanges: [[0, watchedTo]] }
+  });
+  h.context.handlePlayerFrameInput(detail(1720, 870, 'seeked'));
+  assert.equal(h.context._nextEpisodeTarget, null);
+  h.context.handlePlayerFrameInput(detail(1718, 1718));
+  assert.equal(h.context._nextEpisodeTarget, null);
+  h.context.handlePlayerFrameInput(detail(1720, 1720));
+  assert.equal(h.context.playerUpNextStatus.textContent, 'Episode wrapping up');
+  assert.equal(h.callbacks.length, 0);
+  h.context._dismissedNextEpisodeKey = 'tv:1399:s1:e2';
+  h.context.clearNextEpisodePrompt();
+  h.context.handlePlayerFrameInput(detail(1800, 1800, 'ended'));
+  assert.equal(h.context._nextEpisodeTarget, null);
+  h.context._dismissedNextEpisodeKey = null;
+  h.context.playerState.tmdbData = { 1: 2, seasons: [1] };
+  h.context.handlePlayerFrameInput(detail(1800, 1800, 'ended'));
+  assert.equal(h.context._nextEpisodeTarget, null);
+});
+
+test('desktop chapter detection ignores subtitle text and post-credit scenes', () => {
+  const bridge = readFileSync(new URL('../src-tauri/src/blocker_init.js', import.meta.url), 'utf8');
+  const start = bridge.indexOf('  const endCreditsStart =');
+  const end = bridge.indexOf('  const videoSample =', start);
+  const context = {};
+  runInNewContext(bridge.slice(start, end) + '\nthis.detect = endCreditsStart;', context);
+  const chapter = { kind: 'chapters', mode: 'disabled', cues: [
+    { startTime: 120, text: 'Credits' }, { startTime: 400, text: 'Post-credits scene' },
+    { startTime: 1600, text: 'Closing credits' },
+    { startTime: 1700, text: 'Credits' }
+  ] };
+  const subtitle = { kind: 'subtitles', mode: 'showing', cues: [{ startTime: 50, text: 'End credits' }] };
+  assert.equal(context.detect({ duration: 1800, textTracks: [subtitle, chapter] }), 1600);
+  assert.equal(chapter.mode, 'hidden');
+  assert.equal(subtitle.mode, 'showing');
+  assert.equal(context.detect({ duration: 1800, textTracks: [subtitle] }), undefined);
+});
+
+test('closing a movie during marked credits saves completion and exact progress before the throttle expires', async () => {
+  const storage = await storageHarness(localHarness(), 'movie-credits');
+  const h = playerHarness(storage, movie);
+  h.context.isTauri = () => true;
+  const event = (seconds, eventName = 'timeupdate') => ({
+    rootFrameCurrent: true, type: 'playback-progress', eventName,
+    frameId: 'movie', sessionKey: 'movie:550',
+    sample: { seconds, durationSeconds: 7000, creditsStartSeconds: 6420, playedRanges: [[0, seconds]] }
+  });
+  h.context.handlePlayerFrameInput(event(6419));
+  assert.equal(storage.getWatchProgress()['550'].episodes.movie.completed, false);
+  h.context.handlePlayerFrameInput(event(6420.125));
+  const checkpoint = storage.getWatchProgress()['550'].episodes.movie;
+  assert.equal(checkpoint.completed, true);
+  assert.equal(checkpoint.playbackSeconds, 6420.125);
+  assert.equal(checkpoint.creditsStartSeconds, 6420);
+  h.context.flushPlaybackCheckpoint();
+  assert.equal(playback.isMovieComplete(storage.getWatchProgress()['550'].episodes.movie), true);
+});
+
+test('unmarked movie credits fallback needs real late playback, and only recent unfinished movies remain eligible', () => {
+  const end = (type, seconds, ranges, eventName = 'pause') => playback.mergePlaybackCheckpoint({}, { id: '5', type },
+    { seconds, durationSeconds: 7000, watchedRanges: ranges, eventName }).episodes[type === 'movie' ? 'movie' : 's1e1'];
+  assert.equal(playback.isMovieComplete(end('movie', 6740, [[0, 6740]])), true);
+  assert.equal(playback.isMovieComplete(end('movie', 6650, [[0, 6650]])), false);
+  assert.equal(playback.isMovieComplete(end('movie', 6800, [[0, 5000]], 'seeked')), false);
+  assert.equal(playback.isMovieComplete(end('movie', 6800, [[6799, 6800]])), false);
+  assert.equal(playback.isEpisodeComplete(end('tv', 6500, [[0, 5000]], 'seeked')), false);
+  const now = Date.parse('2026-12-02T01:00:00Z');
+  assert.equal(playback.isRecentMovieCheckpoint({ updated_at: '2026-11-18T01:00:00Z' }, now), true);
+  assert.equal(playback.isRecentMovieCheckpoint({ updated_at: '2026-11-18T00:59:59Z' }, now), false);
+});
+
+test('finished movie checks retain saved rewatch positions and distinguish explicit ends from seeks', () => {
+  const base = { playbackSeconds: 5900, durationSeconds: 6000, completed: false, watchedRanges: [] };
+  assert.equal(playback.isMovieComplete(base), true);
+  assert.equal(playback.isMovieComplete({ ...base, eventName: 'seeked' }), false);
+  assert.equal(playback.isMovieComplete({ ...base, durationSeconds: 0 }, 6000), true);
+  assert.equal(playback.isMovieComplete({ ...base, playbackSeconds: 3600 }), false);
+  const watched = { media_type: 'movie', folder: 'Watched', folder_updated_at: '2026-11-01' };
+  const checkpoint = { ...base, playbackSeconds: 5500, updated_at: '2026-11-02' };
+  assert.equal(playback.isMovieFiledAsWatched(watched, checkpoint), true);
+  assert.equal(playback.isMovieFiledAsWatched(watched, { ...checkpoint, playbackSeconds: 1500 }), false);
+  const ended = playback.mergePlaybackCheckpoint({}, { id: '8', type: 'movie' },
+    { seconds: 5999, durationSeconds: 6000, eventName: 'ended' });
+  assert.equal(ended.episodes.movie.completed, true);
+});
+
+test('a confirmed series resume correction retains old episodes without letting them override the new cursor', () => {
+  const old = { playbackSeconds: 41.2 };
+  const current = { playbackSeconds: 2990.9 };
+  const row = { season: 1, episode: 1, episodes: {
+    s1e1: old, s3e5: current, resumeStart: { season: 3, episode: 5 }
+  } };
+  const selected = playback.selectEpisodeCheckpoint(row);
+  assert.equal(selected.season, 3);
+  assert.equal(selected.episode, 5);
+  assert.equal(selected.playbackSeconds, current.playbackSeconds);
+  assert.deepEqual(row.episodes.s1e1, old);
+});
+
+test('a legacy series cursor pointing at a later episode recovers an earlier unfinished episode', () => {
+  const progress = {
+    season: 2, episode: 1,
+    episodes: {
+      s1e1: { completed: true, playbackSeconds: 1440 },
+      s1e2: { completed: false, playbackSeconds: 590.125 },
+      s2e1: { completed: false, playbackSeconds: 12 }
+    }
+  };
+  const selected = playback.selectEpisodeCheckpoint(progress);
+  assert.deepEqual([selected.season, selected.episode, selected.playbackSeconds], [1, 2, 590.125]);
+  progress.episodes.s1e2 = { playbackSeconds: 1440.25, durationSeconds: 1800, creditsStartSeconds: 1440,
+    watchedRanges: [[0, 1440.25]] };
+  const next = playback.selectEpisodeCheckpoint(progress);
+  assert.deepEqual([next.season, next.episode], [2, 1]);
 });

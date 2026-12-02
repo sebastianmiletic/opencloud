@@ -1,14 +1,16 @@
 /** Player Overlay & Episode Picker */
+import { resolveUpNextEpisode } from './series.js';
+import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
 import { getProviderCandidates, getProviderUrlFor, getSettings, saveSettings, PROVIDERS } from './config.js';
 import { fetchWithAuth } from './api.js';
 import { BASE_URL } from './config.js';
 import { showToast, lockScroll, unlockScroll } from './utils.js';
 import { recordWatchSession } from './supabase.js';
-import { getWatchProgress, saveWatchProgress, syncWatchProgressItem, addToUserHistory } from './storage.js';
+import { getWatchProgress, saveWatchProgress, syncWatchProgressCheckpoint, addToUserHistory } from './storage.js';
 import { invokeDesktop, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
-import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint } from './playback-progress.js';
+import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
 import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-frame-lifecycle.js';
 import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand } from './provider-playback.js';
 
@@ -48,8 +50,6 @@ const epPopoverClose = document.getElementById('epPopoverClose');
 const epPopoverTabs = document.getElementById('epPopoverTabs');
 
 /* Elapsed-time tracking */
-let _playerOpenedAt = 0;
-let _progressInterval = null;
 let _healthTimer = null;
 let _providerProbeInterval = null;
 let _providerProbeTimeout = null;
@@ -75,6 +75,7 @@ let _activePlaybackFrameId = null;
 let _activePlaybackDuration = 0;
 let _activePlaybackFrameSeenAt = 0;
 let _lastPlaybackCheckpoint = null;
+let _seriesResumeAnchor = null;
 let _lastCloudCheckpointAt = 0;
 let _lastLocalCheckpointAt = 0;
 let _resumeConfirmationKey = null;
@@ -85,6 +86,8 @@ let _mediaStartupTimer = null;
 let _mediaStarted = false;
 let _mediaStartupObserved = false;
 let _nextEpisodeTarget = null;
+let _nextEpisodePhase = null;
+let _dismissedNextEpisodeKey = null;
 let _nextEpisodeTimer = null;
 let _autoplayNextEpisode = false;
 let _browserProgress = {};
@@ -98,7 +101,7 @@ const _preconnectedProviderOrigins = new Set();
 const PLAYER_HEADER_IDLE_MS = 5000;
 const PLAYER_CONTROL_CHANNEL = '__opencloud_player_control_v1__';
 const CLOUD_CHECKPOINT_INTERVAL_MS = 60000;
-const LOCAL_CHECKPOINT_INTERVAL_MS = 10000;
+const LOCAL_CHECKPOINT_INTERVAL_MS = 1000;
 
 function healthQuality(score) {
   return ['Unavailable', 'Poor', 'Fair', 'Good', 'Excellent'][Math.max(1, Math.min(5, score)) - 1];
@@ -326,7 +329,7 @@ async function switchPlayerProvider(providerKey) {
   const previousProvider = _currentProviderKey;
   closeProviderMenu();
   setPlayerHealth('switching', `Saving position for ${providerName(providerKey)}…`, false, 2);
-  await requestFreshPlaybackCheckpoint(60).catch(() => false);
+  await requestFreshPlaybackCheckpoint(145).catch(() => false);
   flushPlaybackCheckpoint();
 
   if (switchToken !== _providerSwitchToken
@@ -339,7 +342,7 @@ async function switchPlayerProvider(providerKey) {
   const resumeSeconds = getCurrentResumePoint().seconds;
   loadPlayerIframe();
   showToast(
-    resumeSeconds >= 1
+    resumeSeconds > 0
       ? `Switched to ${providerName(providerKey)}. Resuming at ${formatPlaybackTime(resumeSeconds)}.`
       : `Switched to ${providerName(providerKey)}.`,
     'info'
@@ -365,6 +368,7 @@ function clearNextEpisodePrompt() {
   if (_nextEpisodeTimer) clearTimeout(_nextEpisodeTimer);
   _nextEpisodeTimer = null;
   _nextEpisodeTarget = null;
+  _nextEpisodePhase = null;
   playerUpNext?.classList.add('hidden');
 }
 
@@ -682,6 +686,12 @@ function requestFreshPlaybackCheckpoint(timeoutMs = 120) {
     if (!isTauri() && _currentProviderKey === 'platinum') {
       playerFrame.contentWindow.postMessage(cinesrcCommand('getCurrentTime'), 'https://cinesrc.st');
     }
+    if (!isTauri() && _currentProviderKey === 'titan') {
+      const origin = new URL(playerFrame.src).origin;
+      if (BROWSER_PLAYBACK.titan.origins.includes(origin)) {
+        playerFrame.contentWindow.postMessage({ action: 'getStatus' }, origin);
+      }
+    }
     playerFrame.contentWindow.postMessage({
       channel: PLAYER_CONTROL_CHANNEL,
       type: 'checkpoint',
@@ -703,25 +713,21 @@ function scheduleResumeAttempts() {
   });
 }
 
-function formatPlaybackTime(seconds) {
-  const total = Math.max(0, Math.round(Number(seconds) || 0));
-  const hours = Math.floor(total / 3600);
-  const minutes = Math.floor((total % 3600) / 60);
-  const remainder = total % 60;
-  return hours > 0
-    ? `${hours}:${String(minutes).padStart(2, '0')}:${String(remainder).padStart(2, '0')}`
-    : `${minutes}:${String(remainder).padStart(2, '0')}`;
-}
-
 function isActivePlaybackSample(detail) {
   if (detail?.sessionKey !== playbackContextKey()) return false;
   if (!isPlausiblePlaybackSample(detail?.sample)) return false;
   if (_sessionResumePoint?.active && _sessionResumePoint.contextKey === detail.sessionKey) {
-    if (Number(detail.sample.seconds) < _sessionResumePoint.seconds - 2) return false;
+    if (Number(detail.sample.seconds) < _sessionResumePoint.seconds - Math.min(2, _sessionResumePoint.seconds * 0.08)) return false;
   }
   const now = Date.now();
   const frameId = String(detail.frameId || 'provider-frame');
   const duration = Number(detail.sample.durationSeconds);
+  const previous = _lastPlaybackCheckpoint?.detail;
+  if (previous?.sessionKey === detail.sessionKey && previous.frameId === detail.frameId &&
+      previous.sample.mediaId && detail.sample.mediaId && previous.sample.mediaId !== detail.sample.mediaId &&
+      Number(previous.sample.seconds) > 30 && Number(detail.sample.seconds) < Number(previous.sample.seconds) - 2) {
+    return false;
+  }
   const context = currentPlaybackContext();
   const progressItem = context ? getCurrentProgress()[context.id] : null;
   const expectedDuration = context
@@ -745,40 +751,54 @@ function isActivePlaybackSample(detail) {
 }
 
 function persistPlaybackSample(detail, forceCloud = false, forceLocal = forceCloud) {
-  if (!isActivePlaybackSample(detail)) return false;
+  if (detail.eventName === 'seeking' || !isActivePlaybackSample(detail)) return false;
   const context = currentPlaybackContext();
   if (!context) return false;
   const now = Date.now();
-  _lastPlaybackCheckpoint = { contextKey: playbackContextKey(context), detail };
+  const contextKey = playbackContextKey(context);
+  const previous = _lastPlaybackCheckpoint?.contextKey === contextKey ? _lastPlaybackCheckpoint : null;
+  const observation = { ...detail, observedAt: detail.observedAt ?? now };
+  if (previous?.detail.frameId === detail.frameId &&
+      previous.detail.sample.mediaId === detail.sample.mediaId && detail.sample.creditsStartSeconds == null) {
+    observation.sample = { ...detail.sample, creditsStartSeconds: previous.detail.sample.creditsStartSeconds };
+  }
+  const watchedRanges = mergeWatchedRanges(previous?.watchedRanges || [],
+    observedPlaybackRanges(previous?.interrupted ? null : previous?.detail, observation));
+  _lastPlaybackCheckpoint = { contextKey, detail: observation, watchedRanges };
   if (_sessionResumePoint?.contextKey === _lastPlaybackCheckpoint.contextKey
-    && Number(detail.sample.seconds) >= _sessionResumePoint.seconds - 2) {
+    && Number(detail.sample.seconds) >= _sessionResumePoint.seconds - Math.min(2, _sessionResumePoint.seconds * 0.08)) {
     _sessionResumePoint.active = false;
   }
   const checkpointResolvers = _checkpointResolvers.splice(0);
   checkpointResolvers.forEach(resolve => resolve(true));
 
-  const shouldPersistLocal = forceLocal || now - _lastLocalCheckpointAt >= LOCAL_CHECKPOINT_INTERVAL_MS;
+  const saved = getCurrentProgress()[context.id];
+  const entry = context.type === 'tv' ? saved?.episodes?.[episodeProgressKey(context.season, context.episode)]
+    : saved?.episodes?.movie;
+  const alreadyComplete = context.type === 'tv' ? isEpisodeComplete(entry) : isMovieComplete(entry);
+  const completion = !alreadyComplete && playbackCompletionCue(observation,
+    mergeWatchedRanges(entry?.watchedRanges || [], watchedRanges), context.type);
+  const shouldPersistLocal = completion || forceLocal || now - _lastLocalCheckpointAt >= LOCAL_CHECKPOINT_INTERVAL_MS;
   if (!shouldPersistLocal) return true;
   _lastLocalCheckpointAt = now;
   const progress = { ...getCurrentProgress() };
   const merged = mergePlaybackCheckpoint(progress[context.id], context, {
     seconds: detail.sample.seconds,
     durationSeconds: detail.sample.durationSeconds,
+    watchedRanges,
+    eventName: detail.eventName,
+    creditsStartSeconds: observation.sample.creditsStartSeconds,
+    resumeAnchor: _seriesResumeAnchor,
     updatedAt: new Date(now).toISOString()
   });
   progress[context.id] = merged;
   setCurrentProgress(progress);
 
-  const shouldSyncCloud = forceCloud || now - _lastCloudCheckpointAt >= CLOUD_CHECKPOINT_INTERVAL_MS;
+  const shouldSyncCloud = completion || forceCloud || now - _lastCloudCheckpointAt >= CLOUD_CHECKPOINT_INTERVAL_MS;
   if (shouldSyncCloud) {
     _lastCloudCheckpointAt = now;
-    syncWatchProgressItem(
-      context.id,
-      context.type,
-      context.season,
-      context.episode,
-      merged.progress_seconds
-    ).catch(error => console.warn('[playback checkpoint sync]', error));
+    syncWatchProgressCheckpoint(context.id, merged)
+      .catch(error => console.warn('[playback checkpoint sync]', error));
   }
   return true;
 }
@@ -791,20 +811,23 @@ function flushPlaybackCheckpoint() {
 
 function handleBrowserProviderMessage(event) {
   // Tauri's injected bridge remains authoritative there: do not double-save.
-  if (isTauri() || !playerFrame || playerOverlay?.classList.contains('hidden')
-    || playerOverlay?.classList.contains('closing')) return;
+  if (!playerFrame || playerOverlay?.classList.contains('hidden')) return;
   const context = currentPlaybackContext();
   const parsed = parseProviderEvent(event, {
     providerKey: _currentProviderKey, frameWindow: playerFrame.contentWindow, context
   }, _browserProgress);
-  if (!parsed) return;
+  if (!parsed || (isTauri() && !['episode', 'metadata'].includes(parsed.kind))) return;
   if (parsed.kind === 'episode') {
-    if (!parsed.internalNavigation
-      || (parsed.season === context.season && parsed.episode === context.episode)) return;
+    if (playerOverlay.classList.contains('closing') ||
+        (parsed.season === context.season && parsed.episode === context.episode)) return;
+    if (!parsed.internalNavigation) {
+      void switchEpisode(parsed.season, parsed.episode);
+      return;
+    }
     // CineSrc can change episodes without replacing its iframe. Save the old
     // episode first and update our identity, otherwise new time is saved to it.
     _providerSwitchToken += 1;
-    saveCurrentEpisodeElapsed();
+    finishEpisodeSession();
     setPlayerState({ ...playerState, season: parsed.season, episode: parsed.episode });
     _lastPlaybackCheckpoint = null;
     _activePlaybackFrameId = null;
@@ -814,10 +837,9 @@ function handleBrowserProviderMessage(event) {
     resetPlaybackMonitoring();
     const resumePoint = getCurrentResumePoint();
     _sessionResumePoint = { contextKey: playbackContextKey(), ...resumePoint,
-      active: resumePoint.seconds >= 1, browserAwaitMetadata: true, browserSeekPending: true };
+      active: resumePoint.seconds > 0, browserAwaitMetadata: true, browserSeekPending: true };
     updatePlayerTitle(playerState.tmdbData?.title || 'Series', parsed.season, parsed.episode);
     configureNextButton();
-    persistProgress(playerState.id, parsed.season, parsed.episode).catch(console.error);
     loadSeasonData(parsed.season).catch(handleSeasonLoadFailure);
     return;
   }
@@ -830,13 +852,14 @@ function handleBrowserProviderMessage(event) {
     _browserProgress.durationSeconds = parsed.durationSeconds;
     // Only a new media metadata event unlocks an internal episode transition;
     // a delayed getter reply for the previous video must not do so.
-    if (parsed.mediaLoaded && _sessionResumePoint) {
+    if (parsed.mediaLoaded && _sessionResumePoint?.browserAwaitMetadata) {
       _sessionResumePoint.browserAwaitMetadata = false;
+      if (isTauri()) sendResumeToProviderFrames();
     }
-    playerFrame.contentWindow.postMessage(cinesrcCommand('getCurrentTime'), 'https://cinesrc.st');
     return;
   }
-  if (_sessionResumePoint?.browserAwaitMetadata) return;
+  if (_sessionResumePoint?.browserAwaitMetadata ||
+      (parsed.eventName === 'checkpoint' && !_checkpointResolvers.length)) return;
   if (_sessionResumePoint?.browserSeekPending) {
     if (parsed.eventName === 'checkpoint') return;
     _sessionResumePoint.browserSeekPending = false;
@@ -848,11 +871,18 @@ function handleBrowserProviderMessage(event) {
   }
   const { sample, eventName } = parsed;
   const previousSeconds = _browserProgress.seconds || 0;
-  _browserProgress = { ...sample };
   const detail = { sessionKey: playbackContextKey(), frameId: `browser:${_playerFrameSessionToken}`,
     sample, eventName };
   const forceCloud = ['pause', 'ended'].includes(eventName);
+  if (eventName === 'seeking') {
+    if (_lastPlaybackCheckpoint?.contextKey === detail.sessionKey) {
+      _lastPlaybackCheckpoint.interrupted = true;
+    }
+    return;
+  }
   if (!persistPlaybackSample(detail, forceCloud, forceCloud || ['seeked', 'checkpoint'].includes(eventName))) return;
+  _browserProgress = { ...sample };
+  if (playerOverlay.classList.contains('closing')) return;
   _playbackSignalsActive = true;
   stopProviderHealthProbes();
   confirmPlayerFrameReady();
@@ -862,8 +892,9 @@ function handleBrowserProviderMessage(event) {
     if (_mediaStartupTimer) clearTimeout(_mediaStartupTimer);
     _mediaStartupTimer = null;
   }
-  if (eventName === 'ended') showNextEpisodePrompt();
-  if (_sessionResumePoint?.seconds >= 1 && !_sessionResumePoint.active) {
+  updateNextEpisodePrompt(detail);
+  if (_sessionResumePoint?.seconds > 0 && !_sessionResumePoint.active &&
+      Math.abs(sample.seconds - _sessionResumePoint.seconds) <= 2) {
     const key = `${playbackContextKey()}:${_sessionResumePoint.seconds}`;
     if (key !== _resumeConfirmationKey) {
       _resumeConfirmationKey = key;
@@ -909,113 +940,28 @@ function handlePlayerFrameInput(detail) {
     if (persistPlaybackSample(detail, forceCloud, forceLocal)) {
       confirmPlayerFrameReady();
       updatePlaybackHealth(detail);
-      if (detail.eventName === 'ended') showNextEpisodePrompt();
+      updateNextEpisodePrompt(detail);
     }
   }
   if (detail?.type === 'resume-applied') {
     if (detail.sessionKey !== playbackContextKey()) return;
     if (_sessionResumePoint?.contextKey === detail.sessionKey
-      && Number(detail.seconds) >= _sessionResumePoint.seconds - 2) {
+      && Math.abs(Number(detail.seconds) - _sessionResumePoint.seconds) <= Math.min(2, _sessionResumePoint.seconds * 0.08)) {
       _sessionResumePoint.active = false;
     }
     const key = `${playbackContextKey()}:${Math.round(Number(detail.seconds) || 0)}`;
-    if (Number(detail.seconds) >= 1 && key !== _resumeConfirmationKey) {
+    if (Number(detail.seconds) > 0 && key !== _resumeConfirmationKey) {
       _resumeConfirmationKey = key;
       showToast(`Resumed at ${formatPlaybackTime(detail.seconds)}`, 'info');
     }
   }
 }
 
-async function persistProgress(id, season, episode, extra = {}) {
-  if (!id || season == null || episode == null) return;
-  try {
-    const sid = String(id);
-    const progress = getCurrentProgress();
-    const existing = progress[sid] || {};
-    const playbackSeconds = extra.playbackSeconds
-      ?? getSavedPlaybackSeconds(existing, 'tv', season, episode);
-    const durationSeconds = getSavedPlaybackDuration(existing, 'tv', season, episode);
-    const merged = {
-      ...existing,
-      season: parseInt(season),
-      episode: parseInt(episode),
-      updated_at: new Date().toISOString(),
-      playbackSeconds,
-      progress_seconds: Math.round(playbackSeconds),
-      durationSeconds,
-      elapsedMinutes: extra.elapsedMinutes ?? (playbackSeconds / 60),
-      episodeRuntime: extra.episodeRuntime ?? (durationSeconds > 0 ? durationSeconds / 60 : null),
-      ...extra
-    };
-    progress[sid] = merged;
-    setCurrentProgress(progress);
-    await syncWatchProgressItem(sid, 'tv', merged.season, merged.episode, merged.progress_seconds);
-    console.log('[persistProgress] synced', sid, 'S' + season, 'E' + episode);
-  } catch (e) {
-    console.error('[persistProgress] failed', e);
-  }
-}
-
-function addSessionElapsed() {
-  if (!_playerOpenedAt) return 0;
-  const minutes = Math.floor((Date.now() - _playerOpenedAt) / 60000);
-  _playerOpenedAt = Date.now();
-  return minutes;
-}
-
-function startProgressInterval() {
-  stopProgressInterval();
-  _progressInterval = setInterval(() => {
-    const p = playerState;
-    if (p.id && p.type === 'tv' && p.season != null && p.episode != null) {
-      if (_lastPlaybackCheckpoint?.contextKey === playbackContextKey()) {
-        _playerOpenedAt = Date.now();
-        return;
-      }
-      const minutes = addSessionElapsed();
-      if (minutes > 0) {
-        const progress = getCurrentProgress();
-        const existing = progress[String(p.id)];
-        if (existing) {
-          existing.elapsedMinutes = (existing.elapsedMinutes || 0) + minutes;
-          existing.updated_at = new Date().toISOString();
-          setCurrentProgress(progress);
-        }
-      }
-    }
-  }, 60000); // one lightweight local save per minute
-}
-
-function stopProgressInterval() {
-  if (_progressInterval) {
-    clearInterval(_progressInterval);
-    _progressInterval = null;
-  }
-}
-
-function flushElapsedAndSave() {
-  const p = playerState;
-  if (!p.id || p.type !== 'tv') return;
-  if (p.season == null || p.episode == null) return;
-  if (_lastPlaybackCheckpoint?.contextKey === playbackContextKey()) {
-    flushPlaybackCheckpoint();
-    _playerOpenedAt = Date.now();
-    return;
-  }
-  const minutes = addSessionElapsed();
-  const sid = String(p.id);
-  const progress = getCurrentProgress();
-  const existing = progress[sid] || {};
-  progress[sid] = {
-    ...existing,
-    season: parseInt(p.season),
-    episode: parseInt(p.episode),
-    updated_at: new Date().toISOString(),
-    elapsedMinutes: (existing.elapsedMinutes || 0) + minutes,
-    episodeRuntime: existing.episodeRuntime ?? null
-  };
-  setCurrentProgress(progress);
-  console.log('[flushElapsedAndSave] saved', sid, 'S' + p.season, 'E' + p.episode);
+function currentEpisodeCompleted() {
+  const context = currentPlaybackContext();
+  return context?.type === 'tv' && isEpisodeComplete(
+    getCurrentProgress()[context.id]?.episodes?.[episodeProgressKey(context.season, context.episode)]
+  );
 }
 
 /* Active watch time helpers */
@@ -1138,13 +1084,15 @@ function stopFrameMonitoring() {
 /* beforeunload: always do a final save */
 window.addEventListener('beforeunload', () => {
   flushPlaybackCheckpoint();
-  flushElapsedAndSave();
   recordCurrentSession();
 });
 // pagehide also runs on mobile navigation / BFCache, where beforeunload may not.
 // Flush the last observed media time synchronously to account-scoped localStorage.
 // Cloud writes are best effort; initStorage reconciles local checkpoints on reopen.
 window.addEventListener('pagehide', () => { flushPlaybackCheckpoint(); });
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) flushPlaybackCheckpoint();
+});
 
 function updateFullscreenButton(fullscreen) {
   _isPlayerFullscreen = fullscreen;
@@ -1248,7 +1196,10 @@ function handlePlayerHeaderShortcut() {
 
 export function initPlayer() {
   playerUpNextPlay?.addEventListener('click', playPromptedNextEpisode);
-  playerUpNextDismiss?.addEventListener('click', clearNextEpisodePrompt);
+  playerUpNextDismiss?.addEventListener('click', () => {
+    _dismissedNextEpisodeKey = playbackContextKey();
+    clearNextEpisodePrompt();
+  });
 
   // Start DNS, TCP and TLS setup for the preferred player while the user is
   // browsing. No provider page or media is downloaded until playback starts.
@@ -1322,6 +1273,28 @@ export function initPlayer() {
     handlePlayerFrameInput(event.detail);
   });
   window.addEventListener('message', handleBrowserProviderMessage);
+  if (playerOverlay) initPlayerSubtitles({
+    overlay: playerOverlay,
+    isNative: isTauri,
+    getContext() {
+      if (!playerFrame?.contentWindow || playerOverlay.classList.contains('hidden') ||
+          playerOverlay.classList.contains('closing') || !_currentProviderKey) return null;
+      const playback = currentPlaybackContext();
+      if (!playback) return null;
+      const key = playbackContextKey(playback);
+      const checkpoint = _lastPlaybackCheckpoint?.contextKey === key ? _lastPlaybackCheckpoint.detail : null;
+      return {
+        key, playback, epoch: _playerFrameSessionToken, provider: _currentProviderKey, frame: playerFrame,
+        targetFrameId: _activePlaybackFrameId, mediaId: checkpoint?.sample.mediaId
+      };
+    },
+    sendControl(context, type, payload) {
+      context.frame.contentWindow?.postMessage({
+        channel: PLAYER_CONTROL_CHANNEL, type, sessionKey: context.key,
+        targetFrameId: context.targetFrameId, mediaId: context.mediaId, ...payload
+      }, '*');
+    }
+  });
   window.addEventListener('offline', () => {
     if (!playerOverlay?.classList.contains('hidden')) setPlayerHealth('failed', `${providerName(_currentProviderKey)} · Offline`, true, 1);
   });
@@ -1410,6 +1383,8 @@ function warmProviderConnections(providerKey) {
 function loadPlayerIframe() {
   if (!playerFrame) return;
   flushPlaybackCheckpoint();
+  _lastPlaybackCheckpoint = null;
+  _lastLocalCheckpointAt = 0;
   _playerFrameSessionToken += 1;
   const sessionToken = _playerFrameSessionToken;
   const providerKey = _currentProviderKey || (_providerCandidates[0] || getSettings().provider);
@@ -1423,7 +1398,7 @@ function loadPlayerIframe() {
     contextKey: playbackContextKey(),
     seconds: resumePoint.seconds,
     durationSeconds: resumePoint.durationSeconds,
-    active: resumePoint.seconds >= 1
+    active: resumePoint.seconds > 0
   };
   clearHealthTimer();
   stopProviderHealthProbes();
@@ -1467,32 +1442,33 @@ function loadPlayerIframe() {
 }
 
 export function closePlayer() {
-  if (!playerOverlay) return;
+  if (!playerOverlay || playerOverlay.classList.contains('hidden') ||
+      playerOverlay.classList.contains('closing')) return;
   _providerSwitchToken += 1;
   closeProviderMenu();
   _metadataRequestId += 1;
   setPlayerHeaderAutohide(false, false);
   if (_isPlayerFullscreen) setPlayerFullscreen(false);
-  requestFreshPlaybackCheckpoint().catch(() => {});
   flushPlaybackCheckpoint();
-  flushElapsedAndSave();
-  _playerFrameSessionToken += 1;
-  stopProgressInterval();
+  const finalCheckpoint = requestFreshPlaybackCheckpoint(145).catch(() => false);
   stopFrameMonitoring();
   clearHealthTimer();
-  resetPlaybackMonitoring();
+  clearNextEpisodePrompt();
   stopProviderHealthProbes();
   recordCurrentSession();
   detachWatchActivityListeners();
-  _playerOpenedAt = 0;
   _sessionStart = 0;
   _totalPausedMs = 0;
   _pausedAt = null;
   playerOverlay.classList.add('closing');
   const closingSession = _playerFrameSessionToken;
-  setTimeout(() => {
+  setTimeout(async () => {
+    await finalCheckpoint;
     // Opening another title during the close animation must not blank it.
     if (closingSession !== _playerFrameSessionToken) return;
+    flushPlaybackCheckpoint();
+    _playerFrameSessionToken += 1;
+    resetPlaybackMonitoring();
     playerOverlay.classList.add('hidden');
     playerOverlay.classList.remove('closing');
     document.body.classList.remove('player-active');
@@ -1520,7 +1496,7 @@ export async function openPlayer(id, type, season, episode) {
   // Opening another title must not discard its last unsaved media sample.
   flushPlaybackCheckpoint();
 
-  _providerSwitchToken += 1;
+  const openToken = ++_providerSwitchToken;
   closeProviderMenu();
   _lastHeaderToggleAt = Number.NEGATIVE_INFINITY;
   _autoplayNextEpisode = false;
@@ -1534,14 +1510,25 @@ export async function openPlayer(id, type, season, episode) {
     try {
       const progress = getCurrentProgress();
       const saved = progress[String(id)];
-      if (saved && saved.season != null && saved.episode != null) {
-        startSeason = saved.season;
-        startEpisode = saved.episode;
-        console.log('[openPlayer] resuming from saved', id, 'S' + startSeason, 'E' + startEpisode);
+      const selected = selectEpisodeCheckpoint(saved);
+      if (selected) {
+        startSeason = selected.season;
+        startEpisode = selected.episode;
+        if (isEpisodeComplete(selected)) {
+          const catalog = await fetchWithAuth(`${BASE_URL}/tv/${id}?language=en-US`);
+          if (openToken !== _providerSwitchToken) return;
+          const next = resolveUpNextEpisode(catalog, saved);
+          startSeason = next.season;
+          startEpisode = next.episode;
+        }
       }
-    } catch (e) { /* ignore */ }
+    } catch (_) { /* Resume the saved episode if season metadata is unavailable. */ }
+    if (openToken !== _providerSwitchToken) return;
   }
 
+  _dismissedNextEpisodeKey = null;
+  _seriesResumeAnchor = type === 'tv'
+    ? { season: Number(startSeason), episode: Number(startEpisode) } : null;
   setPlayerState({
     id,
     type,
@@ -1561,12 +1548,6 @@ export async function openPlayer(id, type, season, episode) {
   resetProviderSession(type);
   _metadataFailed = false;
 
-  // Save immediately, without delaying the stream on cloud synchronization.
-  if (type === 'tv') {
-    persistProgress(id, startSeason, startEpisode).catch(console.error);
-  }
-
-  _playerOpenedAt = Date.now();
   _sessionStart = Date.now();
   _totalPausedMs = 0;
   _pausedAt = null;
@@ -1577,7 +1558,6 @@ export async function openPlayer(id, type, season, episode) {
   window.dispatchEvent(new CustomEvent('opencloud:player-opened'));
   lockScroll();
   window.dispatchEvent(new CustomEvent('watchStarted', { detail: { id, type, season: startSeason, episode: startEpisode } }));
-  startProgressInterval();
   startFrameMonitoring();
   updatePlayerTitle('Loading…', startSeason, startEpisode);
   loadPlayerIframe();
@@ -1630,7 +1610,6 @@ async function initPlayerData() {
       }
       setPlayerState({ ...playerState, tmdbData: newTmdbData, epData: playerState.epData || {} });
       updatePlayerTitle(data.name, playerState.season, playerState.episode);
-      persistProgress(mediaId, playerState.season, playerState.episode).catch(console.error);
       addToUserHistory({ id: mediaId, media_type: mediaType, title: data.name, poster_path: data.poster_path, vote_average: data.vote_average, year: data.first_air_date?.slice(0, 4), season: playerState.season, episode: playerState.episode }).catch(() => {});
       configureNextButton(newTmdbData);
       if (playerEpBtn) {
@@ -1656,8 +1635,9 @@ function getNextEp(currentSeason, currentEpisode, data) {
   const e = parseInt(currentEpisode);
   const currentSeasonEps = data[s];
   if (e < currentSeasonEps) return [s, e + 1];
-  const nextSeasonEps = data[s + 1];
-  if (nextSeasonEps !== undefined) return [s + 1, 1];
+  const nextSeason = (data.seasons || []).map(Number)
+    .filter(candidate => candidate > s && data[candidate] > 0).sort((a, b) => a - b)[0];
+  if (nextSeason) return [nextSeason, 1];
   return [null, null];
 }
 
@@ -1672,22 +1652,42 @@ function configureNextButton(tmdbData = playerState.tmdbData) {
   playerNextBtn.onclick = nextS === null ? null : () => switchEpisode(nextS, nextE);
 }
 
-function showNextEpisodePrompt() {
+function updateNextEpisodePrompt(detail) {
+  const context = currentPlaybackContext();
+  if (context?.type !== 'tv' || playerOverlay.classList.contains('closing')) return;
+  if (detail.eventName === 'ended') {
+    if (currentEpisodeCompleted()) showNextEpisodePrompt('ended');
+    return;
+  }
+  const key = episodeProgressKey(context.season, context.episode);
+  const savedRanges = getCurrentProgress()[context.id]?.episodes?.[key]?.watchedRanges || [];
+  const watchedRanges = mergeWatchedRanges(savedRanges, _lastPlaybackCheckpoint?.watchedRanges || []);
+  const cue = nextEpisodeCue(detail, watchedRanges);
+  if (cue) showNextEpisodePrompt(cue);
+  else if (detail.eventName === 'seeked' && _nextEpisodePhase !== 'ended') clearNextEpisodePrompt();
+}
+
+function showNextEpisodePrompt(phase) {
   if (playerState.type !== 'tv' || !playerState.tmdbData) return false;
+  const contextKey = playbackContextKey();
+  if (_dismissedNextEpisodeKey === contextKey || _nextEpisodePhase === 'ended') return false;
+  if (_nextEpisodePhase === phase) return true;
   const [season, episode] = getNextEp(playerState.season, playerState.episode, playerState.tmdbData);
   if (season === null) return false;
-  clearNextEpisodePrompt();
+
   _nextEpisodeTarget = { season, episode };
+  _nextEpisodePhase = phase;
   if (playerUpNextTitle) playerUpNextTitle.textContent = `Season ${season}, Episode ${episode}`;
-  const autoPlay = getSettings().autoPlay !== false;
-  if (playerUpNextStatus) playerUpNextStatus.textContent = autoPlay
-    ? 'Playing automatically in 5 seconds'
-    : 'Episode finished';
+  const autoPlay = phase === 'ended' && getSettings().autoPlay !== false;
+  if (playerUpNextStatus) {
+    playerUpNextStatus.textContent = autoPlay ? 'Playing automatically in 5 seconds'
+      : phase === 'ended' ? 'Episode finished' : phase === 'credits' ? 'Credits started' : 'Episode wrapping up';
+  }
   playerUpNext?.classList.remove('hidden');
   if (autoPlay) {
     _nextEpisodeTimer = setTimeout(() => {
       const target = _nextEpisodeTarget;
-      if (target) switchEpisode(target.season, target.episode, '', { autoplay: true });
+      if (target && contextKey === playbackContextKey()) switchEpisode(target.season, target.episode, '', { autoplay: true });
     }, 5000);
   }
   return true;
@@ -1699,17 +1699,8 @@ function playPromptedNextEpisode() {
   switchEpisode(target.season, target.episode, '', { autoplay: true });
 }
 
-function saveCurrentEpisodeElapsed() {
-  if (flushPlaybackCheckpoint()) {
-    _playerOpenedAt = Date.now();
-    resetWatchSession();
-    return;
-  }
-  const minutesWatched = addSessionElapsed();
-  const progress = getCurrentProgress();
-  const existing = progress[String(playerState.id)];
-  if (existing) existing.elapsedMinutes = (existing.elapsedMinutes || 0) + minutesWatched;
-  setCurrentProgress(progress);
+function finishEpisodeSession() {
+  flushPlaybackCheckpoint();
   resetWatchSession();
 }
 
@@ -1718,19 +1709,17 @@ async function switchEpisode(season, episode, knownName = '', options = {}) {
   const switchToken = ++_providerSwitchToken;
   const contextKey = playbackContextKey();
   closeProviderMenu();
-  // The bridge reports progress every few seconds. Give a final frame message
-  // one animation-sized window, rather than blocking episode startup for the
-  // old 120 ms timeout.
-  await requestFreshPlaybackCheckpoint(40);
+  // Give provider APIs and the desktop bridge a short window to report the
+  // old episode's final position before replacing the frame.
+  await requestFreshPlaybackCheckpoint(145);
   if (switchToken !== _providerSwitchToken || contextKey !== playbackContextKey()
     || playerOverlay?.classList.contains('hidden')) return;
-  saveCurrentEpisodeElapsed();
+  finishEpisodeSession();
   setPlayerState({ ...playerState, season: Number(season), episode: Number(episode) });
   _lastPlaybackCheckpoint = null;
   _resumeConfirmationKey = null;
   updatePlayerTitle(playerState.tmdbData?.title || 'Series', season, episode, knownName);
   configureNextButton();
-  persistProgress(playerState.id, season, episode).catch(console.error);
   _autoplayNextEpisode = options.autoplay === true;
   loadPlayerIframe();
   window.dispatchEvent(new CustomEvent('watchStarted', { detail: { id: playerState.id, type: 'tv', season: Number(season), episode: Number(episode) } }));
@@ -1772,13 +1761,7 @@ async function loadSeasonData(season) {
   if (String(playerState.season) === String(season)) {
     const currentEp = seasonData.episodes.find(ep => String(ep.episode_number) === String(playerState.episode));
     updatePlayerTitle(playerState.tmdbData?.title || 'Series', playerState.season, playerState.episode, currentEp?.name || '');
-    if (currentEp?.runtime) {
-      const progress = getCurrentProgress();
-      if (progress[String(showId)]) {
-        progress[String(showId)].episodeRuntime = currentEp.runtime;
-        setCurrentProgress(progress);
-      }
-    }
+
   }
   if (playerEpBtn) {
     playerEpBtn.disabled = false;

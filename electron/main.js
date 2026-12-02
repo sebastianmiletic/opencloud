@@ -108,7 +108,9 @@ function registerDesktopBridge() {
 
   ipcMain.handle('opencloud:open-external', async (_event, url) => {
     const parsed = new URL(String(url));
-    if (parsed.protocol !== 'https:' || !['www.themoviedb.org', 'github.com'].includes(parsed.hostname)) {
+    const espnClip = parsed.hostname === 'www.espn.com' && /^\/video\/clip\/_\/id\/\d+(?:\/|$)/.test(parsed.pathname);
+    if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port ||
+        (!['www.themoviedb.org', 'github.com'].includes(parsed.hostname) && !espnClip)) {
       throw new Error('External URL is outside the Open Cloud allowlist');
     }
     await shell.openExternal(parsed.toString());

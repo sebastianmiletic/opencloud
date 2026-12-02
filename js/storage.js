@@ -12,7 +12,6 @@ import { getCurrentAuthUser } from './auth.js';
 import {
   setUserCollection, setUserHistory, setWatchProgress, setUserFolders
 } from './state.js';
-import { episodeProgressKey } from './playback-progress.js';
 import { inferProgressMediaType, mergeDataItems, mergeProgressMaps, mergeTombstones, newerThanTombstone } from './data-merge.js';
 
 /* Lazy imports to avoid circular deps */
@@ -216,15 +215,7 @@ export async function initStorage() {
   await Promise.allSettled(Object.entries(_cache.progress).map(([id, item]) => {
     const mediaType = inferProgressMediaType({ ...item, id }, _cache.history, _cache.collection);
     item.mediaType = mediaType;
-    return syncProgressInOrder(userId, {
-      id,
-      media_type: mediaType,
-      season: item.season ?? null,
-      episode: item.episode ?? null,
-      progress_seconds: Math.max(0, Math.round(Number(item.playbackSeconds ?? item.progress_seconds) || 0)),
-      duration_seconds: Math.max(0, Math.round(Number(item.durationSeconds) || 0)),
-      episodes: item.episodes || {}
-    });
+    return syncWatchProgressCheckpoint(id, item);
   }));
   if (settings) {
     _cache.settings = { ...(_cache.settings || {}), ...settings, folders: _cache.folders };
@@ -362,14 +353,26 @@ export async function removeFromUserHistory(tmdbId, mediaType) {
   _cache.history = _cache.history.filter(h => !(h.id === tmdbId && h.media_type === mediaType));
   setUserHistory([..._cache.history]);
 
-  // Also remove progress
-  delete _cache.progress[tmdbId];
+  const progress = _cache.progress[tmdbId];
+  const movie = progress?.episodes?.movie;
+  if (mediaType === 'movie' && progress?.season) {
+    const episodes = { ...progress.episodes };
+    delete episodes.movie;
+    _cache.progress[tmdbId] = { ...progress, episodes, updated_at: deletedAt };
+  } else if (mediaType === 'tv' && movie) {
+    _cache.progress[tmdbId] = { ...movie, mediaType: 'movie', updated_at: deletedAt,
+      episodes: { movie } };
+  } else {
+    delete _cache.progress[tmdbId];
+  }
   setWatchProgress({ ..._cache.progress });
   persistLocalCache();
 
   try {
     await syncRemoveHistory(userId, tmdbId, mediaType);
-    await syncSaveProgress(userId, { id: tmdbId, media_type: mediaType, progress_seconds: 0 });
+    const remaining = _cache.progress[tmdbId];
+    if (remaining) await syncWatchProgressCheckpoint(tmdbId, remaining);
+    else await syncProgressInOrder(userId, { id: tmdbId, media_type: mediaType, progress_seconds: 0 });
   } catch (err) {
     console.error('[Storage] removeFromUserHistory Supabase failed:', err);
   }
@@ -446,59 +449,24 @@ export async function saveWatchProgress(data) {
   return true;
 }
 
-export async function syncWatchProgressItem(tmdbId, mediaType, season, episode, progressSeconds) {
-  const sid = String(tmdbId);
-  const existing = _cache.progress[sid] || {};
-  const seconds = Math.max(0, Math.round(Number(progressSeconds) || 0));
-  const updatedAt = new Date().toISOString();
-  const episodeKey = mediaType === 'tv' ? episodeProgressKey(season, episode) : null;
-  const exactLocalSeconds = Number(
-    episodeKey
-      ? existing.episodes?.[episodeKey]?.playbackSeconds
-      : existing.playbackSeconds
-  );
-  const localSeconds = Number.isFinite(exactLocalSeconds) && Math.abs(exactLocalSeconds - seconds) < 1
-    ? exactLocalSeconds
-    : seconds;
-  const selectedDuration = Math.max(0, Number(
-    episodeKey
-      ? existing.episodes?.[episodeKey]?.durationSeconds
-      : existing.durationSeconds
-  ) || 0);
-  const next = {
-    ...existing,
-    mediaType,
-    season,
-    episode,
-    playbackSeconds: localSeconds,
-    progress_seconds: seconds,
-    durationSeconds: selectedDuration,
-    elapsedMinutes: mediaType === 'tv' ? localSeconds / 60 : existing.elapsedMinutes,
-    episodeRuntime: mediaType === 'tv' && selectedDuration > 0 ? selectedDuration / 60 : null,
-    updated_at: updatedAt
-  };
-  if (mediaType === 'tv') {
-    next.episodes = {
-      ...(existing.episodes || {}),
-      [episodeKey]: {
-        ...(existing.episodes?.[episodeKey] || {}),
-        playbackSeconds: localSeconds,
-        progress_seconds: seconds,
-        updated_at: updatedAt
-      }
-    };
-  }
-  _cache.progress[sid] = next;
-  setWatchProgress(_cache.progress);
-  persistLocalProgress();
+export async function syncWatchProgressCheckpoint(tmdbId, checkpoint) {
   const userId = getUserId();
   if (!userId) return true;
-  await syncProgressInOrder(userId, {
-    id: tmdbId, media_type: mediaType, season, episode, progress_seconds: seconds,
-    duration_seconds: Math.max(0, Math.round(Number(next.durationSeconds) || 0)),
-    episodes: next.episodes || {}
+  return syncProgressInOrder(userId, {
+    id: tmdbId,
+    media_type: checkpoint.mediaType,
+    season: checkpoint.season,
+    episode: checkpoint.episode,
+    progress_seconds: Math.round(checkpoint.playbackSeconds || 0),
+    duration_seconds: Math.round(checkpoint.durationSeconds || 0),
+    episodes: checkpoint.episodes || {},
+    exactMovie: checkpoint.mediaType === 'movie' ? checkpoint.episodes?.movie || {
+      playbackSeconds: checkpoint.playbackSeconds,
+      durationSeconds: checkpoint.durationSeconds,
+      updated_at: checkpoint.updated_at
+    } : undefined,
+    updated_at: checkpoint.updated_at
   });
-  return true;
 }
 
 /* ─── Folders ─── */

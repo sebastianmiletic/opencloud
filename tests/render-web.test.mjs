@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { mkdtemp, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createWebServer, upstreamFor } from '../web/server.mjs';
+import { createWebServer, publicConfig, upstreamFor } from '../web/server.mjs';
 
 test('Render serves build assets and public config without leaking server credentials', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'opencloud-web-'));
@@ -69,4 +69,61 @@ test('catalog proxy has fixed destinations and owns authentication parameters', 
   assert.equal(request.url.hostname, 'www.omdbapi.com');
   assert.equal(request.url.searchParams.get('apikey'), 'server-key');
   assert.equal(request.url.searchParams.has('callback'), false);
+});
+
+test('standings proxy accepts only known leagues and reuses successful responses', async () => {
+  let requests = 0;
+  const server = createWebServer({ fetchImpl: async (url, options) => {
+    requests++;
+    assert.equal(url.href, 'https://site.api.espn.com/apis/v2/sports/soccer/uefa.champions/standings');
+    assert.equal(options.headers.Authorization, undefined);
+    assert.equal(options.redirect, 'error');
+    return new Response('{"children":[]}');
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/api/standings`;
+  try {
+    assert.equal((await fetch(base + '?league=unknown')).status, 404);
+    assert.equal((await fetch(base + '?league=eng.1%2F..%2F')).status, 404);
+    assert.equal((await fetch(base + '?league=uefa.champions', { method: 'POST' })).status, 405);
+    const result = await fetch(base + '?league=uefa.champions&url=https://example.test');
+    assert.equal(result.status, 200);
+    assert.deepEqual(await result.json(), { children: [] });
+    const cached = await fetch(base + '?league=uefa.champions', { method: 'HEAD' });
+    assert.equal(cached.status, 200);
+    assert.equal(await cached.text(), '');
+    assert.equal(requests, 1);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('sports content proxy serves fixed score and video feeds without forwarding arbitrary parameters', async () => {
+  const requests = [];
+  const server = createWebServer({ fetchImpl: async (url, { redirect, headers }) => {
+    requests.push(url.href);
+    assert.equal(redirect, 'error');
+    assert.equal(headers.Authorization, undefined);
+    return new Response('{}');
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}/api/sports-content`;
+  try {
+    assert.equal((await fetch(base + '?kind=scores&league=nba&date=20261202&url=https://example.test')).status, 200);
+    assert.equal((await fetch(base + '?kind=highlights&league=esp.1&date=20261202')).status, 200);
+    assert.equal((await fetch(base + '?kind=highlight-clip&id=50647744')).status, 200);
+    assert.equal((await fetch(base + '?kind=highlight-clip&id=50647744%2F')).status, 404);
+    assert.equal((await fetch(base + '?kind=scores&league=nba&date=20260230')).status, 404);
+    assert.equal((await fetch(base + '?kind=account&league=nba')).status, 404);
+    assert.deepEqual(requests, [
+      'https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard?dates=20261202',
+      'https://site.api.espn.com/apis/site/v2/sports/soccer/esp.1/news?limit=40',
+      'https://content.core.api.espn.com/v1/video/clips/50647744'
+    ]);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test('the announcement is enabled only on the Render service origin', () => {
+  const env = { RENDER_EXTERNAL_URL: 'https://opencloud-web.onrender.com' };
+  assert.equal(publicConfig(env, 'test').WHATS_NEW_ORIGIN, undefined);
+  assert.equal(publicConfig({ ...env, RENDER: 'true', IS_PULL_REQUEST: 'true' }, 'test').WHATS_NEW_ORIGIN, undefined);
+  assert.equal(publicConfig({ ...env, RENDER: 'true' }, 'test').WHATS_NEW_ORIGIN, env.RENDER_EXTERNAL_URL);
 });

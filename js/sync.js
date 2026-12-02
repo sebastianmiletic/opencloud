@@ -278,8 +278,8 @@ export async function saveWatchProgress(userId, item) {
       episode: item.episode || null,
       progress_seconds: item.progress_seconds || 0,
       duration_seconds: item.duration_seconds || 0,
-      episode_progress: item.episodes || {},
-      updated_at: new Date().toISOString()
+      episode_progress: item.exactMovie ? { ...item.episodes, movie: item.exactMovie } : item.episodes || {},
+      updated_at: item.updated_at || new Date().toISOString()
     }, { onConflict: 'user_id,tmdb_id' });
     if (error) throw error;
     return true;
@@ -300,26 +300,30 @@ export async function fetchWatchProgress(userId) {
     if (error) throw error;
     const map = {};
     (data || []).forEach(row => {
+      const episodes = row.episode_progress || {};
+      const selectedKey = row.media_type === 'tv' && row.season != null && row.episode != null
+        ? `s${Number(row.season) || 1}e${Number(row.episode) || 1}` : null;
+      const selected = selectedKey ? episodes[selectedKey] : episodes.movie;
+      const seconds = selected?.playbackSeconds ?? row.progress_seconds;
+      const duration = selected?.durationSeconds ?? row.duration_seconds ?? 0;
       const progress = {
         mediaType: row.media_type,
         season: row.season,
         episode: row.episode,
-        playbackSeconds: row.progress_seconds,
+        playbackSeconds: seconds,
         progress_seconds: row.progress_seconds,
-        durationSeconds: row.duration_seconds || 0,
-        elapsedMinutes: row.media_type === 'tv' ? (Number(row.progress_seconds) || 0) / 60 : undefined,
+        durationSeconds: duration,
+        elapsedMinutes: row.media_type === 'tv' ? (Number(seconds) || 0) / 60 : undefined,
         updated_at: row.updated_at,
-        episodes: row.episode_progress || {}
+        episodes
       };
-      if (row.media_type === 'tv' && row.season != null && row.episode != null) {
-        progress.episodes = {
-          ...(progress.episodes || {}),
-          [`s${Number(row.season) || 1}e${Number(row.episode) || 1}`]: {
-            playbackSeconds: row.progress_seconds,
-            progress_seconds: row.progress_seconds,
-            updated_at: row.updated_at
-          }
-        };
+      if (selectedKey && !selected) {
+        progress.episodes = { ...episodes, [selectedKey]: {
+          playbackSeconds: seconds,
+          progress_seconds: row.progress_seconds,
+          durationSeconds: duration,
+          updated_at: row.updated_at
+        } };
       }
       map[row.tmdb_id] = progress;
     });
@@ -514,16 +518,27 @@ export async function fetchWatchSessions(userId, days = 365) {
   const sb = getClient();
   if (!sb || !userId) return [];
   try {
-    const since = new Date();
-    since.setDate(since.getDate() - days);
-    const { data, error } = await sb
-      .from('watch_sessions')
-      .select('*')
-      .eq('user_id', userId)
-      .gte('started_at', since.toISOString())
-      .order('started_at', { ascending: false });
-    if (error) throw error;
-    return (data || []).map(row => ({
+    const base = () => sb.from('watch_sessions').select('*').eq('user_id', userId);
+    let records;
+    if (days === null) {
+      records = [];
+      const pageSize = 1000;
+      for (let offset = 0; ; offset += pageSize) {
+        const { data, error } = await base().order('started_at', { ascending: false })
+          .order('id', { ascending: false }).range(offset, offset + pageSize - 1);
+        if (error) throw error;
+        records.push(...(data || []));
+        if (!data || data.length < pageSize) break;
+      }
+    } else {
+      const since = new Date();
+      since.setDate(since.getDate() - days);
+      const { data, error } = await base().gte('started_at', since.toISOString())
+        .order('started_at', { ascending: false });
+      if (error) throw error;
+      records = data || [];
+    }
+    return records.map(row => ({
       tmdb_id: row.tmdb_id,
       media_type: row.media_type,
       title: row.title,

@@ -1,4 +1,4 @@
-//! Read-only Camel integration, intentionally separate from movie providers.
+//! Read-only sports integration, intentionally separate from movie providers.
 use chrono::NaiveDate;
 use std::{sync::OnceLock, time::Duration};
 use url::Url;
@@ -13,6 +13,46 @@ fn valid_identifier(value: &str) -> bool {
 }
 
 fn upstream(resource: &str, date: Option<&str>, match_id: Option<&str>, stream_name: Option<&str>) -> Result<Url, String> {
+    if resource == "highlight-clip" {
+        let id = match_id
+            .filter(|value| !value.is_empty() && value.len() <= 12
+                && value.bytes().all(|byte| byte.is_ascii_digit()))
+            .ok_or("invalid highlight identifier")?;
+        return Url::parse(&format!("https://content.core.api.espn.com/v1/video/clips/{id}"))
+            .map_err(|error| error.to_string());
+    }
+    if matches!(resource, "standings" | "scores" | "highlights") {
+        let league = match_id
+            .filter(|value| !value.is_empty() && value.len() <= 40
+                && value.split('.').all(|part| !part.is_empty()
+                    && part.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())))
+            .ok_or("invalid standings league")?;
+        let sport = match league {
+            "nba" | "wnba" => "basketball",
+            "nfl" => "football",
+            "nhl" => "hockey",
+            "mlb" => "baseball",
+            _ => "soccer",
+        };
+        let path = match resource {
+            "scores" => format!("site/v2/sports/{sport}/{league}/scoreboard"),
+            "highlights" => format!("site/v2/sports/{sport}/{league}/news"),
+            _ => format!("v2/sports/{sport}/{league}/standings"),
+        };
+        let mut url = Url::parse(&format!("https://site.api.espn.com/apis/{path}"))
+            .map_err(|error| error.to_string())?;
+        if resource == "highlights" {
+            url.query_pairs_mut().append_pair("limit", "40");
+        }
+        if let Some(value) = date.filter(|_| resource == "scores") {
+            let parsed = NaiveDate::parse_from_str(value, "%Y%m%d").map_err(|_| "invalid score date")?;
+            if parsed.format("%Y%m%d").to_string() != value {
+                return Err("invalid score date".into());
+            }
+            url.query_pairs_mut().append_pair("dates", value);
+        }
+        return Ok(url);
+    }
     let (route, parameter, value) = match resource {
         "schedule" => {
             let value = date.ok_or("missing match date")?;
@@ -47,19 +87,22 @@ pub async fn fetch_sports(resource: String, date: Option<String>, match_id: Opti
         .redirect(reqwest::redirect::Policy::none())
         .user_agent("OpenCloud/3 sports")
         .build().map_err(|error| error.to_string())).clone()?;
-    let mut response = client.get(url)
+    let espn = matches!(resource.as_str(), "standings" | "scores" | "highlights" | "highlight-clip");
+    let provider = if espn { "ESPN" } else { "Camel" };
+    let timeout = if espn { 8 } else { 20 };
+    let mut response = client.get(url).timeout(Duration::from_secs(timeout))
         .header(reqwest::header::ACCEPT, "application/json")
         .header(reqwest::header::ACCEPT_LANGUAGE, "en")
-        .send().await.map_err(|_| "Camel could not be reached. Try refreshing.")?
-        .error_for_status().map_err(|_| "Camel could not be reached. Try refreshing.")?;
+        .send().await.map_err(|_| format!("{provider} could not be reached. Try refreshing."))?
+        .error_for_status().map_err(|_| format!("{provider} could not be reached. Try refreshing."))?;
     let mut body = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|_| "Camel returned an incomplete response.")? {
+    while let Some(chunk) = response.chunk().await.map_err(|_| format!("{provider} returned an incomplete response."))? {
         if body.len() + chunk.len() > MAX_BODY_BYTES {
-            return Err("Camel returned an oversized response.".into());
+            return Err(format!("{provider} returned an oversized response."));
         }
         body.extend_from_slice(&chunk);
     }
-    serde_json::from_slice(&body).map_err(|_| "Camel returned an invalid response.".into())
+    serde_json::from_slice(&body).map_err(|_| format!("{provider} returned an invalid response."))
 }
 
 #[cfg(test)]
@@ -72,6 +115,17 @@ mod tests {
         assert_eq!(url.host_str(), Some("api.cameltv.live"));
         assert_eq!(url.path(), "/camel-service/ee/sports_live/home_match");
         assert_eq!(url.query(), Some("day=20261006"));
+        let standings = upstream("standings", None, Some("uefa.champions"), None).unwrap();
+        assert_eq!(standings.host_str(), Some("site.api.espn.com"));
+        assert_eq!(standings.path(), "/apis/v2/sports/soccer/uefa.champions/standings");
+        assert!(standings.query().is_none());
+        let scores = upstream("scores", Some("20261202"), Some("nba"), None).unwrap();
+        assert_eq!(scores.path(), "/apis/site/v2/sports/basketball/nba/scoreboard");
+        assert_eq!(scores.query(), Some("dates=20261202"));
+        let clips = upstream("highlights", None, Some("nhl"), None).unwrap();
+        assert_eq!(clips.path(), "/apis/site/v2/sports/hockey/nhl/news");
+        assert_eq!(clips.query(), Some("limit=40"));
+        assert!(upstream("scores", Some("20260230"), Some("nba"), None).is_err());
         assert!(upstream("streams", None, Some("jw2r09hk8384rz8"), None).is_ok());
         assert!(upstream("token", None, None, Some("sd-test_Stream")).is_ok());
     }
@@ -86,6 +140,7 @@ mod tests {
         }
         for identifier in ["", "../secret", "http://localhost", "match?token=1", "name%2Ffoo"] {
             assert!(upstream("streams", None, Some(identifier), None).is_err());
+            assert!(upstream("standings", None, Some(identifier), None).is_err());
             assert!(upstream("token", None, None, Some(identifier)).is_err());
         }
     }
