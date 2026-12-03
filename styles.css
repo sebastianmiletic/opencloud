@@ -5893,34 +5893,26 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .layout-editing :is(.home-resume-item, .watch-app-card, .category-section).layout-dragging {
   translate: var(--edit-x, 0px) var(--edit-y, 0px); position: relative; z-index: 3;
 }
-.shelf-edit-actions { display: none; }
-.layout-editing > .category-section > .category-header .shelf-edit-actions {
-  display: flex;
-  align-items: center;
-  gap: .4rem;
-  margin-inline: .65rem auto;
-}
-.shelf-edit-actions button {
+.shelf-remove { display: none; }
+.layout-editing > .category-section > .category-header .shelf-remove {
   display: grid;
   place-items: center;
-  width: 2rem;
-  height: 2rem;
+  flex: 0 0 auto;
+  width: 1.7rem;
+  height: 1.7rem;
+  margin-inline: .4rem auto;
   padding: 0;
-  border: 1px solid rgb(208 220 243 / .2);
-  border-radius: 50%;
-  color: var(--text-primary);
-  background: rgb(24 31 44 / .82);
+  border: 0;
+  border-radius: .4rem;
+  color: var(--text-secondary);
+  background: transparent;
   cursor: pointer;
-  transition: background .16s ease, color .16s ease, border-color .16s ease;
+  transition: color .16s ease, background .16s ease;
 }
-.shelf-edit-actions .shelf-grab { cursor: grab; }
-.shelf-edit-actions button:is(:hover, :focus-visible, [aria-pressed="true"]) {
-  border-color: var(--text-secondary);
-  background: var(--bg-tertiary);
-}
-.shelf-edit-actions .shelf-remove:hover { color: #ffc7ce; }
+.layout-editing .shelf-remove:is(:hover, :focus-visible) { color: var(--text-primary); background: var(--bg-tertiary); }
+.layout-editing .category-header h3[data-layout-grabbed] { outline: 2px solid var(--accent); outline-offset: .25rem; border-radius: .2rem; }
 .layout-editing > .category-section > .category-header .see-all-btn { visibility: hidden; }
-body.device-tv .shelf-edit-actions button { width: 2.75rem; height: 2.75rem; }
+body.device-tv .layout-editing > .category-section > .category-header .shelf-remove { width: 2.75rem; height: 2.75rem; }
 @media (prefers-reduced-motion: reduce) {
   .layout-editing :is(.home-resume-item, .watch-app-card) { animation: none; outline: 1px dashed var(--border-hover); }
 }
@@ -6276,4 +6268,50 @@ body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
 .live-search-view[data-scope]:not([data-scope="all"], [data-scope="teams"]) #teamSearchResults,
 .live-search-view[data-scope="teams"] :is(#peopleResults, #gameSearchSection, #searchGrid, #titleSearchHeading) {
   display: none;
+}
+
+:root[data-holiday="christmas"] { --season-mark: url('./assets/seasonal/christmas.svg'); --season-tint: #23483e; --season-accent: #fed3ba; }
+:root[data-holiday="halloween"] { --season-mark: url('./assets/seasonal/halloween.svg'); --season-tint: #502e24; --season-accent: #ffc494; }
+:root[data-holiday="easter"] { --season-mark: url('./assets/seasonal/easter.svg'); --season-tint: #493957; --season-accent: #f6dfae; }
+:root[data-holiday="newyear"] { --season-mark: url('./assets/seasonal/newyear.svg'); --season-tint: #383056; --season-accent: #f4d58a; }
+:root[data-holiday="valentine"] { --season-mark: url('./assets/seasonal/valentine.svg'); --season-tint: #542e43; --season-accent: #ffccd9; }
+[data-holiday] :is(#logoHome, .auth-brand) i {
+  display: inline-block;
+  width: 1.35em;
+  height: 1.35em;
+  background: var(--season-mark) center / contain no-repeat;
+}
+[data-holiday] :is(#logoHome, .auth-brand) i::before,
+[data-holiday] .splash-logo svg { display: none; }
+[data-holiday] .splash-logo::before {
+  content: '';
+  width: 1.2em;
+  height: 1.2em;
+  background: var(--season-mark) center / contain no-repeat;
+}
+[data-holiday] .splash-progress > span { background: var(--season-accent); }
+[data-holiday] .home-view {
+  --hero-page-colour:
+    radial-gradient(ellipse at 10% 44%, var(--season-tint), transparent 68%),
+    linear-gradient(108deg, var(--hero-page-wash), var(--hero-side-wash));
+}
+[data-holiday] #seasonalRow .card-poster { box-shadow: none; }
+[data-holiday] #seasonalSection h3 {
+  display: inline-flex;
+  align-items: center;
+  gap: .55rem;
+  color: var(--season-accent);
+}
+[data-holiday]:not([data-holiday="christmas"]) #seasonalSection h3::before {
+  content: '';
+  width: 1.45em;
+  height: 1.45em;
+  background: var(--season-mark) center / contain no-repeat;
+}
+.layout-editing > .category-section.layout-dragging {
+  opacity: .94;
+  outline: 1px solid var(--border-hover);
+  border-radius: var(--panel-corner);
+  background: color-mix(in srgb, var(--bg-secondary) 87%, transparent);
+  box-shadow: var(--panel-shadow);
 }

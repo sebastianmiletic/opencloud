@@ -80,12 +80,13 @@ export function initHomeLayout(navigateHome) {
     apply();
   }
 
-  function locate(target) {
+  function locate(target, includeRow = false) {
     const resumeCard = target.closest('.home-resume-item');
     if (resumeCard) return { group: 'resume', node: resumeCard };
     const appCard = target.closest('.watch-app-card');
     if (appCard) return { group: 'apps', node: appCard };
-    const shelf = target.closest('.category-header')?.parentElement;
+    const shelf = target.closest('.category-header')?.parentElement ||
+      (includeRow ? target.closest('#homeView > .category-section') : null);
     if (shelves.includes(shelf)) return { group: 'shelves', node: shelf };
     return null;
   }
@@ -127,6 +128,7 @@ export function initHomeLayout(navigateHome) {
   function clearDrag(commit = false) {
     if (!drag) return;
     const { node, group, started, changed } = drag;
+    const top = started && group === 'shelves' && commit ? node.getBoundingClientRect().top : null;
     node.classList.remove('layout-dragging');
     node.style.removeProperty('--edit-x');
     node.style.removeProperty('--edit-y');
@@ -137,6 +139,12 @@ export function initHomeLayout(navigateHome) {
     ignoreClick = true;
     if (changed && commit && node.parentElement === parent[group]) persistOrder(group);
     else apply();
+    const offset = top === null ? 0 : top - node.getBoundingClientRect().top;
+    if (Math.abs(offset) > 1 && node.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      shifts.get(node)?.cancel();
+      shifts.set(node, node.animate([{ transform: `translateY(${offset}px)` }, { transform: 'translateY(0)' }],
+        { duration: 200, easing: 'cubic-bezier(.22,1,.36,1)' }));
+    }
   }
 
   function moveShelf(y) {
@@ -145,10 +153,10 @@ export function initHomeLayout(navigateHome) {
     const index = visible.indexOf(node);
     const top = home.getBoundingClientRect().top;
     const headerY = item => top + item.offsetTop + Math.min(32, item.offsetHeight / 4);
-    const next = visible[index + 1];
-    const previous = visible[index - 1];
-    if (next && y > headerY(next)) drag.changed = reorder('shelves', node, next.nextElementSibling) || drag.changed;
-    else if (previous && y < headerY(previous)) drag.changed = reorder('shelves', node, previous) || drag.changed;
+    const following = visible.slice(index + 1).filter(item => y > headerY(item)).at(-1);
+    const preceding = visible.slice(0, index).find(item => y < headerY(item));
+    if (following) drag.changed = reorder('shelves', node, following.nextElementSibling) || drag.changed;
+    else if (preceding) drag.changed = reorder('shelves', node, preceding) || drag.changed;
     drag.offsetY = y - drag.y + origin.top - (home.getBoundingClientRect().top + node.offsetTop);
     node.style.setProperty('--edit-y', `${drag.offsetY}px`);
   }
@@ -202,11 +210,9 @@ export function initHomeLayout(navigateHome) {
     node.style.setProperty('--edit-y', `${drag.offsetY}px`);
   }
 
-  function setGrabbed(button) {
-    grabbed?.setAttribute('aria-pressed', 'false');
+  function setGrabbed(heading) {
     grabbed?.removeAttribute('data-layout-grabbed');
-    grabbed = button;
-    grabbed?.setAttribute('aria-pressed', 'true');
+    grabbed = heading;
     grabbed?.setAttribute('data-layout-grabbed', '');
   }
 
@@ -229,7 +235,7 @@ export function initHomeLayout(navigateHome) {
     if (shouldAnimate) removals.add(shelf);
     save({ ...state, hidden: { ...state.hidden, shelves: [...new Set([...(state.hidden.shelves || []), id])] } });
     setGrabbed(null);
-    (focusTarget?.querySelector('.shelf-grab') || document.getElementById('mainContent')).focus({ preventScroll: true });
+    (focusTarget?.querySelector('.category-header h3') || document.getElementById('mainContent')).focus({ preventScroll: true });
     announce(`${title} removed from Home.`);
     if (!shouldAnimate) return;
     shelf.inert = true;
@@ -244,37 +250,31 @@ export function initHomeLayout(navigateHome) {
     });
   }
 
-  for (const shelf of shelves) {
+  const headings = shelves.map(shelf => {
     const heading = shelf.querySelector('.category-header h3');
-    const title = heading.textContent.trim();
-    const controls = document.createElement('div');
-    controls.className = 'shelf-edit-actions';
-    const handle = document.createElement('button');
     const remove = document.createElement('button');
-    handle.type = remove.type = 'button';
-    handle.className = 'shelf-grab';
+    remove.type = 'button';
     remove.className = 'shelf-remove';
-    handle.setAttribute('aria-label', `Move ${title} row`);
-    handle.setAttribute('aria-pressed', 'false');
-    remove.setAttribute('aria-label', `Remove ${title} row`);
-    handle.innerHTML = '<i class="fas fa-grip-lines" aria-hidden="true"></i>';
+    remove.setAttribute('aria-label', `Remove ${heading.textContent.trim()} row`);
     remove.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
-    controls.append(handle, remove);
-    heading.after(controls);
-  }
+    heading.after(remove);
+    return heading;
+  });
 
   function edit(event) {
     navigateHome();
     apply();
     home.classList.add('layout-editing');
+    for (const heading of headings) heading.tabIndex = 0;
     if (event?.detail === 0) {
-      shelves.find(shelf => shelf.getClientRects().length)?.querySelector('.shelf-grab').focus();
+      headings.find(heading => heading.getClientRects().length)?.focus();
     }
   }
 
   function stop() {
-    const returnFocus = document.activeElement?.closest('.shelf-edit-actions');
+    const returnFocus = headings.includes(document.activeElement) || document.activeElement?.matches('.shelf-remove');
     setGrabbed(null);
+    for (const heading of headings) heading.removeAttribute('tabindex');
     home.classList.remove('layout-editing');
     clearDrag();
     if (returnFocus) document.querySelector('.nav-btn[data-tab="home"]')?.focus({ preventScroll: true });
@@ -291,7 +291,7 @@ export function initHomeLayout(navigateHome) {
     if (event.button !== 0) return;
     ignoreClick = false;
     if (editing()) {
-      const item = locate(event.target);
+      const item = locate(event.target, event.pointerType === 'mouse');
       if (item && !event.target.closest('.resume-remove, .shelf-remove, .see-all-btn')) {
         drag = { ...item, id: event.pointerId, x: event.clientX, y: event.clientY,
           origin: item.node.getBoundingClientRect(), offsetX: 0, offsetY: 0 };
@@ -311,6 +311,7 @@ export function initHomeLayout(navigateHome) {
     if (!drag.started) {
       if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
       drag.started = true;
+      shifts.get(drag.node)?.cancel();
       drag.node.classList.add('layout-dragging');
     }
     moveDuringDrag(event.clientX, event.clientY);
@@ -324,7 +325,10 @@ export function initHomeLayout(navigateHome) {
 
   window.addEventListener('pointerup', finish, { passive: true });
   window.addEventListener('pointercancel', finish, { passive: true });
-  window.addEventListener('scroll', () => clearTimeout(hold), { passive: true });
+  window.addEventListener('scroll', () => {
+    clearTimeout(hold);
+    if (drag?.started && drag.group === 'shelves' && scrollFrame === undefined) moveShelf(drag.lastY);
+  }, { passive: true });
   window.addEventListener('online', () => sync(settings(), account));
 
   app.addEventListener('click', event => {
@@ -333,10 +337,6 @@ export function initHomeLayout(navigateHome) {
     else if (editing() && event.target.closest('.shelf-remove')) {
       const shelf = locate(event.target).node;
       removeShelf(shelf, shelf.querySelector('.category-header h3').textContent.trim());
-    } else if (editing() && event.target.closest('.shelf-grab')) {
-      const button = event.target.closest('.shelf-grab');
-      setGrabbed(grabbed === button ? null : button);
-      if (grabbed) announce('Use Up and Down to move this row. Press Select again when done.');
     } else if (event.target.closest('.resume-remove')) {
       const node = event.target.closest('.home-resume-item');
       const state = settings();
@@ -346,7 +346,7 @@ export function initHomeLayout(navigateHome) {
     } else if (event.target.closest('.main-nav, #searchToggle, #accountBtn')) {
       stop();
       return;
-    } else if (!locate(event.target)) stop();
+    } else if (!locate(event.target, true)) stop();
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
@@ -360,6 +360,13 @@ export function initHomeLayout(navigateHome) {
       return;
     }
     const item = locate(event.target);
+    if (headings.includes(event.target) && ['Enter', ' '].includes(event.key)) {
+      event.preventDefault();
+      if (event.repeat) return;
+      setGrabbed(grabbed === event.target ? null : event.target);
+      if (grabbed) announce('Use Up and Down to move this row. Press Select again when done.');
+      return;
+    }
     if (item?.group === 'shelves' && grabbed === event.target && /^Arrow(Up|Down)$/.test(event.key)) {
       const down = event.key === 'ArrowDown';
       const next = adjacentShelf(item.node, down ? 'nextElementSibling' : 'previousElementSibling');

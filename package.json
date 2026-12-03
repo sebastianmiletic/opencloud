@@ -45,6 +45,7 @@
     "asar": true,
     "files": [
       "electron/**/*",
+      "assets/seasonal/**/*",
       "assets/watch-apps/**/*",
       "js/**/*",
       "docs/**/*",

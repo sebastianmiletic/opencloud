@@ -34,6 +34,7 @@ import { searchSportsTeams, teamKey } from './sports-teams-data.js';
 import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads, updateDownloadTrigger } from './movie-downloads.js';
 import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
+import { seasonalShelves } from './seasonal.js';
 
 /* DOM refs */
 const searchToggle = document.getElementById('searchToggle');
@@ -228,6 +229,7 @@ export function initNav() {
   sportsTeamPage = initSportsTeams({ launch: openTeamPage, back: returnFromTeamPage });
   initMovieDownloads();
   initShelfScrolling();
+  window.addEventListener('opencloud:seasonal-change', loadSeasonalPicks);
   const seedButton = document.getElementById('recommendationSeed');
   const seedOptions = document.getElementById('recommendationOptions');
   const closeSeeds = (focus = false) => {
@@ -1396,6 +1398,33 @@ function renderSearchGallery(results, query, customTitle = null) {
 }
 
 /* Categories */
+let seasonalRun = 0;
+
+async function loadSeasonalPicks() {
+  const run = ++seasonalRun;
+  const holiday = document.documentElement.dataset.holiday;
+  const shelf = seasonalShelves[holiday];
+  const section = document.getElementById('seasonalSection');
+  const row = document.getElementById('seasonalRow');
+  section.classList.add('hidden');
+  row.replaceChildren();
+  if (!shelf) return;
+  const items = [];
+  for (let index = 0; index < shelf.picks.length; index += 4) {
+    const batch = await Promise.allSettled(shelf.picks.slice(index, index + 4).map(async ([media_type, id]) => {
+      const data = await fetchWithAuth(`${BASE_URL}/${media_type}/${id}?language=en-US`);
+      return data?.id === id && data.poster_path ? { ...data, media_type } : null;
+    }));
+    if (run !== seasonalRun) return;
+    items.push(...batch.filter(result => result.status === 'fulfilled' && result.value).map(result => result.value));
+    if (!items.length) continue;
+    document.getElementById('seasonalTitle').textContent = shelf.title;
+    document.getElementById('seasonalSection').querySelector('.shelf-remove')?.setAttribute('aria-label', `Remove ${shelf.title} row`);
+    renderCategoryRow(row.id, items, 'movie');
+    section.classList.remove('hidden');
+  }
+}
+
 export async function loadHomeCategories() {
   const endpoints = [
     { id: 'popularRow', url: `${BASE_URL}/movie/popular?language=en-US&page=1` },
@@ -1414,6 +1443,7 @@ export async function loadHomeCategories() {
 
   // Start personal and editorial rows immediately; none blocks another row.
   loadRecommendations();
+  void loadSeasonalPicks();
   loadStarWarsSaga();
   const resumeReady = loadContinueWatching();
 

@@ -16,6 +16,7 @@ import { initSupabase, isSupabaseReachable, checkSession, signIn, signUp, getUse
 import { initUpdater } from './updater.js';
 import { initAccessibility, setAccountMenu } from './accessibility.js';
 import { initDevPanel, initializeSignedInRuntime, showConnectionRequired, stopSignedInRuntime } from './dev-panel.js';
+import { initSeasonalTheme } from './seasonal.js';
 
 /* Global error handler */
 window.onerror = (msg, url, line) => {
@@ -27,6 +28,7 @@ window.addEventListener('unhandledrejection', (e) => {
 
 /* Splash */
 applyAppearanceSettings();
+initSeasonalTheme();
 
 const startupTips = [
   'Hold an empty spot on Home to rearrange your tiles.',
