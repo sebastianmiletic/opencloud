@@ -22,34 +22,36 @@ const backdropTints = new Map();
 let tintRequest = 0;
 
 function backdropTint(path) {
-  if (!/^\/[\w-]+\.(?:jpg|png|webp)$/i.test(path || '')) return Promise.resolve('');
+  if (!/^\/[\w-]+\.(?:jpg|png|webp)$/i.test(path || '')) return Promise.resolve(null);
   if (!backdropTints.has(path)) {
     if (backdropTints.size >= 24) backdropTints.delete(backdropTints.keys().next().value);
     backdropTints.set(path, new Promise(resolve => {
       const image = new Image();
       image.crossOrigin = 'anonymous';
-      image.onerror = () => resolve('');
+      image.onerror = () => resolve(null);
       image.onload = () => {
         const canvas = document.createElement('canvas');
         canvas.width = 12;
         canvas.height = 8;
         const context = canvas.getContext('2d', { willReadFrequently: true });
-        if (!context) return resolve('');
+        if (!context) return resolve(null);
         try {
           const start = image.naturalHeight * 0.35;
           context.drawImage(image, 0, start, image.naturalWidth, image.naturalHeight - start, 0, 0, 12, 8);
           const { data } = context.getImageData(0, 0, 12, 8);
-          const color = [0, 0, 0];
-          let total = 0;
+          const left = { channels: [0, 0, 0], total: 0 };
+          const right = { channels: [0, 0, 0], total: 0 };
           for (let i = 0; i < data.length; i += 4) {
             const min = Math.min(data[i], data[i + 1], data[i + 2]);
             const max = Math.max(data[i], data[i + 1], data[i + 2]);
             const weight = Math.min(max, 155) * (0.25 + (max - min) / 255);
-            total += weight;
-            for (let channel = 0; channel < 3; channel++) color[channel] += data[i + channel] * weight;
+            const sample = (i / 4) % canvas.width < canvas.width / 2 ? left : right;
+            sample.total += weight;
+            for (let channel = 0; channel < 3; channel++) sample.channels[channel] += data[i + channel] * weight;
           }
-          resolve(total ? `rgb(${color.map(channel => Math.round(channel / total)).join(' ')})` : '');
-        } catch { resolve(''); }
+          const rgb = ({ channels, total }) => total ? `rgb(${channels.map(channel => Math.round(channel / total)).join(' ')})` : '';
+          resolve({ left: rgb(left), right: rgb(right) });
+        } catch { resolve(null); }
       };
       image.src = IMG_BASE + 'w780' + path;
     }));
@@ -61,10 +63,10 @@ function updateBackdropTint(item) {
   const request = ++tintRequest;
   const home = heroSection?.closest('.home-view');
   if (!home) return;
-  void backdropTint(item?.backdrop_path).then(color => {
+  void backdropTint(item?.backdrop_path).then(colors => {
     if (request !== tintRequest) return;
-    if (color) home.style.setProperty('--hero-art-color', color);
-    else home.style.removeProperty('--hero-art-color');
+    home.style.setProperty('--hero-art-color', colors?.left || colors?.right || '');
+    home.style.setProperty('--hero-secondary-color', colors?.right || colors?.left || '');
   });
 }
 

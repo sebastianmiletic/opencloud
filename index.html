@@ -312,6 +312,14 @@
           </div>
         </div>
         <div class="collection-folder-tabs" id="collectionFolderTabs" role="group" aria-label="Collection folders"></div>
+        <section class="downloads-section" aria-labelledby="downloadsTitle">
+          <div class="downloads-section-header">
+            <h3 id="downloadsTitle">Downloaded Movies</h3>
+            <button id="downloadImport" type="button" class="btn btn-secondary">Add movie</button>
+          </div>
+          <p class="downloads-empty" id="downloadsStatus" role="status"></p>
+          <div class="downloads-grid" id="downloadsGrid"></div>
+        </section>
         <div id="collectionGrid" class="collection-grid">
           <div class="empty-state">
             <i class="fas fa-layer-group"></i>
@@ -564,6 +572,7 @@
                 <i class="fas fa-play"></i>
                 Watch Now
               </button>
+              <button type="button" class="btn btn-secondary hidden" id="modalDownloadBtn" aria-haspopup="dialog"><i class="fas fa-download" aria-hidden="true"></i> Download</button>
               <button type="button" id="modalRemoveBtn" class="btn btn-secondary hidden">Remove from collection</button>
               <button id="modalCollectionBtn" class="btn btn-secondary">
                 <i class="fas fa-plus"></i>
@@ -576,6 +585,34 @@
     </div>
     <div id="modalFolderDropdown" class="modal-folder-dropdown hidden"></div>
   </div>
+
+  <dialog class="download-dialog" id="downloadDialog" aria-labelledby="downloadTitle">
+    <div class="download-dialog-heading">
+      <h2 id="downloadTitle">Download movie</h2>
+      <button type="button" class="header-icon-btn" id="downloadClose" aria-label="Close downloads"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    <form id="downloadForm">
+      <label for="downloadLink">Direct video link</label>
+      <div class="download-link-row">
+        <input id="downloadLink" type="url" placeholder="https://…" inputmode="url" autocomplete="off" required>
+        <button type="submit" class="btn btn-primary">Download</button>
+      </div>
+    </form>
+    <button type="button" class="btn btn-secondary" id="downloadBrowse">Choose video file</button>
+    <input id="downloadFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.ogv" hidden>
+    <button type="button" class="btn btn-secondary" id="downloadCancel" hidden>Cancel download</button>
+    <progress id="downloadProgress" hidden aria-label="Saving movie"></progress>
+    <p id="downloadStatus" role="status">Use a direct video link or choose a file. Movies are saved on this device.</p>
+  </dialog>
+
+  <dialog class="download-dialog download-player" id="downloadPlayer" aria-labelledby="downloadPlayerTitle">
+    <div class="download-dialog-heading">
+      <h2 id="downloadPlayerTitle"></h2>
+      <button type="button" class="header-icon-btn" id="downloadPlayerClose" aria-label="Close movie"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </div>
+    <video id="downloadVideo" controls playsinline></video>
+    <p id="downloadPlayerStatus" role="status"></p>
+  </dialog>
 
   <section id="sportsPlayer" class="player-overlay sports-player hidden" data-manual-focus role="dialog" aria-modal="true" aria-labelledby="sportsPlayerTitle" data-state="idle">
     <div class="player-header-bar sports-player-header">

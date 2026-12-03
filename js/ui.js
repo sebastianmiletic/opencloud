@@ -24,6 +24,7 @@ import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
+import { initMovieDownloads, openMovieDownload, renderMovieDownloads } from './movie-downloads.js';
 import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 
@@ -208,6 +209,7 @@ async function fetchFranchiseResults(franchise) {
 /* Nav */
 export function initNav() {
   initLiveGames();
+  initMovieDownloads();
   initShelfScrolling();
   initProviderBrowse({ navigate: navigateToTab, renderLead: renderCatalogLead, renderRow: renderCategoryRow });
   const header = document.querySelector('.main-header');
@@ -331,7 +333,10 @@ function toggleView(tab) {
   providerView?.classList.toggle('hidden', tab !== 'provider');
   searchView?.classList.add('hidden');
   document.getElementById('collectionsView')?.classList.add('hidden');
-  if (tab === 'collection') renderUserCollection();
+  if (tab === 'collection') {
+    renderUserCollection();
+    void renderMovieDownloads();
+  }
   if (tab === 'history') renderUserHistory();
   if (tab === 'home') {
     loadRecommendations();
@@ -1609,6 +1614,9 @@ export async function openItemModal(id, type) {
       }
     }
 
+    const download = document.getElementById('modalDownloadBtn');
+    download.classList.toggle('hidden', type !== 'movie');
+    download.onclick = type === 'movie' ? () => openMovieDownload({ id, title, poster: data.poster_path }) : null;
     const watchBtn = document.getElementById('modalWatchBtn');
     const colBtn = document.getElementById('modalCollectionBtn');
     const removeBtn = document.getElementById('modalRemoveBtn');
@@ -1713,7 +1721,7 @@ export function initModals() {
 
   // Escape key
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') {
+    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
       [itemModal, addAccountModal, manageAccountsModal, settingsModal].forEach(modal => {
         closeModal(modal);
       });

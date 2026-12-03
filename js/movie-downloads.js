@@ -1,0 +1,205 @@
+import { getCurrentAuthUser } from './auth.js';
+import { IMG_BASE } from './config.js';
+import { deleteMovieDownload, listMovieDownloads, movieDownloadFile, saveMovieDownload } from './download-storage.js';
+import { showConfirm, showToast } from './utils.js';
+
+const byId = id => document.getElementById(id);
+const accountId = () => getCurrentAuthUser()?.id;
+let selected;
+let active;
+let playerURL;
+let renderRun = 0;
+let initialized = false;
+
+function formatSize(size) {
+  if (size >= 1024 ** 3) return `${(size / 1024 ** 3).toFixed(2)} GB`;
+  if (size < 1024 ** 2) return `${Math.max(1, Math.round(size / 1024))} KB`;
+  return `${(size / 1024 ** 2).toFixed(1)} MB`;
+}
+
+export function openMovieDownload(movie = null) {
+  const dialog = byId('downloadDialog');
+  if (active) {
+    if (!dialog.open) dialog.showModal();
+    return;
+  }
+  selected = movie;
+  byId('downloadTitle').textContent = movie ? `Download ${movie.title}` : 'Add a movie';
+  byId('downloadLink').value = '';
+  byId('downloadFile').value = '';
+  byId('downloadProgress').hidden = true;
+  byId('downloadStatus').textContent = 'Use a direct video link or choose a file. Movies are saved on this device.';
+  if (!dialog.open) dialog.showModal();
+}
+
+async function store(input) {
+  const account = accountId();
+  if (!input || active || !account) return;
+  const dialog = byId('downloadDialog');
+  const progressBar = byId('downloadProgress');
+  const status = byId('downloadStatus');
+  const form = byId('downloadForm');
+  const browse = byId('downloadBrowse');
+  const controller = new AbortController();
+  const movie = selected || { title: input instanceof File ? input.name.replace(/\.[^.]+$/, '') : '' };
+  const cancel = byId('downloadCancel');
+  const libraryStatus = byId('downloadsStatus');
+  active = { controller, account, message: `Saving ${movie.title || 'movie'}…` };
+  libraryStatus.textContent = active.message;
+  cancel.hidden = false;
+  let lastPainted = 0;
+  progressBar.removeAttribute('value');
+  progressBar.hidden = false;
+  status.textContent = 'Saving to this device…';
+  browse.disabled = true;
+  form.querySelector('button').disabled = true;
+  try {
+    await saveMovieDownload(account, movie, input, {
+      signal: controller.signal,
+      progress(bytes, total) {
+        const now = performance.now();
+        if (now - lastPainted < 110 && bytes !== total) return;
+        lastPainted = now;
+        if (total) {
+          progressBar.max = total;
+          progressBar.value = Math.min(bytes, total);
+        }
+        status.textContent = `${formatSize(bytes)} saved${total ? ` of ${formatSize(total)}` : ''}`;
+        active.message = `${movie.title || 'Movie'} · ${status.textContent}`;
+        libraryStatus.textContent = active.message;
+      }
+    });
+    if (account === accountId()) showToast('Saved to Downloaded Movies', 'success');
+    if (dialog.open) dialog.close();
+  } catch (error) {
+    status.textContent = controller.signal.aborted ? 'Download canceled.' : error.name === 'QuotaExceededError'
+      ? 'There is not enough space on this device for this movie.'
+      : error.message || 'Could not save this movie.';
+    if (!dialog.open && account === accountId()) showToast(status.textContent, 'info');
+  } finally {
+    active = null;
+    cancel.hidden = true;
+    progressBar.hidden = true;
+    if (account === accountId()) void renderMovieDownloads();
+    browse.disabled = false;
+    form.querySelector('button').disabled = false;
+  }
+}
+
+function makeButton(label, handler) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'btn btn-secondary';
+  button.textContent = label;
+  button.addEventListener('click', handler);
+  return button;
+}
+
+async function exportMovie(account, id) {
+  const { name, file } = await movieDownloadFile(account, id);
+  if (account !== accountId()) return;
+  const link = document.createElement('a');
+  link.download = name;
+  link.href = URL.createObjectURL(file);
+  document.body.append(link);
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30_000);
+  link.remove();
+}
+
+async function playMovie(account, id) {
+  const { title, file } = await movieDownloadFile(account, id);
+  if (account !== accountId()) return;
+  const player = byId('downloadPlayer');
+  if (player.open) return;
+  const video = byId('downloadVideo');
+  byId('downloadPlayerTitle').textContent = title;
+  byId('downloadPlayerStatus').textContent = '';
+  playerURL = URL.createObjectURL(file);
+  video.src = playerURL;
+  player.showModal();
+  void video.play().catch(() => {});
+}
+
+export async function renderMovieDownloads() {
+  const run = ++renderRun;
+  const grid = byId('downloadsGrid');
+  if (!grid) return;
+  const account = accountId();
+  const status = byId('downloadsStatus');
+  try {
+    const items = await listMovieDownloads(account);
+    if (run !== renderRun || account !== accountId()) return;
+    status.textContent = active?.account === account ? active.message : items.length ? '' : 'Movies saved on this device will appear here.';
+    grid.replaceChildren(...items.map(movie => {
+      const card = document.createElement('article');
+      card.className = 'download-card';
+      if (/^\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(movie.poster)) {
+        const poster = document.createElement('img');
+        poster.src = IMG_BASE + 'w185' + movie.poster;
+        poster.alt = '';
+        poster.loading = 'lazy';
+        card.append(poster);
+      }
+      const info = document.createElement('div');
+      const title = document.createElement('h4');
+      title.textContent = movie.title;
+      const size = document.createElement('p');
+      size.textContent = formatSize(movie.size);
+      const actions = document.createElement('div');
+      actions.className = 'download-card-actions';
+      const attempt = async action => {
+        try { await action(); }
+        catch (error) { showToast(error.message || 'Could not access this download', 'error'); }
+      };
+      actions.append(
+        makeButton('Play', () => attempt(() => playMovie(account, movie.id))),
+        makeButton('Save file', () => attempt(() => exportMovie(account, movie.id))),
+        makeButton('Remove', () => attempt(async () => {
+          if (!await showConfirm('Remove download?', `Remove ${movie.title} from this device?`)) return;
+          if (account !== accountId()) return;
+          await deleteMovieDownload(account, movie.id);
+          await renderMovieDownloads();
+          byId('downloadImport').focus();
+        }))
+      );
+      info.append(title, size, actions);
+      card.append(info);
+      return card;
+    }));
+  } catch {
+    if (run === renderRun) {
+      grid.replaceChildren();
+      status.textContent = 'Downloads could not be opened on this device.';
+    }
+  }
+}
+
+export function initMovieDownloads() {
+  if (initialized) return;
+  initialized = true;
+  const dialog = byId('downloadDialog');
+  const picker = byId('downloadFile');
+  byId('downloadImport').addEventListener('click', () => openMovieDownload());
+  byId('downloadClose').addEventListener('click', () => dialog.close());
+  byId('downloadBrowse').addEventListener('click', () => picker.click());
+  byId('downloadCancel').addEventListener('click', () => active?.controller.abort());
+  picker.addEventListener('change', () => void store(picker.files[0]));
+  byId('downloadForm').addEventListener('submit', event => {
+    event.preventDefault();
+    void store(byId('downloadLink').value.trim());
+  });
+  const player = byId('downloadPlayer');
+  const video = byId('downloadVideo');
+  byId('downloadPlayerClose').addEventListener('click', () => player.close());
+  video.addEventListener('error', () => {
+    if (player.open) byId('downloadPlayerStatus').textContent = 'This device cannot play the video format. Use Save file to open it in another player.';
+  });
+  player.addEventListener('close', () => {
+    video.pause();
+    video.removeAttribute('src');
+    video.load();
+    if (playerURL) URL.revokeObjectURL(playerURL);
+    playerURL = null;
+  });
+}
