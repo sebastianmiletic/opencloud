@@ -942,70 +942,6 @@ const FULL_FRANCHISES = [
   { key: 'disney', name: 'Disney Animation', gradient: 'linear-gradient(135deg, #2e2e5c 0%, #4a4a8B 50%, #6b6bb6 100%)' },
 ];
 
-export async function loadPopularCollections() {
-  const section = document.getElementById('popularCollectionsSection');
-  const container = document.getElementById('popularCollectionsRow');
-  if (!section || !container) return;
-
-  section.classList.remove('hidden');
-  container.innerHTML = '<div class="row-loading"><i class="fas fa-spinner"></i></div>';
-
-  const seen = new Set();
-  const collections = [];
-
-  for (const col of POPULAR_COLLECTIONS) {
-    if (seen.has(col.id)) continue;
-    seen.add(col.id);
-    try {
-      const data = await fetchWithAuth(`${BASE_URL}/collection/${col.id}?language=en-US`);
-      if (data.parts?.length > 0) {
-        const backdrop = data.backdrop_path || data.parts[0]?.backdrop_path || '';
-        collections.push({
-          id: col.id,
-          name: data.name || col.name,
-          count: data.parts.length,
-          backdrop,
-        });
-      }
-    } catch (e) { /* skip invalid collection IDs */ }
-  }
-
-  if (collections.length === 0) {
-    section.classList.add('hidden');
-    return;
-  }
-
-  // Render as horizontal cards in a row (first 10 only)
-  const toShow = collections.slice(0, 10);
-  container.innerHTML = toShow.map(col => {
-    const bg = col.backdrop ? `${IMG_BASE}w780${col.backdrop}` : '';
-    return `
-      <div class="collection-card" data-id="${col.id}" data-name="${col.name}">
-        <div class="collection-card-bg" style="background-image:url('${bg}')"></div>
-        <div class="collection-card-overlay"></div>
-        <div class="collection-card-content">
-          <div class="collection-card-name">${col.name}</div>
-          <div class="collection-card-count">${col.count} movies</div>
-        </div>
-      </div>`;
-  }).join('');
-
-  container.querySelectorAll('.collection-card').forEach(card => {
-    card.addEventListener('click', () => {
-      showCollectionGallery(parseInt(card.dataset.id), card.dataset.name);
-    });
-  });
-
-  // Wire up See All button
-  const seeAllBtn = document.getElementById('seeAllCollectionsBtn');
-  if (seeAllBtn) {
-    seeAllBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      showCollectionsGallery();
-    });
-  }
-}
-
 /* Collections Gallery (See All) */
 export async function showCollectionsGallery() {
   _searchGeneration++;
@@ -1236,7 +1172,6 @@ export async function loadHomeCategories() {
   loadRecommendations();
   loadStarWarsSaga();
   const resumeReady = loadContinueWatching();
-  loadPopularCollections();
 
   const duneReady = fetchWithAuth(`${BASE_URL}/movie/1170608?language=en-US`).then(item => {
     if (item.id !== 1170608 || !item.backdrop_path) return;

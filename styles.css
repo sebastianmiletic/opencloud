@@ -5777,27 +5777,35 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 
 .site-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.65rem 1.25rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.65rem;
   margin-inline: var(--page-gutter);
   padding-block: 1.4rem 1.8rem;
   border-top: 1px solid var(--border-color);
   color: var(--text-secondary);
   font-size: 0.8rem;
+  text-align: center;
 }
-.site-footer p { margin: 0; }
+.site-footer p { max-width: 58ch; margin: 0; line-height: 1.5; }
 .site-footer a {
   display: inline-flex;
   align-items: center;
-  gap: 0.4rem;
+  gap: 0.42rem;
+  min-height: 2.35rem;
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--control-pill);
   color: var(--text-primary);
   font-weight: 650;
   text-decoration: none;
-  transition: transform var(--transition-fast);
+  transition: background var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
 }
-.site-footer a:hover { transform: translateY(-2px); }
+.site-footer a:is(:hover, :focus-visible) {
+  background: var(--bg-secondary);
+  border-color: var(--border-hover);
+  transform: translateY(-2px);
+}
 .site-footer i { font-size: 1.12rem; }
 
 .ep-popover-overlay {
