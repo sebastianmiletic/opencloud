@@ -1,7 +1,7 @@
 /** Open Cloud Settings */
 
 import { setAccountMenu } from './accessibility.js';
-import { getSettings, saveSettings, PROVIDERS, applyDeviceClass, applyAppearanceSettings, getActiveProvider } from './config.js';
+import { getSettings, saveSettings, PROVIDERS, applyDeviceClass, applyAppearanceSettings, effectiveDeviceLayout, getActiveProvider } from './config.js';
 import { showToast } from './utils.js';
 import { initBlockerUI } from './blocker.js';
 import { getCurrentUser, getLocalProfile, getWatchProgress, saveLocalProfile } from './storage.js';
@@ -187,7 +187,7 @@ export function openSettingsModal() {
   const autoPlay = document.getElementById('settingsAutoPlay');
   const autoFailover = document.getElementById('settingsAutoFailover');
 
-  if (deviceSelect) deviceSelect.value = settings.device;
+  if (deviceSelect) deviceSelect.value = effectiveDeviceLayout(settings);
   if (autoPlay) autoPlay.checked = settings.autoPlay !== false;
   if (autoFailover) autoFailover.checked = settings.autoProviderFailover === true;
 

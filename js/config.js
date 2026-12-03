@@ -230,9 +230,11 @@ export const THEMES = Object.freeze(['noir', 'graphite', 'midnight', 'ember', 'p
 
 export const DEFAULT_PROVIDER = 'vsembed';
 const SETTINGS_VERSION = 8;
+const tvBrowser = typeof navigator !== 'undefined' &&
+  /smart[- ]?tv|hbbtv|tizen|webos|googletv|android tv|aft[a-z0-9]+/i.test(navigator.userAgent);
 const DEFAULT_SETTINGS = Object.freeze({
   provider: DEFAULT_PROVIDER,
-  device: typeof navigator !== 'undefined' && /smart[- ]?tv|hbbtv|tizen|webos|googletv|android tv|aft[a-z0-9]+/i.test(navigator.userAgent) ? 'tv' : 'laptop',
+  device: tvBrowser ? 'tv' : 'laptop',
   autoPlay: true,
   autoProviderFailover: false,
   theme: 'noir',
@@ -362,9 +364,13 @@ export function getActiveProvider() {
   return PROVIDERS[settings.provider] || PROVIDERS[DEFAULT_PROVIDER];
 }
 
+export function effectiveDeviceLayout(settings = getSettings()) {
+  if (tvBrowser) return 'tv';
+  return DEVICES[settings.device] ? settings.device : 'laptop';
+}
+
 export function applyDeviceClass() {
-  const settings = getSettings();
-  const device = DEVICES[settings.device] ? settings.device : 'laptop';
+  const device = effectiveDeviceLayout();
   document.body.classList.remove('device-laptop', 'device-tv', 'device-phone');
   document.body.classList.add(DEVICES[device].class);
   window.dispatchEvent(new CustomEvent('opencloud:device-layout', { detail: { device } }));
