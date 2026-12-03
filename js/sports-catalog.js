@@ -28,6 +28,7 @@ function score(value) {
 
 export function readScoreboard(payload, league) {
   if (!Array.isArray(payload?.events)) throw new Error('Scores are unavailable.');
+  const sportName = sportsCatalog.find(item => item.id === league.sport)?.name || '';
   return payload.events.flatMap(event => {
     const game = event?.competitions?.[0];
     const home = game?.competitors?.find(team => team?.homeAway === 'home');
@@ -44,7 +45,7 @@ export function readScoreboard(payload, league) {
       homeLogo: espnImage(home.team.logo), awayLogo: espnImage(away.team.logo),
       homeScore: phase === 'upcoming' ? null : score(home.score),
       awayScore: phase === 'upcoming' ? null : score(away.score),
-      competition: league.name, competitionId: league.id, standingsId: league.id, startTime, live, phase,
+      sportName, competition: league.name, competitionId: league.id, standingsId: league.id, startTime, live, phase,
       status: phase === 'upcoming' ? 1 : phase === 'results' ? 8 : 2,
       statusLabel: status.detail || status.description || '', watchable: false
     }];

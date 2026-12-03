@@ -24,7 +24,6 @@ import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
-import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 
 /* DOM refs */
@@ -41,7 +40,6 @@ const watchHistoryBtn = document.getElementById('watchHistoryBtn');
 const historyGrid = document.getElementById('historyGrid');
 const searchView = document.getElementById('searchView');
 const searchLead = document.getElementById('searchLead');
-const providerView = document.getElementById('providerView');
 const searchGrid = document.getElementById('searchGrid');
 const searchQueryTitle = document.getElementById('searchQueryTitle');
 const searchResultCount = document.getElementById('searchResultCount');
@@ -209,21 +207,19 @@ async function fetchFranchiseResults(franchise) {
 export function initNav() {
   initLiveGames();
   initShelfScrolling();
-  initProviderBrowse({ navigate: navigateToTab, renderLead: renderCatalogLead, renderRow: renderCategoryRow });
   const header = document.querySelector('.main-header');
   const nav = header.querySelector('.main-nav');
   requestAnimationFrame(updateActiveNav);
   const navObserver = new ResizeObserver(updateActiveNav);
   navObserver.observe(nav);
   for (const button of nav.querySelectorAll('.nav-btn')) navObserver.observe(button);
-  const sticky = () => header.classList.toggle('is-scrolled', window.scrollY > 12);
-  window.addEventListener('scroll', sticky, { passive: true });
-  sticky();
-  document.getElementById('siteGithub')?.addEventListener('click', event => {
-    if (!isTauri() && !isElectron()) return;
-    event.preventDefault();
-    void openExternal(event.currentTarget.href).catch(() => showToast('GitHub could not be opened', 'error'));
-  });
+  for (const link of document.querySelectorAll('#siteGithub, .watch-app-card')) {
+    link.addEventListener('click', event => {
+      if (!isTauri() && !isElectron()) return;
+      event.preventDefault();
+      void openExternal(link.href).catch(() => showToast('GitHub could not be opened', 'error'));
+    });
+  }
   window.addEventListener('opencloud:player-closed', () => {
     if (currentTab === 'home') void loadContinueWatching();
   });
@@ -329,7 +325,6 @@ function toggleView(tab) {
   collectionView?.classList.toggle('hidden', tab !== 'collection');
   historyView?.classList.toggle('hidden', tab !== 'history');
   sportsView?.classList.toggle('hidden', tab !== 'sports');
-  providerView?.classList.toggle('hidden', tab !== 'provider');
   searchView?.classList.add('hidden');
   document.getElementById('collectionsView')?.classList.add('hidden');
   if (tab === 'collection') renderUserCollection();
@@ -342,7 +337,7 @@ function toggleView(tab) {
 
 /* Search */
 const searchableViews = () => [
-  homeView, collectionView, historyView, sportsView, providerView,
+  homeView, collectionView, historyView, sportsView,
   document.getElementById('collectionsView'), document.getElementById('devView'), searchView
 ].filter(Boolean);
 
@@ -526,18 +521,18 @@ function streamSearch(query, isCurrent, update) {
   const sources = [
     ['movie', searchCatalog('movie', query)],
     ['tv', searchCatalog('tv', query)],
-    ['games', searchLiveGames(query)]
+    ['games', searchLiveGames(query, { isCurrent, onUpdate: items => report('games', items, false, false) })]
   ];
 
-  function report(key, items, failed = false) {
+  function report(key, items, failed = false, complete = true) {
     if (!isCurrent()) return;
-    parts.set(key, { items, failed });
+    parts.set(key, { items, failed, complete });
     const titles = ['movie', 'tv'].flatMap(type =>
       (parts.get(type)?.items || []).map(item => ({ ...item, media_type: type })));
     update({
       titles,
       games: parts.get('games')?.items || [],
-      pending: parts.size < sources.length,
+      pending: [...parts.values()].filter(part => part.complete).length < sources.length,
       failed: [...parts.values()].some(part => part.failed),
       changed: key
     });
@@ -549,15 +544,16 @@ function streamSearch(query, isCurrent, update) {
 }
 
 function gameSearchTiming(match) {
-  if (match.live) return match.statusLabel;
-  const start = new Date(match.startTime);
+  if (match.live) return match.statusLabel || 'Live';
   if (!Number.isFinite(match.startTime) || match.status === 13) return 'Time TBC';
+  const start = new Date(match.startTime);
+  const date = start.toLocaleDateString([], { month: 'short', day: 'numeric' });
+  if (match.phase === 'results') return `${match.statusLabel || 'Final'} · ${date}`;
   const today = new Date();
-  const todayUtc = today.toISOString().slice(0, 10);
-  today.setUTCDate(today.getUTCDate() + 1);
-  const tomorrowUtc = today.toISOString().slice(0, 10);
-  const day = match.scheduleDate === todayUtc ? 'Today' : match.scheduleDate === tomorrowUtc ? 'Tomorrow'
-    : new Date(`${match.scheduleDate}T00:00:00Z`).toLocaleDateString([], { weekday: 'short', timeZone: 'UTC' });
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  const day = start.toDateString() === today.toDateString() ? 'Today'
+    : start.toDateString() === tomorrow.toDateString() ? 'Tomorrow' : date;
   return `${day} · ${start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
 }
 
@@ -586,22 +582,24 @@ function searchTMDBGallery(query, generation) {
 function renderGameSearchGallery(games) {
   if (!gameSearchSection || !gameSearchGrid) return;
   gameSearchSection.classList.toggle('hidden', !games.length);
-  if (gameSearchCount) gameSearchCount.textContent = `${games.length} live or upcoming`;
+  if (gameSearchCount) gameSearchCount.textContent = `${games.length} match${games.length === 1 ? '' : 'es'}`;
+  const focused = gameSearchGrid.contains(document.activeElement) ? document.activeElement.dataset.matchId : null;
   gameSearchGrid.innerHTML = games.map(match => {
-    const score = match.live && (match.homeScore != null || match.awayScore != null)
+    const score = (match.live || match.phase === 'results') && (match.homeScore != null || match.awayScore != null)
       ? `<span class="game-search-score">${match.homeScore ?? '–'} : ${match.awayScore ?? '–'}</span>` : '';
     return `<button type="button" class="game-search-card" data-match-id="${escapeAttribute(match.id)}">
       <span class="game-search-status ${match.live ? 'is-live' : ''}">${match.live ? 'Live' : escapeHtml(gameSearchTiming(match))}</span>
       <span class="game-search-competition">${escapeHtml(match.competition)}</span>
       <span class="game-search-team">${match.homeLogo ? `<img src="${escapeAttribute(match.homeLogo)}" alt="" loading="lazy">` : ''}<strong>${escapeHtml(match.home)}</strong></span>
       <span class="game-search-team">${match.awayLogo ? `<img src="${escapeAttribute(match.awayLogo)}" alt="" loading="lazy">` : ''}<strong>${escapeHtml(match.away)}</strong></span>
-      <span class="game-search-card-footer">${score}<span>${match.watchable ? '<i class="fas fa-play" aria-hidden="true"></i> Watch live' : 'View match'}</span></span>
+      <span class="game-search-card-footer">${score}<span>${match.watchable ? '<i class="fas fa-play" aria-hidden="true"></i> Watch live' : match.phase === 'results' ? 'View result' : 'View match'}</span></span>
     </button>`;
   }).join('');
   gameSearchGrid.querySelectorAll('.game-search-card').forEach(card => card.addEventListener('click', () => {
     const match = games.find(item => item.id === card.dataset.matchId);
-    if (match) openLiveGame(match.id, { play: match.watchable });
+    if (match) openLiveGame(match, { play: match.watchable, trigger: card });
   }));
+  if (focused) [...gameSearchGrid.children].find(card => card.dataset.matchId === focused)?.focus({ preventScroll: true });
 }
 
 function getSearchFilters() {

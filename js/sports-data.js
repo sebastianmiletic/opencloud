@@ -174,7 +174,7 @@ export function normalizeSportsMatches(data) {
         id: node.id, home, away,
         homeLogo: sportsImage(node.home_team.country_logo || node.home_team.logo),
         awayLogo: sportsImage(node.away_team.country_logo || node.away_team.logo),
-        competition: competitionName, country, featured,
+        competition: competitionName, country, featured, sportName: 'Football Soccer',
         competitionId: String(competition.id || node.competition_id || nameKey(competitionName)),
         startTime: Number(node.match_time) > 0 ? Number(node.match_time) * 1000 : NaN,
         status, statusLabel: STATUS[status] || 'Unavailable', live,
@@ -197,7 +197,7 @@ export function matchesSportsQuery(match, query = '') {
   if (!normalized) return true;
   const tokens = normalized.split(' ').filter(token => !['v', 'vs', 'versus', 'against'].includes(token));
   if (!tokens.length) return false;
-  const searchable = nameKey(`${match?.home || ''} ${match?.away || ''} ${match?.competition || ''} ${match?.country || ''}`);
+  const searchable = nameKey(`${match?.home || ''} ${match?.away || ''} ${match?.competition || ''} ${match?.country || ''} ${match?.sportName || ''}`);
   return tokens.every(token => searchable.includes(token));
 }
 
@@ -205,8 +205,10 @@ export function filterSportsMatches(matches, { query = '', phase = 'all' } = {})
   const order = { live: 0, upcoming: 1, results: 2 };
   return matches.filter(match => (phase === 'all' || match.phase === phase) && matchesSportsQuery(match, query))
     .sort((a, b) => order[a.phase] - order[b.phase] || Number(b.watchable) - Number(a.watchable)
-      || Number(b.featured) - Number(a.featured)
-      || (Number.isFinite(a.startTime) ? a.startTime : Infinity) - (Number.isFinite(b.startTime) ? b.startTime : Infinity)
+      || (a.phase === 'results' && b.phase === 'results'
+        ? (b.startTime || 0) - (a.startTime || 0)
+        : Number(b.featured) - Number(a.featured)
+          || (Number.isFinite(a.startTime) ? a.startTime : Infinity) - (Number.isFinite(b.startTime) ? b.startTime : Infinity))
       || a.id.localeCompare(b.id));
 }
 

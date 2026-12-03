@@ -158,14 +158,14 @@
         <section class="category-section watch-app-section" id="watchApps" aria-labelledby="watchAppsTitle">
           <div class="category-header"><h3 id="watchAppsTitle">Watch By App</h3></div>
           <div class="watch-apps-row">
-            <button class="watch-app-card" type="button" data-watch-app="netflix" aria-controls="providerView">
+            <a class="watch-app-card" href="https://github.com/JosinJojy/Netflix-reactjs" rel="noreferrer" aria-label="Netflix demo repository on GitHub">
               <img src="./assets/watch-apps/netflix.png" alt="" width="154" height="154" decoding="async">
               <span>Netflix</span>
-            </button>
-            <button class="watch-app-card" type="button" data-watch-app="disney" aria-controls="providerView">
+            </a>
+            <a class="watch-app-card" href="https://github.com/Rosten1805/Disney-Plus-Clone" rel="noreferrer" aria-label="Disney+ demo repository on GitHub">
               <img src="./assets/watch-apps/disney-plus.png" alt="" width="154" height="154" decoding="async">
               <span>Disney+</span>
-            </button>
+            </a>
           </div>
         </section>
 
@@ -269,11 +269,17 @@
         <div class="sports-browse-toolbar">
           <div class="sports-view-tabs" role="group" aria-label="Sports content">
             <button type="button" class="sports-pill" aria-pressed="true" data-sports-view="games" aria-controls="liveGamesBoard">Games</button>
+            <button type="button" class="sports-pill" aria-pressed="false" data-sports-view="results" aria-controls="liveGamesBoard">Results</button>
             <button type="button" class="sports-pill" aria-pressed="false" data-sports-view="highlights" aria-controls="sportsHighlights"><i class="fas fa-play" aria-hidden="true"></i> Highlights</button>
           </div>
           <div class="sports-picker" id="sportsLeagueFilter"></div>
         </div>
         <div class="sports-sport-row" id="sportsSportFilters" role="group" aria-label="Sport"></div>
+        <div class="sports-results-controls" id="sportsResultsControls" hidden>
+          <label for="sportsResultsDate">Match date</label>
+          <input id="sportsResultsDate" type="date">
+          <button type="button" class="sports-pill" id="sportsResultsRecent" aria-pressed="true">Last 7 days</button>
+        </div>
         <div class="sports-fixtures" id="liveGamesBoard" role="region" aria-label="Scores and fixtures" aria-busy="false"></div>
         <div class="sports-highlights hidden" id="sportsHighlights" role="region" aria-label="Highlights and sports videos" aria-busy="false"></div>
         <p class="live-games-feed-note" id="liveGamesTimezone"></p>
@@ -335,30 +341,6 @@
             <p>Start watching to build your history</p>
           </div>
         </div>
-      </section>
-
-      <section class="provider-view hidden" id="providerView" aria-labelledby="providerTitle">
-        <header class="provider-view-header">
-          <button type="button" id="providerBack" class="header-icon-btn" aria-label="Back to Watch By App"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
-          <h2 id="providerTitle" tabindex="-1"></h2>
-          <span id="providerRegion"></span>
-        </header>
-        <div class="provider-browse-types" role="group" aria-label="Title type">
-          <button type="button" data-provider-type="all" aria-pressed="true">All titles</button>
-          <button type="button" data-provider-type="movie" aria-pressed="false">Movies</button>
-          <button type="button" data-provider-type="tv" aria-pressed="false">TV shows</button>
-        </div>
-        <div id="providerSpotlight"></div>
-        <p id="providerStatus" role="status"></p>
-        <section class="category-section" id="providerMovies" hidden aria-labelledby="providerMovieTitle">
-          <div class="category-header"><h3 id="providerMovieTitle">Movies</h3></div>
-          <div class="category-row" id="providerMovieRow"></div>
-        </section>
-        <section class="category-section" id="providerSeries" hidden aria-labelledby="providerSeriesTitle">
-          <div class="category-header"><h3 id="providerSeriesTitle">TV shows</h3></div>
-          <div class="category-row" id="providerSeriesRow"></div>
-        </section>
-        <button type="button" class="btn btn-secondary" id="providerLoadMore" hidden>Load more</button>
       </section>
 
       <section id="searchView" class="search-view hidden">

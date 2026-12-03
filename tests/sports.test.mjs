@@ -61,6 +61,10 @@ test('team, country-vs-country, league, and phase searches sort live matches fir
   assert.deepEqual(filterSportsMatches(matches, { phase: 'live', query: 'away versus home' }).map(m => m.id), ['live']);
   assert.deepEqual(filterSportsMatches(matches, { phase: 'live', query: 'England' }).map(m => m.id), ['live']);
   assert.deepEqual(filterSportsMatches(matches, { phase: 'results' }).map(m => m.id), ['final']);
+  const final = matches.find(match => match.id === 'final');
+  const newer = { ...final, id: 'newer-final', startTime: final.startTime + 1000 };
+  assert.deepEqual(filterSportsMatches([...matches, newer], { phase: 'results', query: 'Soccer' })
+    .map(match => match.id), ['newer-final', 'final']);
   assert.deepEqual(filterSportsMatches(matches, { query: 'no such team' }), []);
   assert.deepEqual(filterSportsMatches(matches, { query: 'vs' }), [], 'a separator alone is not a match-all query');
   const countries = [{ ...matches[0], id: 'countries', home: 'South Korea', away: 'Uzbekistan' }];

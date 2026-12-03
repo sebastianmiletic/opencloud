@@ -242,13 +242,6 @@ body {
   position: sticky;
   top: 0;
   z-index: 100;
-  transition: background var(--transition-fast);
-}
-
-.main-header.is-scrolled {
-  background: color-mix(in oklch, var(--bg-primary) 80%, transparent);
-  -webkit-backdrop-filter: blur(20px) saturate(135%);
-  backdrop-filter: blur(20px) saturate(135%);
 }
 
 .logo:hover i { animation: cloud-tilt 460ms ease-in-out; }
@@ -425,6 +418,8 @@ body {
 .main-nav {
   position: relative;
   isolation: isolate;
+  overflow: clip;
+  overflow-clip-margin: 4px;
   display: flex;
   gap: 0.25rem;
 }
@@ -5607,7 +5602,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .stats-dashboard[aria-busy="true"] :is(.stats-grid, .stats-section) { opacity: 0.48; }
 
 
-/* Provider browsing and live search share the same title spotlight. */
+/* App shortcuts and the live search spotlight. */
 .watch-apps-row {
   display: flex;
   flex-wrap: wrap;
@@ -5623,6 +5618,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
   background: transparent;
   color: var(--text-secondary);
   font: 600 0.8rem/1.25 Inter, system-ui, sans-serif;
+  text-decoration: none;
   cursor: pointer;
   transition: color var(--transition-fast);
 }
@@ -5639,43 +5635,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 .watch-app-card:is(:hover, :focus-visible) { color: var(--text-primary); }
 .watch-app-card:is(:hover, :focus-visible) img { transform: scale(1.06); border-color: var(--text-secondary); }
-[data-watch-app="netflix"] { --watch-app-wash: oklch(0.32 0.10 19); }
-[data-watch-app="disney"] { --watch-app-wash: oklch(0.31 0.10 260); }
-
-.provider-view-header, .provider-browse-types {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-}
-.provider-view-header { margin-bottom: 0.65rem; }
-.provider-view-header h2 {
-  padding-left: 0.7rem;
-  border-left: 3px solid color-mix(in oklch, var(--watch-app-wash) 58%, white);
-  font-size: clamp(1.65rem, 4vw, 2.5rem);
-  letter-spacing: -0.045em;
-}
-#providerRegion { margin-left: auto; color: var(--text-secondary); font-size: 0.82rem; }
-.provider-browse-types { margin-bottom: 1rem; gap: 0.3rem; }
-.provider-browse-types button {
-  min-height: 2.35rem;
-  padding: 0.35rem 0.75rem;
-  border: 1px solid transparent;
-  border-radius: var(--control-pill);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast);
-}
-.provider-browse-types button:hover { border-color: var(--text-secondary); }
-.provider-browse-types button[aria-pressed="true"] { background: var(--text-primary); color: var(--bg-primary); }
-#providerStatus { margin: 0.7rem 0; font-size: 0.85rem; color: var(--text-secondary); }
-#providerStatus:empty { display: none; }
-#providerLoadMore { margin-top: 1rem; border-radius: var(--control-pill); }
-.provider-view .category-section { margin-top: 1.3rem; }
-
 .catalog-lead {
   position: relative;
   isolation: isolate;
@@ -5767,7 +5726,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 @media (prefers-reduced-motion: reduce) {
   .logo:hover i, .catalog-lead, .ep-popover-panel, .ep-popover-overlay { animation: none; }
   .main-nav::before, .watch-app-card, .watch-app-card img, .catalog-lead img,
-  .provider-browse-types button, .site-footer a { transition: none; }
+  .site-footer a { transition: none; }
 }
 
 
