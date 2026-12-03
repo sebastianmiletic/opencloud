@@ -6272,3 +6272,8 @@ body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
   body.device-fire-tv .hero-info p { -webkit-line-clamp: 2; }
   body.device-fire-tv #playerUpNext { bottom: 2.8rem; }
 }
+
+.live-search-view[data-scope]:not([data-scope="all"], [data-scope="teams"]) #teamSearchResults,
+.live-search-view[data-scope="teams"] :is(#peopleResults, #gameSearchSection, #searchGrid, #titleSearchHeading) {
+  display: none;
+}

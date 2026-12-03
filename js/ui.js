@@ -29,6 +29,8 @@ import { getCurrentAuthUser } from './auth.js';
 import { recommendationProfile, recommendationKey, recommendationsForSeed } from './recommendations.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
+import { initSportsTeams, sportsTeamCard } from './sports-teams.js';
+import { searchSportsTeams, teamKey } from './sports-teams-data.js';
 import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads, updateDownloadTrigger } from './movie-downloads.js';
 import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
@@ -43,6 +45,9 @@ const collectionView = document.getElementById('collectionView');
 const collectionGrid = document.getElementById('collectionGrid');
 const historyView = document.getElementById('historyView');
 const sportsView = document.getElementById('liveGamesSection');
+const sportsTeamView = document.getElementById('sportsTeamView');
+let sportsTeamPage;
+let sportsTeamOrigin;
 const watchHistoryBtn = document.getElementById('watchHistoryBtn');
 const historyGrid = document.getElementById('historyGrid');
 const searchView = document.getElementById('searchView');
@@ -50,6 +55,7 @@ const searchScopes = document.getElementById('searchScopes');
 const searchScopeEmpty = document.getElementById('searchScopeEmpty');
 let searchScope = 'all';
 let livePeople = [];
+let liveTeams = [];
 let searchTintPath;
 const providerView = document.getElementById('providerView');
 const searchGrid = document.getElementById('searchGrid');
@@ -218,6 +224,7 @@ async function fetchFranchiseResults(franchise) {
 /* Nav */
 export function initNav() {
   initLiveGames();
+  sportsTeamPage = initSportsTeams({ launch: openTeamPage, back: returnFromTeamPage });
   initMovieDownloads();
   initShelfScrolling();
   const seedButton = document.getElementById('recommendationSeed');
@@ -299,7 +306,7 @@ function updateActiveNav() {
 
 function navigateToTab(tab) {
   document.querySelectorAll('.nav-btn').forEach(button => {
-    const current = button.dataset.tab === tab;
+    const current = button.dataset.tab === (tab === 'team' ? 'sports' : tab);
     button.classList.toggle('active', current);
     if (current) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -314,6 +321,36 @@ function navigateToTab(tab) {
     target?.animate([{ opacity: 0.82, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'ease-out' });
   }
   window.scrollTo(0, 0);
+}
+
+function openTeamPage(team) {
+  if (currentTab !== 'team' || liveSearchOrigin) {
+    const previous = currentTab === 'team' ? sportsTeamOrigin?.tab || 'sports' : currentTab;
+    sportsTeamOrigin = { tab: previous, query: liveSearchOrigin ? searchInput.value.trim() : '',
+      scope: searchScope, focus: document.activeElement, team: teamKey(team), scrollY: window.scrollY };
+  }
+  navigateToTab('team');
+  sportsTeamPage.open(team);
+}
+
+function returnFromTeamPage() {
+  const origin = sportsTeamOrigin;
+  sportsTeamOrigin = null;
+  navigateToTab(origin?.tab || 'sports');
+  if (origin?.query) {
+    searchToggle.click();
+    searchInput.value = origin.query;
+    updateLiveSearch(origin.query);
+    searchScope = origin.scope;
+    updateSearchScopes(true);
+    return;
+  }
+  requestAnimationFrame(() => {
+    window.scrollTo(0, origin?.scrollY || 0);
+    const target = origin?.focus?.isConnected ? origin.focus
+      : [...document.getElementById('followedTeamCards').children].find(card => card.dataset.teamKey === origin?.team);
+    (target || document.querySelector('.nav-btn[data-tab="sports"]'))?.focus({ preventScroll: true });
+  });
 }
 
 function initShelfScrolling() {
@@ -381,6 +418,8 @@ function toggleView(tab) {
   collectionView?.classList.toggle('hidden', tab !== 'collection');
   historyView?.classList.toggle('hidden', tab !== 'history');
   sportsView?.classList.toggle('hidden', tab !== 'sports');
+  sportsTeamView?.classList.toggle('hidden', tab !== 'team');
+  if (tab !== 'team') sportsTeamPage?.close();
   providerView?.classList.toggle('hidden', tab !== 'provider');
   searchView?.classList.add('hidden');
   document.getElementById('collectionsView')?.classList.add('hidden');
@@ -397,7 +436,7 @@ function toggleView(tab) {
 
 /* Search */
 const searchableViews = () => [
-  homeView, collectionView, historyView, sportsView, providerView,
+  homeView, collectionView, historyView, sportsView, sportsTeamView, providerView,
   document.getElementById('collectionsView'), document.getElementById('devView'), searchView
 ].filter(Boolean);
 
@@ -460,6 +499,7 @@ function closeSearch(restoreFocus = false) {
     liveSearchOrigin = null;
     searchView?.classList.remove('live-search-view');
     renderPeople([]);
+    renderTeamResults([]);
     searchGrid?.classList.remove('hidden');
   }
   searchGrid?.setAttribute('aria-busy', 'false');
@@ -470,6 +510,7 @@ function updateLiveSearch(query) {
   clearSearchBtn?.classList.toggle('hidden', !query);
   if (!query) {
     renderPeople([]);
+    renderTeamResults([]);
     searchGrid?.classList.remove('hidden');
     restoreSearchOrigin();
     return;
@@ -490,12 +531,14 @@ function updateLiveSearch(query) {
 
   _searchGalleryGames = [];
   renderPeople([]);
+  renderTeamResults([]);
   searchGrid.classList.remove('hidden');
   setSearchGalleryResults([]);
   setSearchGalleryQuery(query);
   gameSearchSection?.classList.add('hidden');
   titleSearchHeading?.classList.add('hidden');
   livePeople = [];
+  liveTeams = [];
   updateSearchWash(null);
   updateSearchScopes(true);
   searchScopeEmpty.hidden = true;
@@ -546,7 +589,10 @@ export function initSearch() {
   searchInput.addEventListener('keydown', event => {
     if (!['Enter', 'ArrowDown'].includes(event.key) || event.isComposing || !liveSearchOrigin) return;
     event.preventDefault();
-    (searchView.querySelector('.grid-item, .person-card, .game-search-card') || searchQueryTitle)?.focus({ preventScroll: true });
+    const first = [...searchView.querySelectorAll('.grid-item, .person-card, .game-search-card, .oc-team-card')]
+      .find(item => item.getClientRects().length);
+    (first || searchQueryTitle)?.focus({ preventScroll: true });
+    first?.scrollIntoView({ block: 'nearest' });
   });
   clearSearchBtn?.addEventListener('click', () => {
     searchInput.value = '';
@@ -620,6 +666,7 @@ function streamSearch(query, isCurrent, update) {
     ['movie', searchCatalog('movie', query)],
     ['tv', searchCatalog('tv', query)],
     ['person', searchCatalog('person', query)],
+    ['teams', searchSportsTeams(query)],
     ['games', searchLiveGames(query, { isCurrent, onUpdate: items => report('games', items, false, false) })]
   ];
 
@@ -632,6 +679,7 @@ function streamSearch(query, isCurrent, update) {
       titles,
       games: parts.get('games')?.items || [],
       people: parts.get('person')?.items || [],
+      teams: parts.get('teams')?.items || [],
       pending: [...parts.values()].filter(part => part.complete).length < sources.length,
       failed: [...parts.values()].some(part => part.failed),
       changed: key
@@ -688,7 +736,8 @@ function updateSearchScopes(pending = false) {
     movie: searchGalleryResults.filter(item => item.media_type === 'movie').length,
     tv: searchGalleryResults.filter(item => item.media_type === 'tv').length,
     games: _searchGalleryGames.length,
-    people: livePeople.length
+    people: livePeople.length,
+    teams: liveTeams.length
   };
   for (const button of searchScopes.querySelectorAll('button')) {
     button.setAttribute('aria-pressed', String(button.dataset.searchScope === searchScope));
@@ -697,29 +746,37 @@ function updateSearchScopes(pending = false) {
 }
 
 function searchTMDBGallery(query, generation) {
-  streamSearch(query, () => generation === _searchGeneration, ({ titles, games, people, pending, failed, changed }) => {
-    if (pending && !titles.length && !games.length && !people.length) return;
+  streamSearch(query, () => generation === _searchGeneration, ({ titles, games, people, teams, pending, failed, changed }) => {
+    if (pending && !titles.length && !games.length && !people.length && !teams.length) return;
     const existingTitles = searchGalleryResults.length;
     const peopleChanged = livePeople !== people && (changed === 'person' || !livePeople.length);
     livePeople = people;
     if (peopleChanged) renderPeople(people);
+    liveTeams = teams;
+    if (changed === 'teams') renderTeamResults(teams);
     searchGrid.setAttribute('aria-busy', String(pending));
     _searchGalleryGames = games;
-    if ((changed === 'games' || changed === 'person') && existingTitles && titles.length === existingTitles) {
+    if (['games', 'person', 'teams'].includes(changed) && existingTitles && titles.length === existingTitles) {
       if (changed === 'games') renderGameSearchGallery(games);
     } else {
       setSearchGalleryResults(titles);
       setSearchGalleryQuery(query);
       renderSearchGallery(titles, query);
     }
-    const total = titles.length + games.length + people.length;
+    const total = titles.length + games.length + people.length + teams.length;
     searchResultCount.textContent = `${total} result${total === 1 ? '' : 's'}`;
-    searchGrid.classList.toggle('hidden', !titles.length && (people.length > 0 || games.length > 0));
+    searchGrid.classList.toggle('hidden', !titles.length && (people.length > 0 || games.length > 0 || teams.length > 0));
     if (failed && !pending && !total) {
       searchGrid.innerHTML = '<div class="search-loading" role="status">Some search sources are unavailable. Try again.</div>';
     }
     updateSearchScopes(pending);
   });
+}
+
+function renderTeamResults(teams) {
+  const section = document.getElementById('teamSearchResults');
+  section.hidden = !teams.length;
+  section.querySelector('.oc-team-card-grid').replaceChildren(...teams.map(team => sportsTeamCard(team, openTeamPage)));
 }
 
 function renderPeople(people) {

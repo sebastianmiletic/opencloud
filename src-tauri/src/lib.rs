@@ -524,9 +524,18 @@ fn open_external(url: String) -> Result<(), String> {
         && parsed.path().strip_prefix("/video/clip/_/id/")
             .and_then(|path| path.split('/').next())
             .is_some_and(|id| !id.is_empty() && id.bytes().all(|byte| byte.is_ascii_digit()));
+    let espn_replay = parsed.host_str() == Some("www.espn.com")
+        && parsed.path().trim_end_matches('/').strip_prefix("/watch/player/_/")
+            .is_some_and(|suffix| {
+                suffix.strip_prefix("eventCalendarId/").is_some_and(|id| {
+                    !id.is_empty() && id.len() <= 20 && id.bytes().all(|byte| byte.is_ascii_digit())
+                }) || suffix.strip_prefix("id/").is_some_and(|id| {
+                    id.len() == 36 && id.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
+                })
+            });
     let permitted = parsed.scheme() == "https"
         && parsed.username().is_empty() && parsed.password().is_none() && parsed.port().is_none()
-        && (matches!(parsed.host_str(), Some("www.themoviedb.org") | Some("github.com")) || espn_clip);
+        && (matches!(parsed.host_str(), Some("www.themoviedb.org") | Some("github.com")) || espn_clip || espn_replay);
     if !permitted {
         return Err("external URL is outside the Open Cloud allowlist".into());
     }

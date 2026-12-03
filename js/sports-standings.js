@@ -134,6 +134,7 @@ function readStandingRow(entry, sport) {
     name, rank: stats.rank ?? stats.playoffSeed, played: stats.gamesPlayed, wins: stats.wins,
     draws: stats.ties, losses: stats.losses, difference: stats.pointDifferential, points: stats.points
   };
+  if (/^\d{1,12}$/.test(String(entry.team.id || ''))) row.teamId = String(entry.team.id);
   if (image) row.image = image;
   if (sport !== 'soccer') {
     row.percentage = typeof stats.winPercent === 'number' ? stats.winPercent.toFixed(3) : undefined;
@@ -165,11 +166,27 @@ export function standingsUpstream(id) {
   return new URL(`https://site.api.espn.com/apis/v2/sports/${leagueCatalog.get(id).sport}/${id}/standings`);
 }
 
-export function sportsContentUpstream(kind, id, date) {
+export function sportsContentUpstream(kind, id, date, { query, team } = {}) {
+  if (kind === 'team-search' || kind === 'team-replays') {
+    const term = String(query || '').trim();
+    if (term.length < 2 || term.length > 80 || /[\x00-\x1F\x7F]/.test(term)) return null;
+    const replay = kind === 'team-replays';
+    const url = new URL(`https://site.api.espn.com/apis/${replay ? 'search/v2' : 'common/v3/search'}`);
+    url.search = new URLSearchParams({ query: term, type: replay ? 'replay' : 'team', limit: replay ? '12' : '20' });
+    return url;
+  }
   if (kind === 'highlight-clip') {
     return /^[0-9]{1,12}$/.test(id || '') ? new URL(`https://content.core.api.espn.com/v1/video/clips/${id}`) : null;
   }
   const league = leagueCatalog.get(id);
+  if (league && ['team-schedule', 'team-news'].includes(kind)) {
+    if (!/^\d{1,12}$/.test(team || '')) return null;
+    const base = `https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${id}`;
+    if (kind === 'team-schedule') return new URL(`${base}/teams/${team}/schedule`);
+    const url = new URL(`${base}/news`);
+    url.search = new URLSearchParams({ team, limit: '40' });
+    return url;
+  }
   if (!league || !['scores', 'highlights'].includes(kind)) return null;
   const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${id}/${kind === 'scores' ? 'scoreboard' : 'news'}`);
   if (kind === 'scores' && date) {
@@ -183,15 +200,18 @@ export function sportsContentUpstream(kind, id, date) {
   return url;
 }
 
-export async function fetchSportsContent(kind, id, { signal, date } = {}) {
-  if (!sportsContentUpstream(kind, id, date)) throw new Error('Unknown sports feed');
+export async function fetchSportsContent(kind, id, { signal, date, query, team } = {}) {
+  if (!sportsContentUpstream(kind, id, date, { query, team })) throw new Error('Unknown sports feed');
   if (typeof window !== 'undefined' && isTauri()) {
-    const data = await invokeDesktop('fetch_sports', { resource: kind, matchId: id, date });
+    const data = await invokeDesktop('fetch_sports', { resource: kind, matchId: id, date: query ?? date, streamName: team });
     if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     return data;
   }
-  const params = new URLSearchParams({ kind, [kind === 'highlight-clip' ? 'id' : 'league']: id });
+  const params = new URLSearchParams({ kind });
+  if (id) params.set(kind === 'highlight-clip' ? 'id' : 'league', id);
   if (date) params.set('date', date);
+  if (query) params.set('query', query);
+  if (team) params.set('team', team);
   const response = await fetch(`/api/sports-content?${params}`, { credentials: 'omit', signal });
   if (!response.ok) throw new Error('Sports feed unavailable');
   return response.json();

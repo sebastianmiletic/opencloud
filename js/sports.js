@@ -161,6 +161,10 @@ export async function searchLiveGames(query, { onUpdate, isCurrent = () => true 
 
 let openKnownGame = () => false;
 export function openLiveGame(match, options) { return openKnownGame(match, options); }
+let openKnownClip = () => {};
+export function openSportsClip(clip, trigger) { openKnownClip(clip, trigger); }
+let openKnownStandings = () => {};
+export function openSportsStandings(league, trigger) { openKnownStandings(league, trigger); }
 
 export function initLiveGames() {
   if (initialized) return;
@@ -168,6 +172,7 @@ export function initLiveGames() {
   if (!section) return;
   initialized = true;
   const standings = initSportsStandings();
+  openKnownStandings = (league, trigger) => standings.open(trigger, null, league);
   const board = document.getElementById('liveGamesBoard');
   const sportFilters = document.getElementById('sportsSportFilters');
   const highlightsBoard = document.getElementById('sportsHighlights');
@@ -685,6 +690,7 @@ export function initLiveGames() {
     clipClose.focus();
     void playClip();
   }
+  openKnownClip = openClip;
 
   clipVideo.addEventListener('loadeddata', () => { clipStatus.textContent = ''; });
   clipVideo.addEventListener('error', clipError);

@@ -135,6 +135,7 @@ function handleFireRemote(event) {
       document.querySelector('#homeView.layout-editing'),
       document.querySelector('#recommendationSeed[aria-expanded="true"]'),
       document.querySelector('#searchToggle[aria-expanded="true"]'),
+      document.querySelector('#sportsTeamView:not(.hidden) #sportsTeamBack'),
       document.querySelector('#providerView:not(.hidden) #providerBack')
     ].find(isVisible);
     if (dismiss?.id === 'homeView') {

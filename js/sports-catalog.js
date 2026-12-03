@@ -42,9 +42,10 @@ export function readScoreboard(payload, league) {
     const phase = live ? 'live' : status.state === 'post' ? 'results' : 'upcoming';
     return [{
       id: `espn-${league.id}-${event.id}`, home: home.team.displayName, away: away.team.displayName,
-      homeLogo: espnImage(home.team.logo), awayLogo: espnImage(away.team.logo),
-      homeScore: phase === 'upcoming' ? null : score(home.score),
-      awayScore: phase === 'upcoming' ? null : score(away.score),
+      homeLogo: espnImage(home.team.logo || home.team.logos?.[0]?.href),
+      awayLogo: espnImage(away.team.logo || away.team.logos?.[0]?.href),
+      homeScore: phase === 'upcoming' ? null : score(home.score?.value ?? home.score),
+      awayScore: phase === 'upcoming' ? null : score(away.score?.value ?? away.score),
       sportName, competition: league.name, competitionId: league.id, standingsId: league.id, startTime, live, phase,
       status: phase === 'upcoming' ? 1 : phase === 'results' ? 8 : 2,
       statusLabel: status.detail || status.description || '', watchable: false

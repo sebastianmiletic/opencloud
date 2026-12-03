@@ -290,6 +290,10 @@
         <div class="sports-fixtures" id="liveGamesBoard" role="region" aria-label="Scores and fixtures" aria-busy="false"></div>
         <div class="sports-highlights hidden" id="sportsHighlights" role="region" aria-label="Highlights and sports videos" aria-busy="false"></div>
         <p class="live-games-feed-note" id="liveGamesTimezone"></p>
+        <section class="oc-team-shelf" id="followedTeams" aria-labelledby="followedTeamsTitle" hidden>
+          <h3 id="followedTeamsTitle">Following</h3>
+          <div id="followedTeamCards" class="oc-team-card-grid"></div>
+        </section>
       </section>
 
       <section id="collectionsView" class="collections-view hidden">
@@ -440,8 +444,13 @@
           <button type="button" data-search-scope="tv" aria-pressed="false">TV shows</button>
           <button type="button" data-search-scope="people" aria-pressed="false">People</button>
           <button type="button" data-search-scope="games" aria-pressed="false">Games</button>
+          <button type="button" data-search-scope="teams" aria-pressed="false">Teams</button>
         </div>
         <p id="searchScopeEmpty" class="search-scope-empty" hidden>No matches in this category.</p>
+        <section class="oc-team-shelf" id="teamSearchResults" aria-labelledby="teamSearchTitle" hidden>
+          <h3 id="teamSearchTitle">Teams</h3>
+          <div class="oc-team-card-grid"></div>
+        </section>
         <div class="search-results-subheading hidden" id="titleSearchHeading">Movies &amp; TV</div>
         <div class="search-filters-dropdown-wrap">
           <button class="search-filters-toggle" id="searchFiltersToggle" type="button" aria-expanded="false" aria-controls="searchFiltersDropdown">
@@ -496,6 +505,47 @@
             <span id="gameSearchCount"></span>
           </div>
           <div id="gameSearchGrid" class="game-search-grid"></div>
+        </section>
+      </section>
+
+      <section id="sportsTeamView" class="oc-team-page hidden" aria-labelledby="sportsTeamName">
+        <button type="button" class="sports-pill" id="sportsTeamBack"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back</button>
+        <header class="oc-team-header">
+          <div id="sportsTeamCrest"></div>
+          <div class="oc-team-heading">
+            <p id="sportsTeamLeague"></p>
+            <h1 id="sportsTeamName" tabindex="-1"></h1>
+          </div>
+          <button type="button" class="sports-pill oc-team-follow" id="sportsTeamFollow" aria-pressed="false">Follow team</button>
+        </header>
+        <div class="oc-team-status">
+          <p id="sportsTeamStatus" role="status"></p>
+          <button type="button" class="sports-pill" id="sportsTeamRetry" hidden>Retry feeds</button>
+        </div>
+        <section class="oc-team-section" aria-labelledby="sportsTeamStatsTitle">
+          <div class="oc-team-section-heading">
+            <h2 id="sportsTeamStatsTitle">Season record</h2>
+            <button type="button" class="sports-pill" id="sportsTeamTable" hidden>League table</button>
+          </div>
+          <div data-team-content="stats"></div>
+        </section>
+        <div class="oc-team-fixtures">
+          <section class="oc-team-section" aria-labelledby="sportsTeamUpcomingTitle">
+            <h2 id="sportsTeamUpcomingTitle">Fixtures</h2>
+            <div data-team-content="upcoming"></div>
+          </section>
+          <section class="oc-team-section" aria-labelledby="sportsTeamResultsTitle">
+            <h2 id="sportsTeamResultsTitle">Results</h2>
+            <div data-team-content="results"></div>
+          </section>
+        </div>
+        <section class="oc-team-section" aria-labelledby="sportsTeamHighlightsTitle">
+          <h2 id="sportsTeamHighlightsTitle">Highlights</h2>
+          <div class="oc-team-clips" data-team-content="highlights"></div>
+        </section>
+        <section class="oc-team-section" aria-labelledby="sportsTeamReplaysTitle">
+          <h2 id="sportsTeamReplaysTitle">Full replays</h2>
+          <div data-team-content="replays"></div>
         </section>
       </section>
 

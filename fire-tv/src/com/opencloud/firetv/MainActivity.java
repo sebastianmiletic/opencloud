@@ -79,8 +79,10 @@ public final class MainActivity extends Activity {
         if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null ||
             (uri.getPort() != -1 && uri.getPort() != 443)) return false;
         String host = uri.getHost();
+        String path = uri.getPath();
         return "github.com".equals(host) || "www.hbomax.com".equals(host) ||
-            "help.hbomax.com".equals(host);
+            "help.hbomax.com".equals(host) || ("www.espn.com".equals(host) && path != null &&
+            path.matches("/watch/player/_/(eventCalendarId/[0-9]{1,20}|id/[a-fA-F0-9-]{36})/?"));
     }
 
     private final class AppNavigation extends WebViewClient {
