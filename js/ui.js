@@ -1537,7 +1537,7 @@ export async function loadRecommendations() {
   for (const seed of profile.seeds.slice(0, 2)) {
     const base = `${BASE_URL}/${seed.type}/${seed.id}`;
     const [detail, related, similar] = await Promise.all([
-      fetchWithAuth(`${base}?language=en-US`).catch(() => null),
+      fetchWithAuth(`${base}?language=en-US&append_to_response=keywords`).catch(() => null),
       fetchWithAuth(`${base}/recommendations?language=en-US`).catch(() => null),
       fetchWithAuth(`${base}/similar?language=en-US`).catch(() => null)
     ]);
@@ -1547,10 +1547,17 @@ export async function loadRecommendations() {
     const genres = detail?.genres?.map(genre => genre.id).filter(Number.isInteger) || [];
     const otherType = seed.type === 'movie' ? 'tv' : 'movie';
     const crossGenres = crossMediaGenres(genres, otherType);
-    const cross = crossGenres.length ? await fetchWithAuth(`${BASE_URL}/discover/${otherType}?` + new URLSearchParams({
+    const keywords = (detail?.keywords?.keywords || detail?.keywords?.results || [])
+      .filter(keyword => Number.isSafeInteger(keyword.id) &&
+        !/^(based on (novel or book|true story|a true story)|sequel|remake|saving the world)$/i.test(keyword.name))
+      .slice(0, 12).map(keyword => keyword.id);
+    const discovery = new URLSearchParams({
       with_genres: crossGenres.join('|'), 'vote_count.gte': '50', 'vote_average.gte': '6.4',
       sort_by: 'popularity.desc', include_adult: 'false', language: 'en-US'
-    })).catch(() => null) : null;
+    });
+    if (keywords.length) discovery.set('with_keywords', keywords.join('|'));
+    const cross = crossGenres.length
+      ? await fetchWithAuth(`${BASE_URL}/discover/${otherType}?${discovery}`).catch(() => null) : null;
     if (!current()) return;
     const titles = curateRecommendations([
       { items: related?.results || [], type: seed.type, genres, strength: 5 },
