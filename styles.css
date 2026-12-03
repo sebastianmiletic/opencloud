@@ -685,11 +685,36 @@ body {
   flex: 1;
 }
 
-/* Hero Carousel */
+/* The active artwork supplies a colour wash behind the Home shelves. */
+@property --hero-art-color {
+  syntax: "<color>";
+  inherits: true;
+  initial-value: rgb(18 21 29);
+}
 .home-view {
+  --home-hero-height: clamp(38rem, 87vh, 54rem);
+  --hero-art-color: var(--bg-primary);
+  --hero-page-wash: color-mix(in oklab, var(--hero-art-color, var(--bg-primary)) 37%, var(--bg-primary));
+  position: relative;
+  isolation: isolate;
+  transition: --hero-art-color 550ms ease-out;
   display: flex;
   flex-direction: column;
   gap: 2.5rem;
+}
+
+.home-view::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0 calc(-1 * var(--page-gutter)) calc(-1 * var(--page-top));
+  pointer-events: none;
+  background: linear-gradient(to bottom,
+    var(--hero-page-wash) var(--home-hero-height),
+    color-mix(in oklab, var(--hero-page-wash) 87%, var(--bg-primary)) max(36%, var(--home-hero-height)),
+    color-mix(in oklab, var(--hero-page-wash) 63%, var(--bg-primary)) 61%,
+    color-mix(in oklab, var(--hero-page-wash) 31%, var(--bg-primary)) 82%,
+    var(--bg-primary) 98%);
 }
 
 .home-view.hidden {
@@ -699,9 +724,9 @@ body {
 .hero-section {
   position: relative;
   width: calc(100% + 2 * var(--page-gutter));
-  height: clamp(38rem, 87vh, 54rem);
+  height: var(--home-hero-height);
   margin: calc(-1 * (var(--header-height) + var(--page-top))) calc(-1 * var(--page-gutter)) 0;
-  background: var(--bg-primary);
+  background: var(--hero-page-wash);
 }
 
 .hero-section:not(.has-slides) {
@@ -726,7 +751,7 @@ body {
 .hero-slide {
   position: absolute;
   inset: 0;
-  background: var(--bg-primary);
+  background: var(--hero-page-wash);
   visibility: hidden;
   pointer-events: none;
 }
@@ -766,16 +791,16 @@ body {
   background:
     linear-gradient(to bottom, oklch(0.14 0.017 258 / 0.34), transparent 17%),
     linear-gradient(to bottom, transparent 58%,
-      color-mix(in oklch, var(--bg-primary) 15%, transparent) 70%,
-      color-mix(in oklch, var(--bg-primary) 50%, transparent) 86%, var(--bg-primary) 100%);
+      color-mix(in oklab, var(--hero-page-wash) 15%, transparent) 70%,
+      color-mix(in oklab, var(--hero-page-wash) 56%, transparent) 87%, var(--hero-page-wash) 100%);
 }
 
 :root[data-theme="paper"] .hero-slide-backdrop::after {
   background:
     linear-gradient(to bottom, oklch(0.95 0.014 78 / 0.58), transparent 20%),
     linear-gradient(to bottom, transparent 58%,
-      color-mix(in oklch, var(--bg-primary) 15%, transparent) 70%,
-      color-mix(in oklch, var(--bg-primary) 50%, transparent) 86%, var(--bg-primary) 100%);
+      color-mix(in oklab, var(--hero-page-wash) 15%, transparent) 70%,
+      color-mix(in oklab, var(--hero-page-wash) 56%, transparent) 87%, var(--hero-page-wash) 100%);
 }
 
 .hero-slide-content {
@@ -3379,9 +3404,7 @@ body.device-tv #searchInput {
   padding: 0.875rem 2.75rem 0.875rem 2.75rem;
 }
 
-body.device-tv .hero-section {
-  height: 580px;
-}
+body.device-tv .home-view { --home-hero-height: 580px; }
 
 body.device-tv .hero-info h1 {
   font-size: 3.5rem;
@@ -3484,7 +3507,7 @@ body.device-phone .app-container {
   --page-top: 1rem;
 }
 
-body.device-phone .hero-section { height: clamp(32rem, 78vh, 43rem); }
+body.device-phone .home-view { --home-hero-height: clamp(32rem, 78vh, 43rem); }
 
 
 body.device-phone .category-card {
@@ -3573,7 +3596,7 @@ body.device-phone .player-header-btn span {
   .nav-btn span,
   .account-btn i.fa-chevron-down { display: none; }
 
-  .hero-section { height: clamp(32rem, 78vh, 43rem); }
+  .home-view { --home-hero-height: clamp(32rem, 78vh, 43rem); }
 
   .hero-slide-backdrop { background-position: center 20%; }
 
@@ -5423,73 +5446,88 @@ input[type="checkbox"] { accent-color: var(--accent); }
   #collectionGrid .grid-item .item-poster img { transition: none; transform: none; }
 }
 
-/* The full-width video stage and its title band share the hero. */
-.hero-section.has-preview {
-  --hero-preview-copy: 10.55rem;
+/* Keep the trailer and title in the same hero footprint. The embed sits clear of the app controls. */
+.hero-section.has-preview { --hero-video-indent: 36%; }
+.hero-trailer {
+  position: absolute;
+  z-index: 5;
+  inset: calc(var(--header-height) + 0.6rem) var(--page-gutter) 3.75rem var(--hero-video-indent);
   display: flex;
   flex-direction: column;
-  padding-top: var(--header-height);
-  height: auto;
-}
-.hero-section.has-preview .hero-viewport { height: var(--hero-preview-copy); }
-.hero-trailer {
-  order: -1;
+  justify-content: center;
+  gap: 0.22rem;
   animation: featured-video-in 220ms ease-out both;
 }
 @keyframes featured-video-in {
   from { opacity: 0; transform: translateY(0.35rem); }
 }
-
 .hero-trailer[hidden] { display: none; }
 .hero-section.has-preview .hero-slide-backdrop { visibility: hidden; }
 .hero-section.has-preview .hero-slide-content {
-  position: absolute;
-  inset: auto 0 0;
-  align-items: start;
-  height: var(--hero-preview-copy);
-  padding: 0.65rem var(--page-gutter) 1rem;
-  background: var(--bg-primary);
+  width: var(--hero-video-indent);
+  align-items: center;
+  padding-right: clamp(0.4rem, 1.3vw, 1.2rem);
 }
-.hero-section.has-preview .hero-info::before,
-.hero-section.has-preview .hero-info > :is(.hero-badge, .hero-meta, .hero-resume-progress) { display: none; }
+.hero-section.has-preview .hero-info::before { display: none; }
 .hero-section.has-preview .hero-info h1 {
-  margin-block: 0 0.45rem;
-  font-size: clamp(1.3rem, 2.9vw, 2.05rem);
-  line-height: 1.14;
-  text-wrap: initial;
+  font-size: clamp(1.5rem, 3.5vw, 3.65rem);
 }
-.hero-section.has-preview .title-release-art { max-block-size: 3.2rem; }
-.hero-section.has-preview .hero-info .hero-resume-detail {
-  margin-bottom: 0.42rem;
-  font-size: 0.76rem;
-}
-.hero-section.has-preview .hero-info p {
-  -webkit-line-clamp: 1;
-  margin-bottom: 0.5rem;
-  font-size: 0.79rem;
-}
+.hero-section.has-preview .title-release-art { max-block-size: clamp(3rem, 14vh, 7rem); }
+.hero-section.has-preview .hero-info p { -webkit-line-clamp: 3; }
 .hero-trailer-toolbar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 0.5rem;
-  padding-inline: var(--page-gutter);
+  min-height: 2rem;
   color: var(--text-secondary);
   font-size: 0.76rem;
   font-weight: 650;
 }
-.hero-trailer-toolbar button { min-height: 2rem; width: 2.1rem; }
+.hero-trailer-toolbar > span {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.hero-trailer-toolbar button { flex: none; min-height: 2rem; width: 2rem; }
+.hero-trailer-toolbar button[hidden] { display: none; }
 .hero-trailer iframe {
   display: block;
   width: 100%;
-  aspect-ratio: 16 / 9;
+  max-height: calc(100% - 2.3rem);
   min-height: 200px;
+  aspect-ratio: 16 / 9;
   border: 0;
   color-scheme: dark;
 }
-@media (max-width: 650px) {
-  .hero-section.has-preview { --hero-preview-copy: 11.25rem; }
-  .hero-section.has-preview .hero-controls { bottom: 0.55rem; }
+@media (max-width: 800px) {
+  .hero-section.has-preview { --hero-trailer-height: clamp(200px, 42vw, 252px); }
+  .hero-trailer {
+    inset: calc(var(--header-height) + 0.3rem) var(--page-gutter) auto;
+    align-items: center;
+  }
+  .hero-trailer iframe {
+    width: min(100%, calc(var(--hero-trailer-height) * 16 / 9));
+    height: var(--hero-trailer-height);
+    max-height: none;
+  }
+  .hero-trailer-toolbar { width: min(100%, calc(var(--hero-trailer-height) * 16 / 9)); }
+  .hero-section.has-preview .hero-slide-content {
+    width: 100%;
+    align-items: start;
+    padding: calc(var(--header-height) + var(--hero-trailer-height) + 2.7rem) var(--page-gutter) 2.8rem;
+  }
+  .hero-section.has-preview .hero-info h1 { margin-block: 0.25rem; line-height: 1.05; }
+  .hero-section.has-preview .title-release-art { max-block-size: clamp(1.8rem, 5.8vh, 3rem); }
+  .hero-section.has-preview .hero-info p { -webkit-line-clamp: 1; font-size: 0.76rem; margin-bottom: 0.38rem; }
+  .hero-section.has-preview .hero-resume-detail,
+  .hero-section.has-preview .hero-meta { margin-bottom: 0.35rem; font-size: 0.72rem; }
+  .hero-section.has-preview .hero-badge { font-size: 0.68rem; padding-block: 0.15rem; }
+  .hero-section.has-preview .hero-actions { gap: 0.3rem; }
+  .hero-section.has-preview .hero-actions > .btn { min-height: 2rem; padding: 0.28rem 0.65rem; font-size: 0.76rem; }
+  .hero-section.has-preview .hero-resume-progress { margin-top: 0.35rem; }
+  .hero-section.has-preview .hero-controls { bottom: 0.45rem; }
 }
 
 .up-next-card { align-self: stretch; display: grid; grid-template-rows: auto 1fr; }
@@ -5588,6 +5626,7 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 @media (prefers-reduced-motion: reduce) {
   .account-dropdown, .hero-trailer { animation: none; }
+  .home-view { transition: none; }
 }
 
 

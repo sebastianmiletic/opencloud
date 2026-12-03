@@ -18,6 +18,56 @@ let timerStart = 0;
 let timerId = null;
 let personalSlides = [];
 let heroPreview;
+const backdropTints = new Map();
+let tintRequest = 0;
+
+function backdropTint(path) {
+  if (!/^\/[\w-]+\.(?:jpg|png|webp)$/i.test(path || '')) return Promise.resolve('');
+  if (!backdropTints.has(path)) {
+    if (backdropTints.size >= 24) backdropTints.delete(backdropTints.keys().next().value);
+    backdropTints.set(path, new Promise(resolve => {
+      const image = new Image();
+      image.crossOrigin = 'anonymous';
+      image.onerror = () => resolve('');
+      image.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = 12;
+        canvas.height = 8;
+        const context = canvas.getContext('2d', { willReadFrequently: true });
+        if (!context) return resolve('');
+        try {
+          const start = image.naturalHeight * 0.35;
+          context.drawImage(image, 0, start, image.naturalWidth, image.naturalHeight - start, 0, 0, 12, 8);
+          const { data } = context.getImageData(0, 0, 12, 8);
+          const color = [0, 0, 0];
+          let total = 0;
+          for (let i = 0; i < data.length; i += 4) {
+            const min = Math.min(data[i], data[i + 1], data[i + 2]);
+            const max = Math.max(data[i], data[i + 1], data[i + 2]);
+            const weight = Math.min(max, 155) * (0.25 + (max - min) / 255);
+            total += weight;
+            for (let channel = 0; channel < 3; channel++) color[channel] += data[i + channel] * weight;
+          }
+          resolve(total ? `rgb(${color.map(channel => Math.round(channel / total)).join(' ')})` : '');
+        } catch { resolve(''); }
+      };
+      image.src = `https://image.tmdb.org/t/p/w780${path}`;
+    }));
+  }
+  return backdropTints.get(path);
+}
+
+function updateBackdropTint(item) {
+  const request = ++tintRequest;
+  const home = heroSection?.closest('.home-view');
+  if (!home) return;
+  void backdropTint(item?.backdrop_path).then(color => {
+    if (request !== tintRequest) return;
+    if (color) home.style.setProperty('--hero-art-color', color);
+    else home.style.removeProperty('--hero-art-color');
+  });
+}
+
 const displayedSlides = () => {
   const personalKeys = new Set(personalSlides.map(titleKey));
   const featured = [...new Map(heroSlides.filter(item => !personalKeys.has(titleKey(item)))
@@ -40,7 +90,7 @@ export function initHero() {
   progressBar = document.getElementById('heroProgressBar');
 
   if (heroSection) {
-    heroPreview = createHeroPreview(heroSection, () => displayedSlides()[currentHeroIndex]);
+    heroPreview = createHeroPreview(heroSection, () => displayedSlides()[currentHeroIndex], resumeHero);
     heroSection.addEventListener('mouseenter', pauseHero);
     heroSection.addEventListener('mouseleave', resumeHero);
     heroSection.addEventListener('focusin', pauseHero);
@@ -71,6 +121,7 @@ export function renderHeroSlides(preferFirst = false) {
   heroSection?.classList.toggle('has-slides', count > 0);
   if (count === 0) {
     stopHeroTimer();
+    updateBackdropTint(null);
     slidesContainer.innerHTML = '';
     dotsContainer.innerHTML = '';
     return;
@@ -186,7 +237,7 @@ function buildSlideHtml(item, index) {
 function startHeroTimer() {
   stopHeroTimer();
   if (displayedSlides().length < 2 || document.body.classList.contains('player-active') ||
-      heroSection?.matches(':focus-within, :hover')) return;
+      heroSection?.matches(':focus-within, :hover, .has-preview')) return;
   timerStart = Date.now();
   if (progressBar) {
     progressBar.style.transition = 'none';
@@ -253,6 +304,7 @@ function goToSlide(index) {
 }
 
 function updateSlideAccess(activeIndex) {
+  updateBackdropTint(displayedSlides()[activeIndex]);
   slideElements.forEach((slide, i) => {
     const active = i === activeIndex;
     slide.classList.toggle('is-active', active);
