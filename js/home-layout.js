@@ -18,8 +18,11 @@ export function initHomeLayout(navigateHome) {
   let hold;
   let pointer;
   let drag;
+  let grabbed;
+  let scrollFrame;
   let ignoreClick = false;
   let syncRun = Promise.resolve();
+  const removals = new Set();
 
   function sync(snapshot, userId) {
     if (!userId) return;
@@ -62,7 +65,7 @@ export function initHomeLayout(navigateHome) {
       const list = entries(group).sort((a, b) => rank(a.id) - rank(b.id));
       let next = parent[group].children[parent[group].children.length - list.length];
       for (const { node, id } of list) {
-        node.toggleAttribute('data-layout-hidden', state.hidden[group]?.includes(id) === true);
+        node.toggleAttribute('data-layout-hidden', !removals.has(node) && state.hidden[group]?.includes(id) === true);
         if (node === next) next = next.nextElementSibling;
         else parent[group].insertBefore(node, next || null);
       }
@@ -89,6 +92,24 @@ export function initHomeLayout(navigateHome) {
 
   const shifts = new WeakMap();
 
+  function animateShift(peers, change) {
+    const animate = !matchMedia('(prefers-reduced-motion: reduce)').matches && typeof Element.prototype.animate === 'function';
+    const bounds = animate ? peers.map(item => item.getBoundingClientRect()) : [];
+    change();
+    if (!animate) return;
+    peers.forEach((item, index) => {
+      shifts.get(item)?.cancel();
+      const rect = item.getBoundingClientRect();
+      const dx = bounds[index].left - rect.left;
+      const dy = bounds[index].top - rect.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      shifts.set(item, item.animate([
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: 'translate(0, 0)' }
+      ], { duration: 200, easing: 'cubic-bezier(.22,1,.36,1)' }));
+    });
+  }
+
   function persistOrder(group) {
     const lookup = new Map(entries(group).map(item => [item.node, item.id]));
     const order = [...parent[group].children].filter(node => lookup.has(node)).map(node => lookup.get(node));
@@ -99,20 +120,7 @@ export function initHomeLayout(navigateHome) {
   function reorder(group, node, before) {
     if (node.nextElementSibling === before || before === node) return false;
     const peers = entries(group).map(item => item.node).filter(item => item !== node && item.getClientRects().length);
-    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    const bounds = reduced ? [] : peers.map(item => item.getBoundingClientRect());
-    parent[group].insertBefore(node, before);
-    if (!reduced) peers.forEach((item, index) => {
-      shifts.get(item)?.cancel();
-      const rect = item.getBoundingClientRect();
-      const dx = bounds[index].left - rect.left;
-      const dy = bounds[index].top - rect.top;
-      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
-      shifts.set(item, item.animate([
-        { transform: `translate(${dx}px, ${dy}px)` },
-        { transform: 'translate(0, 0)' }
-      ], { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' }));
-    });
+    animateShift(peers, () => parent[group].insertBefore(node, before));
     return true;
   }
 
@@ -123,54 +131,153 @@ export function initHomeLayout(navigateHome) {
     node.style.removeProperty('--edit-x');
     node.style.removeProperty('--edit-y');
     drag = null;
+    cancelAnimationFrame(scrollFrame);
+    scrollFrame = undefined;
     if (!started) return;
     ignoreClick = true;
     if (changed && commit && node.parentElement === parent[group]) persistOrder(group);
     else apply();
   }
 
+  function moveShelf(y) {
+    const { node, origin } = drag;
+    const visible = [...home.children].filter(item => shelves.includes(item) && item.getClientRects().length && !removals.has(item));
+    const index = visible.indexOf(node);
+    const top = home.getBoundingClientRect().top;
+    const headerY = item => top + item.offsetTop + Math.min(32, item.offsetHeight / 4);
+    const next = visible[index + 1];
+    const previous = visible[index - 1];
+    if (next && y > headerY(next)) drag.changed = reorder('shelves', node, next.nextElementSibling) || drag.changed;
+    else if (previous && y < headerY(previous)) drag.changed = reorder('shelves', node, previous) || drag.changed;
+    drag.offsetY = y - drag.y + origin.top - (home.getBoundingClientRect().top + node.offsetTop);
+    node.style.setProperty('--edit-y', `${drag.offsetY}px`);
+  }
+
+  function autoScrollShelf() {
+    scrollFrame = undefined;
+    if (!drag?.started || drag.group !== 'shelves') return;
+    const edge = 90;
+    const y = drag.lastY;
+    const speed = y < edge ? -Math.ceil((edge - y) / 7)
+      : y > innerHeight - edge ? Math.ceil((y - innerHeight + edge) / 7) : 0;
+    if (!speed) return;
+    const before = window.scrollY;
+    window.scrollBy({ top: speed, behavior: 'instant' });
+    if (window.scrollY !== before) {
+      moveShelf(y);
+      scrollFrame = requestAnimationFrame(autoScrollShelf);
+    }
+  }
+
   function moveDuringDrag(x, y) {
     const { node, group, origin } = drag;
     if (!node.isConnected || node.parentElement !== parent[group]) { clearDrag(); return; }
+    if (group === 'shelves') {
+      drag.lastY = y;
+      moveShelf(y);
+      scrollFrame ??= requestAnimationFrame(autoScrollShelf);
+      return;
+    }
     const peers = [...parent[group].children]
-      .filter(item => item !== node && item.getClientRects().length &&
-        (group !== 'shelves' || shelves.includes(item)));
+      .filter(item => item !== node && item.getClientRects().length);
     // The hovered row or tile keeps its slot until the pointer moves past it.
     const beneath = document.elementFromPoint(x, y);
-    const target = beneath && (group === 'shelves'
-      ? beneath.closest('#homeView > .category-section') : locate(beneath)?.node);
+    const target = beneath && locate(beneath)?.node;
     if (target && target !== node && target.parentElement === parent[group] &&
         target !== drag.lastTarget && peers.includes(target)) {
       const following = Boolean(node.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
       const bounds = target.getBoundingClientRect();
-      const passedMidpoint = group === 'shelves'
-        ? (y > bounds.top + bounds.height / 2) === following
-        : (x > bounds.left + bounds.width / 2) === following;
+      const passedMidpoint = (x > bounds.left + bounds.width / 2) === following;
       if (passedMidpoint && reorder(group, node, following ? target.nextElementSibling : target)) {
         drag.lastTarget = target;
         drag.changed = true;
       }
     } else if (!target) drag.lastTarget = null;
-    if (group !== 'shelves') {
-      const rect = node.getBoundingClientRect();
-      const left = rect.left - drag.offsetX;
-      const top = rect.top - drag.offsetY;
-      drag.offsetX = x - drag.x + origin.left - left;
-      drag.offsetY = y - drag.y + origin.top - top;
-      node.style.setProperty('--edit-x', `${drag.offsetX}px`);
-      node.style.setProperty('--edit-y', `${drag.offsetY}px`);
-    }
+    const rect = node.getBoundingClientRect();
+    const left = rect.left - drag.offsetX;
+    const top = rect.top - drag.offsetY;
+    drag.offsetX = x - drag.x + origin.left - left;
+    drag.offsetY = y - drag.y + origin.top - top;
+    node.style.setProperty('--edit-x', `${drag.offsetX}px`);
+    node.style.setProperty('--edit-y', `${drag.offsetY}px`);
   }
 
-  function edit() {
+  function setGrabbed(button) {
+    grabbed?.setAttribute('aria-pressed', 'false');
+    grabbed?.removeAttribute('data-layout-grabbed');
+    grabbed = button;
+    grabbed?.setAttribute('aria-pressed', 'true');
+    grabbed?.setAttribute('data-layout-grabbed', '');
+  }
+
+  function adjacentShelf(shelf, direction) {
+    let next = shelf[direction];
+    while (next && (!shelves.includes(next) || !next.getClientRects().length || removals.has(next))) next = next[direction];
+    return next;
+  }
+
+  function announce(message) {
+    document.getElementById('appAnnouncements').textContent = message;
+  }
+
+  function removeShelf(shelf, title) {
+    if (removals.has(shelf)) return;
+    const { id } = entries('shelves').find(entry => entry.node === shelf);
+    const focusTarget = adjacentShelf(shelf, 'nextElementSibling') || adjacentShelf(shelf, 'previousElementSibling');
+    const shouldAnimate = !matchMedia('(prefers-reduced-motion: reduce)').matches && typeof shelf.animate === 'function';
+    const state = settings();
+    if (shouldAnimate) removals.add(shelf);
+    save({ ...state, hidden: { ...state.hidden, shelves: [...new Set([...(state.hidden.shelves || []), id])] } });
+    setGrabbed(null);
+    (focusTarget?.querySelector('.shelf-grab') || document.getElementById('mainContent')).focus({ preventScroll: true });
+    announce(`${title} removed from Home.`);
+    if (!shouldAnimate) return;
+    shelf.inert = true;
+    const animation = shelf.animate([{ opacity: 1 }, { opacity: 0, transform: 'translateY(-.5rem)' }],
+      { duration: 155, easing: 'ease-out' });
+    animation.finished.catch(() => {}).then(() => {
+      removals.delete(shelf);
+      shelf.inert = false;
+      animateShift(shelves.filter(item => item !== shelf && item.getClientRects().length), () => {
+        shelf.toggleAttribute('data-layout-hidden', settings().hidden.shelves?.includes(id) === true);
+      });
+    });
+  }
+
+  for (const shelf of shelves) {
+    const heading = shelf.querySelector('.category-header h3');
+    const title = heading.textContent.trim();
+    const controls = document.createElement('div');
+    controls.className = 'shelf-edit-actions';
+    const handle = document.createElement('button');
+    const remove = document.createElement('button');
+    handle.type = remove.type = 'button';
+    handle.className = 'shelf-grab';
+    remove.className = 'shelf-remove';
+    handle.setAttribute('aria-label', `Move ${title} row`);
+    handle.setAttribute('aria-pressed', 'false');
+    remove.setAttribute('aria-label', `Remove ${title} row`);
+    handle.innerHTML = '<i class="fas fa-grip-lines" aria-hidden="true"></i>';
+    remove.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
+    controls.append(handle, remove);
+    heading.after(controls);
+  }
+
+  function edit(event) {
     navigateHome();
     apply();
     home.classList.add('layout-editing');
+    if (event?.detail === 0) {
+      shelves.find(shelf => shelf.getClientRects().length)?.querySelector('.shelf-grab').focus();
+    }
   }
 
   function stop() {
+    const returnFocus = document.activeElement?.closest('.shelf-edit-actions');
+    setGrabbed(null);
     home.classList.remove('layout-editing');
     clearDrag();
+    if (returnFocus) document.querySelector('.nav-btn[data-tab="home"]')?.focus({ preventScroll: true });
   }
 
   document.getElementById('editHomeLayout').onclick = edit;
@@ -185,7 +292,7 @@ export function initHomeLayout(navigateHome) {
     ignoreClick = false;
     if (editing()) {
       const item = locate(event.target);
-      if (item && !event.target.closest('.resume-remove, .see-all-btn')) {
+      if (item && !event.target.closest('.resume-remove, .shelf-remove, .see-all-btn')) {
         drag = { ...item, id: event.pointerId, x: event.clientX, y: event.clientY,
           origin: item.node.getBoundingClientRect(), offsetX: 0, offsetY: 0 };
         if (event.pointerType === 'mouse') event.preventDefault();
@@ -221,9 +328,16 @@ export function initHomeLayout(navigateHome) {
   window.addEventListener('online', () => sync(settings(), account));
 
   app.addEventListener('click', event => {
-    if (!editing() && !ignoreClick) return;
-    if (ignoreClick) ignoreClick = false;
-    else if (event.target.closest('.resume-remove')) {
+    if (!editing() && (!ignoreClick || event.detail === 0)) return;
+    if (ignoreClick && event.detail !== 0) ignoreClick = false;
+    else if (editing() && event.target.closest('.shelf-remove')) {
+      const shelf = locate(event.target).node;
+      removeShelf(shelf, shelf.querySelector('.category-header h3').textContent.trim());
+    } else if (editing() && event.target.closest('.shelf-grab')) {
+      const button = event.target.closest('.shelf-grab');
+      setGrabbed(grabbed === button ? null : button);
+      if (grabbed) announce('Use Up and Down to move this row. Press Select again when done.');
+    } else if (event.target.closest('.resume-remove')) {
       const node = event.target.closest('.home-resume-item');
       const state = settings();
       const hidden = state.hidden.resume || [];
@@ -239,8 +353,24 @@ export function initHomeLayout(navigateHome) {
 
   document.addEventListener('keydown', event => {
     if (!editing()) return;
-    if (event.key === 'Escape') { stop(); event.stopImmediatePropagation(); return; }
+    if (event.key === 'Escape') {
+      if (grabbed) setGrabbed(null);
+      else stop();
+      event.stopImmediatePropagation();
+      return;
+    }
     const item = locate(event.target);
+    if (item?.group === 'shelves' && grabbed === event.target && /^Arrow(Up|Down)$/.test(event.key)) {
+      const down = event.key === 'ArrowDown';
+      const next = adjacentShelf(item.node, down ? 'nextElementSibling' : 'previousElementSibling');
+      if (next && reorder('shelves', item.node, down ? next.nextElementSibling : next)) {
+        persistOrder('shelves');
+        grabbed.focus({ preventScroll: true });
+        grabbed.scrollIntoView({ block: 'nearest' });
+      }
+      event.preventDefault();
+      return;
+    }
     if (item && event.altKey && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
       const direction = /Left|Up/.test(event.key) ? 'previousElementSibling' : 'nextElementSibling';
       const target = item.node[direction];

@@ -4201,7 +4201,7 @@ body.device-phone .player-header-btn span {
   width: min(100%, 27rem); max-height: calc(100vh - 1.6rem); max-height: calc(100dvh - 1.6rem);
   position: relative; overflow: auto; scrollbar-width: thin;
   padding: clamp(1.15rem, 5vw, 2.2rem); margin: auto;
-  color: var(--auth-text); background: rgb(18 23 35 / .63);
+  color: var(--auth-text); background: rgb(18 23 35 / .44);
   border: 1px solid #cbd7f037; border-radius: 1.4rem;
   backdrop-filter: blur(24px) saturate(125%); -webkit-backdrop-filter: blur(24px) saturate(125%);
   box-shadow: 0 1rem 4.8rem #070910b3;
@@ -5890,9 +5890,37 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .layout-editing :is(.home-resume-item, .watch-app-card):nth-child(even) { animation-delay: -.17s; }
 @keyframes tile-wiggle { from { rotate: -1.15deg; } to { rotate: 1.15deg; } }
 .layout-editing .layout-dragging { animation: none; opacity: .72; pointer-events: none; }
-.layout-editing :is(.home-resume-item, .watch-app-card).layout-dragging {
+.layout-editing :is(.home-resume-item, .watch-app-card, .category-section).layout-dragging {
   translate: var(--edit-x, 0px) var(--edit-y, 0px); position: relative; z-index: 3;
 }
+.shelf-edit-actions { display: none; }
+.layout-editing > .category-section > .category-header .shelf-edit-actions {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  margin-inline: .65rem auto;
+}
+.shelf-edit-actions button {
+  display: grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border: 1px solid rgb(208 220 243 / .2);
+  border-radius: 50%;
+  color: var(--text-primary);
+  background: rgb(24 31 44 / .82);
+  cursor: pointer;
+  transition: background .16s ease, color .16s ease, border-color .16s ease;
+}
+.shelf-edit-actions .shelf-grab { cursor: grab; }
+.shelf-edit-actions button:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: var(--text-secondary);
+  background: var(--bg-tertiary);
+}
+.shelf-edit-actions .shelf-remove:hover { color: #ffc7ce; }
+.layout-editing > .category-section > .category-header .see-all-btn { visibility: hidden; }
+body.device-tv .shelf-edit-actions button { width: 2.75rem; height: 2.75rem; }
 @media (prefers-reduced-motion: reduce) {
   .layout-editing :is(.home-resume-item, .watch-app-card) { animation: none; outline: 1px dashed var(--border-hover); }
 }
@@ -6019,6 +6047,46 @@ body.device-tv .live-search-view .search-grid { grid-template-columns: repeat(4,
 [data-watch-app="prime"] .provider-hero::before { background: linear-gradient(90deg, #10212f 0%, #10212fb0 32%, transparent 80%), linear-gradient(0deg, #101b26 0%, transparent 45%); }
 [data-watch-app="prime"] .provider-hero { min-height: clamp(25rem, 58vh, 40rem); }
 [data-watch-app="prime"] .provider-title-card:focus-visible { outline-color: #79d4ff; }
+
+.watch-app-card img.apple-app-icon {
+  padding: 24% 15%;
+  object-fit: contain;
+  background: linear-gradient(148deg, #dfedff, #f5f3f8 50%, #d1e6f1);
+}
+.provider-view[data-watch-app="apple"]:not(.hidden) { background: #151619; }
+[data-watch-app="apple"] .provider-navigation {
+  background: rgb(21 22 25 / .84);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
+}
+[data-watch-app="apple"] [data-provider-wordmark="apple"] {
+  display: block;
+  filter: invert(1);
+  width: 3.4rem;
+}
+[data-watch-app="apple"] #providerSearch { margin-inline-start: auto; }
+[data-watch-app="apple"] .provider-navigation button:hover { color: #d8e9f5; }
+[data-watch-app="apple"] .provider-hero {
+  min-height: clamp(22rem, 68vh, 43rem);
+  background-position: center 28%;
+}
+[data-watch-app="apple"] .provider-hero::before {
+  background: linear-gradient(90deg, #151619d9, #15161980 34%, transparent 76%),
+    linear-gradient(0deg, #151619 1%, transparent 68%);
+}
+[data-watch-app="apple"] .provider-action { border-radius: 2rem; }
+[data-watch-app="apple"] .provider-play { color: #17191d; background: #eff1f5; }
+[data-watch-app="apple"] .provider-strip { gap: .8rem; }
+[data-watch-app="apple"] .provider-title-card { border-radius: .7rem; }
+[data-watch-app="apple"] [data-art="wide"] .provider-title-card { flex-basis: clamp(12rem, 24vw, 22rem); }
+@media (max-width: 780px) {
+  [data-watch-app="apple"] .provider-nav-links {
+    order: 1;
+    width: 100%;
+    overflow-x: auto;
+    padding: .15rem .25rem .4rem;
+  }
+}
 
 #providerSports[hidden], #providerSportsPanel[hidden] { display: none; }
 .provider-view[data-watch-app="hbo"]:not(.hidden) {

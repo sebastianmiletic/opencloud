@@ -186,6 +186,7 @@ function handleKeydown(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
   if (fireTV && handleFireRemote(event)) return;
+  if (target.hasAttribute('data-layout-grabbed') && /^Arrow(Up|Down)$/.test(event.key)) return;
   if (fireTV && target.closest('#playerHealth, #playerProviderMenu') && ['ArrowUp', 'ArrowDown'].includes(event.key)) return;
   const tv = document.body.classList.contains('device-tv');
   if (tv && !fireTV && (['BrowserBack', 'GoBack', 'Back', 'Return'].includes(event.key) || [461, 10009].includes(event.keyCode))) {

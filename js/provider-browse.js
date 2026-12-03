@@ -10,7 +10,8 @@ const watchApps = {
   netflix: { ids: [8, 1796], name: 'Netflix', network: 213, featured: 'Trending', series: 'Trending Series' },
   prime: { ids: [119, 9, 2100], name: 'Prime Video', network: 1024, featured: 'Movies included with Prime', series: 'Series included with Prime' },
   disney: { ids: [337], name: 'Disney+', network: 2739, featured: 'Recommended For You', series: 'Popular Series' },
-  hbo: { ids: [1899], name: 'HBO Max', network: '49|3186', featured: 'Movies on HBO Max', series: 'Series on HBO Max' }
+  hbo: { ids: [1899], name: 'HBO Max', network: '49|3186', featured: 'Movies on HBO Max', series: 'Series on HBO Max' },
+  apple: { ids: [350], name: 'Apple TV+', network: 2552, featured: 'Movies on Apple TV+', series: 'Series on Apple TV+' }
 };
 
 const hboSportsCoverage = {
@@ -215,7 +216,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     info.append(icon('circle-info'), element('span', '', 'More Info'));
     info.onclick = () => void preview(item.id, item.media_type);
     actions.append(watch, info);
-    if (current === 'disney' || current === 'hbo') {
+    if (['disney', 'hbo', 'apple'].includes(current)) {
       const add = element('button', 'provider-action provider-save');
       add.type = 'button';
       const sync = () => {
@@ -292,7 +293,11 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const add = (label, list, portrait = ['disney', 'hbo'].includes(current)) => {
       if (list.length) groups.push(makeRow(label, list, portrait));
     };
-    if (mode === 'all' && current === 'hbo') {
+    if (mode === 'all' && current === 'apple') {
+      add(catalog.series, items.tv, false);
+      add(catalog.featured, items.movie, false);
+      add('Drama', all.filter(item => item.genre_ids?.includes(18)).slice(0, 12), true);
+    } else if (mode === 'all' && current === 'hbo') {
       add('Popular Movies', items.movie, true);
       const newest = [...items.tv].sort((a, b) => (b.first_air_date || '').localeCompare(a.first_air_date || ''));
       add('New Series', newest, false);
