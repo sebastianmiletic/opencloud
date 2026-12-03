@@ -57,6 +57,7 @@ export function initHomeLayout(navigateHome) {
   }
 
   function apply() {
+    syncResumeControls();
     if (drag?.started) return;
     const state = settings();
     for (const group of ['shelves', 'apps', 'resume']) {
@@ -250,32 +251,47 @@ export function initHomeLayout(navigateHome) {
     });
   }
 
-  const headings = shelves.map(shelf => {
+  function syncResumeControls() {
+    for (const button of resume.querySelectorAll('.resume-remove')) button.hidden = !editing();
+  }
+
+  const rowControls = shelves.map(shelf => {
     const heading = shelf.querySelector('.category-header h3');
     const remove = document.createElement('button');
     remove.type = 'button';
     remove.className = 'shelf-remove';
+    remove.hidden = true;
     remove.setAttribute('aria-label', `Remove ${heading.textContent.trim()} row`);
-    remove.innerHTML = '<i class="fas fa-xmark" aria-hidden="true"></i>';
     heading.after(remove);
-    return heading;
+    return { heading, remove };
   });
+  const headings = rowControls.map(({ heading }) => heading);
+
+  function showEditingControls(visible) {
+    for (const { heading, remove } of rowControls) {
+      remove.hidden = !visible;
+      if (visible) heading.tabIndex = 0;
+      else heading.removeAttribute('tabindex');
+    }
+    syncResumeControls();
+  }
 
   function edit(event) {
     navigateHome();
     apply();
     home.classList.add('layout-editing');
-    for (const heading of headings) heading.tabIndex = 0;
+    showEditingControls(true);
     if (event?.detail === 0) {
       headings.find(heading => heading.getClientRects().length)?.focus();
     }
   }
 
   function stop() {
-    const returnFocus = headings.includes(document.activeElement) || document.activeElement?.matches('.shelf-remove');
+    const returnFocus = headings.includes(document.activeElement) ||
+      document.activeElement?.matches('.shelf-remove, .resume-remove');
     setGrabbed(null);
-    for (const heading of headings) heading.removeAttribute('tabindex');
     home.classList.remove('layout-editing');
+    showEditingControls(false);
     clearDrag();
     if (returnFocus) document.querySelector('.nav-btn[data-tab="home"]')?.focus({ preventScroll: true });
   }
@@ -337,7 +353,7 @@ export function initHomeLayout(navigateHome) {
     else if (editing() && event.target.closest('.shelf-remove')) {
       const shelf = locate(event.target).node;
       removeShelf(shelf, shelf.querySelector('.category-header h3').textContent.trim());
-    } else if (event.target.closest('.resume-remove')) {
+    } else if (editing() && event.target.closest('.resume-remove')) {
       const node = event.target.closest('.home-resume-item');
       const state = settings();
       const hidden = state.hidden.resume || [];

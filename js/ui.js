@@ -1668,7 +1668,7 @@ export async function loadContinueWatching() {
           ${state ? `<span class="up-next-state">${escapeHtml(state)}</span>` : ''}
         </span>
       </span>
-    </button><button type="button" class="resume-remove" aria-label="${escapeAttribute(`Remove ${title} from Continue Watching`)}"><i class="fas fa-xmark" aria-hidden="true"></i></button></div>`;
+    </button><button type="button" class="resume-remove" hidden aria-label="${escapeAttribute(`Remove ${title} from Continue Watching`)}"></button></div>`;
   }).join('');
   container.querySelectorAll('.up-next-card').forEach(card => {
     card.addEventListener('click', () => openPlayer(Number(card.dataset.id), card.dataset.type));

@@ -5879,11 +5879,39 @@ input[type="checkbox"] { accent-color: var(--accent); }
 
 [data-layout-hidden] { display: none !important; }
 .home-resume-item { flex: 0 0 auto; position: relative; scroll-snap-align: start; }
-.resume-remove { display: none; }
+:is(.shelf-remove, .resume-remove) { display: none; }
+.layout-editing :is(.shelf-remove, .resume-remove):not([hidden]) {
+  display: inline-grid;
+  place-items: center;
+  width: 1.85rem;
+  height: 1.85rem;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  background: var(--bg-tertiary);
+  cursor: pointer;
+  transition: color var(--transition-fast), background var(--transition-fast);
+}
+:is(.shelf-remove, .resume-remove)::before,
+:is(.shelf-remove, .resume-remove)::after {
+  content: '';
+  grid-area: 1 / 1;
+  width: .75rem;
+  height: .095rem;
+  border-radius: 1rem;
+  background: currentColor;
+  transform: rotate(45deg);
+}
+:is(.shelf-remove, .resume-remove)::after { transform: rotate(-45deg); }
+.layout-editing :is(.shelf-remove, .resume-remove):not([hidden]):is(:hover, :focus-visible) {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
 .layout-editing .resume-remove {
-  position: absolute; display: grid; place-items: center; z-index: 2; inset: .45rem .45rem auto auto;
-  width: 1.9rem; height: 1.9rem; border: 1px solid rgb(255 255 255 / .23);
-  border-radius: 50%; background: rgb(15 17 22 / .85); color: white; cursor: pointer;
+  position: absolute;
+  z-index: 2;
+  inset: .45rem .45rem auto auto;
 }
 .layout-editing :is(.home-resume-item, .watch-app-card, .category-header) { touch-action: none; cursor: grab; user-select: none; }
 .layout-editing :is(.home-resume-item, .watch-app-card) { animation: tile-wiggle .29s alternate infinite ease-in-out; }
@@ -5893,26 +5921,13 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .layout-editing :is(.home-resume-item, .watch-app-card, .category-section).layout-dragging {
   translate: var(--edit-x, 0px) var(--edit-y, 0px); position: relative; z-index: 3;
 }
-.shelf-remove { display: none; }
-.layout-editing > .category-section > .category-header .shelf-remove {
-  display: grid;
-  place-items: center;
+.layout-editing .shelf-remove {
   flex: 0 0 auto;
-  width: 1.7rem;
-  height: 1.7rem;
   margin-inline: .4rem auto;
-  padding: 0;
-  border: 0;
-  border-radius: .4rem;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-  transition: color .16s ease, background .16s ease;
 }
-.layout-editing .shelf-remove:is(:hover, :focus-visible) { color: var(--text-primary); background: var(--bg-tertiary); }
 .layout-editing .category-header h3[data-layout-grabbed] { outline: 2px solid var(--accent); outline-offset: .25rem; border-radius: .2rem; }
 .layout-editing > .category-section > .category-header .see-all-btn { visibility: hidden; }
-body.device-tv .layout-editing > .category-section > .category-header .shelf-remove { width: 2.75rem; height: 2.75rem; }
+body.device-tv .layout-editing :is(.shelf-remove, .resume-remove):not([hidden]) { width: 2.75rem; height: 2.75rem; }
 @media (prefers-reduced-motion: reduce) {
   .layout-editing :is(.home-resume-item, .watch-app-card) { animation: none; outline: 1px dashed var(--border-hover); }
 }
