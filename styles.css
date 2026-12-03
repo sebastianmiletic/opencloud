@@ -203,7 +203,7 @@ body {
   width: 100%;
   height: 100%;
   border-radius: inherit;
-  background: currentColor;
+  background: #fff;
   transform-origin: left center;
   animation: splash-progress-in 1700ms cubic-bezier(.2, .8, .3, 1) both;
 }
@@ -6285,7 +6285,7 @@ body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
   display: none;
 }
 
-:root[data-holiday="christmas"] { --season-mark: url('./assets/seasonal/christmas.svg'); --season-tint: #23483e; --season-accent: #fed3ba; }
+:root[data-holiday="christmas"] { --season-mark: url('./assets/seasonal/christmas.svg'); --season-tint: #23483e; --season-accent: #fff; }
 :root[data-holiday="halloween"] { --season-mark: url('./assets/seasonal/halloween.svg'); --season-tint: #502e24; --season-accent: #ffc494; }
 :root[data-holiday="easter"] { --season-mark: url('./assets/seasonal/easter.svg'); --season-tint: #493957; --season-accent: #f6dfae; }
 :root[data-holiday="newyear"] { --season-mark: url('./assets/seasonal/newyear.svg'); --season-tint: #383056; --season-accent: #f4d58a; }
@@ -6304,7 +6304,6 @@ body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
   height: 1.2em;
   background: var(--season-mark) center / contain no-repeat;
 }
-[data-holiday] .splash-progress > span { background: var(--season-accent); }
 [data-holiday] .home-view {
   --hero-page-colour:
     radial-gradient(ellipse at 10% 44%, var(--season-tint), transparent 68%),
