@@ -1,12 +1,12 @@
 import { fetchWithAuth } from './api.js';
 import { BASE_URL, IMG_BASE } from './config.js';
-import { userCollection } from './state.js';
+import { userCollection, userHistory } from './state.js';
 import { addTitleArtwork } from './title-art.js';
 import { showToast } from './utils.js';
 
 const watchApps = {
-  netflix: { id: 8, name: 'Netflix', network: 213, featured: 'Trending', series: 'Trending Series' },
-  disney: { id: 337, name: 'Disney+', network: 2739, featured: 'Recommended For You', series: 'Popular Series' }
+  netflix: { ids: [8, 1796], name: 'Netflix', network: 213, featured: 'Trending', series: 'Trending Series' },
+  disney: { ids: [337], name: 'Disney+', network: 2739, featured: 'Recommended For You', series: 'Popular Series' }
 };
 
 export function watchRegion(locale = navigator.language, zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
@@ -15,9 +15,27 @@ export function watchRegion(locale = navigator.language, zone = Intl.DateTimeFor
   catch { return 'US'; }
 }
 
-function catalogUrl({ id, network }, type, page, region, companies, originals) {
+const titleTypes = ['movie', 'tv'];
+const scopedModes = ['search', 'list', 'history'];
+
+async function availableTitles(results, type, providerIds, region, isCurrent) {
+  const candidates = results.filter(item => Number.isSafeInteger(item.id));
+  const matches = [];
+  for (let i = 0; i < candidates.length && isCurrent(); i += 5) {
+    const batch = await Promise.all(candidates.slice(i, i + 5).map(async item => {
+      const data = await fetchWithAuth(`${BASE_URL}/${type}/${item.id}/watch/providers`);
+      if (!data?.results) throw new Error('Availability unavailable');
+      return data.results[region]?.flatrate?.some(({ provider_id }) => providerIds.includes(provider_id))
+        ? item : null;
+    }));
+    matches.push(...batch.filter(Boolean));
+  }
+  return matches;
+}
+
+function catalogUrl({ ids, network }, type, page, region, companies, originals) {
   const params = new URLSearchParams({
-    with_watch_providers: id, watch_region: region, with_watch_monetization_types: 'flatrate',
+    with_watch_providers: ids.join('|'), watch_region: region, with_watch_monetization_types: 'flatrate',
     include_adult: 'false', language: 'en-US', sort_by: 'popularity.desc', page
   });
   if (companies) params.set('with_companies', companies);
@@ -46,7 +64,7 @@ function titleOf(item) {
   return item.title || item.name || 'Untitled';
 }
 
-export function initProviderBrowse({ navigate, preview, play, save, search }) {
+export function initProviderBrowse({ navigate, preview, play, save }) {
   const view = document.getElementById('providerView');
   const entry = document.getElementById('watchApps');
   const heading = document.getElementById('providerTitle');
@@ -55,6 +73,11 @@ export function initProviderBrowse({ navigate, preview, play, save, search }) {
   const rows = document.getElementById('providerRows');
   const more = document.getElementById('providerLoadMore');
   const originals = document.getElementById('providerOriginals');
+  const form = document.getElementById('providerSearchForm');
+  const query = document.getElementById('providerQuery');
+  const searchButton = document.getElementById('providerSearch');
+  const listButton = document.getElementById('providerList');
+  const historyButton = document.getElementById('providerHistory');
   const tabs = [...view.querySelectorAll('.provider-nav-links [data-provider-type]')];
   const brands = [...view.querySelectorAll('[data-provider-brand]')];
   const region = watchRegion();
@@ -67,6 +90,9 @@ export function initProviderBrowse({ navigate, preview, play, save, search }) {
   let lastPage;
   let generation = 0;
   let items;
+  let library;
+  let searchTimer;
+  let searchTerm = '';
 
   function makeSpotlight(item) {
     const hero = element('div', 'provider-hero');
@@ -165,7 +191,7 @@ export function initProviderBrowse({ navigate, preview, play, save, search }) {
   function draw() {
     const catalog = watchApps[current];
     const all = [...items.movie, ...items.tv];
-    if (!spotlight.childElementCount) {
+    if (!scopedModes.includes(mode) && !spotlight.childElementCount) {
       const lead = all.find(item => item.backdrop_path) || all[0];
       if (lead) makeSpotlight(lead);
     }
@@ -189,17 +215,32 @@ export function initProviderBrowse({ navigate, preview, play, save, search }) {
 
   async function load() {
     const run = generation;
-    const types = (mode === 'all' ? ['movie', 'tv'] : [mode === 'originals' ? 'tv' : mode])
+    const scope = mode;
+    const term = searchTerm;
+    const provider = watchApps[current];
+    const types = (scope === 'all' || scopedModes.includes(scope) ? titleTypes : [scope === 'originals' ? 'tv' : scope])
       .filter(type => page[type] < lastPage[type]);
     more.disabled = true;
     view.setAttribute('aria-busy', 'true');
     status.textContent = 'Loading titles…';
     const results = await Promise.allSettled(types.map(async type => {
       const next = page[type] + 1;
-      const data = await fetchWithAuth(catalogUrl(watchApps[current], type, next, region, brand?.dataset.companies, mode === 'originals'));
-      if (!Array.isArray(data.results)) throw new Error('Catalog unavailable');
+      let data;
+      if (scope === 'list' || scope === 'history') {
+        const saved = library.filter(item => item.media_type === type);
+        data = { results: saved.slice((next - 1) * 20, next * 20), total_pages: Math.ceil(saved.length / 20) };
+      } else {
+        const url = scope === 'search'
+          ? `${BASE_URL}/search/${type}?${new URLSearchParams({ query: term, include_adult: 'false', language: 'en-US', page: next })}`
+          : catalogUrl(provider, type, next, region, brand?.dataset.companies, scope === 'originals');
+        data = await fetchWithAuth(url);
+      }
+      if (!Array.isArray(data?.results)) throw new Error('Catalog unavailable');
+      const titles = scopedModes.includes(scope)
+        ? await availableTitles(data.results, type, provider.ids, region, () => run === generation)
+        : data.results;
       if (run !== generation) return;
-      const batch = data.results.filter(item => Number.isSafeInteger(item.id))
+      const batch = titles.filter(item => Number.isSafeInteger(item.id))
         .map(item => ({ ...item, media_type: type }));
       items[type] = [...new Map([...items[type], ...batch].map(item => [item.id, item])).values()];
       page[type] = next;
@@ -209,35 +250,59 @@ export function initProviderBrowse({ navigate, preview, play, save, search }) {
     draw();
     const failed = results.some(result => result.status === 'rejected');
     const available = Object.values(items).some(list => list.length);
-    status.textContent = failed ? 'Some titles could not load. Try again.' : available ? '' : 'No titles are available for this selection.';
+    const hasMore = types.some(type => page[type] < lastPage[type]);
+    status.textContent = failed ? 'Some titles could not load. Try again.' : available ? '' : hasMore
+      ? 'No matching titles on this page. Load more to keep looking.'
+      : 'No titles are available for this selection.';
     more.textContent = failed ? 'Retry' : 'Load more';
-    more.hidden = !types.some(type => page[type] < lastPage[type]);
+    more.hidden = !hasMore;
     more.disabled = false;
     view.setAttribute('aria-busy', 'false');
   }
 
   function reset(type = 'all', group = null) {
+    clearTimeout(searchTimer);
     generation++;
     mode = type;
     brand = group;
     page = { movie: 0, tv: 0 };
     lastPage = { movie: 500, tv: 500 };
     items = { movie: [], tv: [] };
+    library = type === 'list' ? [...userCollection] : type === 'history'
+      ? [...userHistory].sort((a, b) => new Date(b.watched_at) - new Date(a.watched_at)) : [];
     spotlight.replaceChildren();
     rows.replaceChildren();
     more.hidden = true;
+    form.hidden = type !== 'search';
+    searchButton.setAttribute('aria-pressed', String(type === 'search'));
+    listButton.setAttribute('aria-pressed', String(type === 'list'));
+    historyButton.setAttribute('aria-pressed', String(type === 'history'));
     document.getElementById('providerBrands').hidden = current !== 'disney' || type !== 'all';
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(!brand && mode === tab.dataset.providerType));
     for (const button of brands) button.setAttribute('aria-pressed', String(brand === button));
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
-    heading.textContent = group ? `${watchApps[current].name} · ${group.querySelector('img').alt}` : watchApps[current].name;
+    const name = watchApps[current].name;
+    const suffix = group ? group.querySelector('img').alt : { list: 'My List', history: 'History' }[type];
+    heading.textContent = suffix ? `${name} · ${suffix}` : name;
     window.scrollTo(0, 0);
-    void load();
+    if (type === 'search' && !searchTerm) {
+      view.setAttribute('aria-busy', 'false');
+      status.textContent = '';
+    } else {
+      void load();
+    }
+  }
+
+  function submitSearch() {
+    searchTerm = query.value.trim();
+    reset('search');
   }
 
   entry.addEventListener('click', event => {
     const app = event.target.closest('[data-watch-app]')?.dataset.watchApp;
     if (!Object.hasOwn(watchApps, app)) return;
+    query.value = '';
+    searchTerm = '';
     current = app;
     view.dataset.watchApp = app;
     document.getElementById('providerRegion').textContent = `Catalog availability in ${regionLabel}`;
@@ -246,12 +311,31 @@ export function initProviderBrowse({ navigate, preview, play, save, search }) {
     heading.focus({ preventScroll: true });
   });
   document.getElementById('providerBack').onclick = () => {
+    clearTimeout(searchTimer);
+    generation++;
     navigate('home');
     entry.querySelector(`[data-watch-app="${current}"]`)?.focus();
   };
-  document.getElementById('providerHistory').onclick = () => navigate('history');
-  document.getElementById('providerList').onclick = () => navigate('collection');
-  document.getElementById('providerSearch').onclick = search;
+  historyButton.onclick = () => reset('history');
+  listButton.onclick = () => reset('list');
+  searchButton.onclick = () => {
+    const label = `Search ${watchApps[current].name}`;
+    document.getElementById('providerSearchLabel').textContent = label;
+    query.placeholder = 'Movie or series title';
+    submitSearch();
+    query.focus({ preventScroll: true });
+  };
+  form.onsubmit = event => {
+    event.preventDefault();
+    submitSearch();
+  };
+  query.oninput = () => {
+    clearTimeout(searchTimer);
+    generation++;
+    rows.replaceChildren();
+    more.hidden = true;
+    searchTimer = setTimeout(submitSearch, 320);
+  };
   originals.onclick = () => reset('originals');
   for (const tab of view.querySelectorAll('[data-provider-type]')) tab.onclick = () => {
     if (tab.dataset.providerType !== mode || brand) reset(tab.dataset.providerType);

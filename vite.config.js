@@ -9,6 +9,7 @@ export default defineConfig(({ mode }) => {
     OMDB_API_KEY: env.OMDB_API_KEY || '',
     SUPABASE_URL: env.SUPABASE_URL || '',
     SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY || '',
+    MOVIE_DOWNLOAD_CATALOG_URL: env.MOVIE_DOWNLOAD_CATALOG_URL || '',
     APP_VERSION: packageJson.version,
     APP_PLATFORM: 'web',
     APP_ARCHITECTURE: 'browser'

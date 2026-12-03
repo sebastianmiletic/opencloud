@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { directMovieURL, videoFileType } from '../js/download-storage.js';
+import { getMovieDownloadSources, lookupMovieDownloadSources } from '../js/movie-download-sources.js';
 
 test('direct downloads accept only absolute HTTPS links without embedded credentials', () => {
   assert.equal(directMovieURL('https://media.example/movie.mp4?token=example').pathname, '/movie.mp4');
@@ -19,8 +20,7 @@ test('direct downloads require a video MIME or file extension and reject HTML an
   assert.equal(videoFileType('unknown.zip', 'application/octet-stream'), '');
 });
 
-test('verified movie sources use exact catalog IDs and descending quality', async () => {
-  const { getMovieDownloadSources } = await import('../js/movie-download-sources.js');
+test('verified movie sources use exact catalog IDs and descending quality', () => {
   for (const id of [10378, 45745, 133701]) {
     const { files } = getMovieDownloadSources(id);
     assert.ok(files.length >= 2);
@@ -31,4 +31,27 @@ test('verified movie sources use exact catalog IDs and descending quality', asyn
     }
   }
   for (const id of [157336, null, '__proto__']) assert.equal(getMovieDownloadSources(id), null);
+});
+
+test('a configured download catalog accepts only matching movies and valid file variants', async t => {
+  const base = 'https://catalog.example/movies';
+  const video = 'https://media.example/movie';
+  const creditURL = 'https://catalog.example/license';
+  let entry = { tmdbId: 42, creditURL, files: [
+    { height: 480, format: 'WebM', url: video + '.webm', bytes: 1000 },
+    { height: 2160, format: 'M3U8', url: video + '.m3u8' },
+    { height: 720, format: 'MP4', url: video + '.mp4' },
+    { height: 1080, format: 'MP4', url: 'http://media.example/movie.mp4' }
+  ] };
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(options.credentials, 'omit');
+    if (url.href !== base + '/42.json') return new Response(null, { status: 404 });
+    return Response.json(entry);
+  });
+  const sources = await lookupMovieDownloadSources(base, 42);
+  assert.deepEqual(sources.files.map(file => [file.height, file.format, file.bytes]),
+    [[720, 'MP4', null], [480, 'WebM', 1000]]);
+  entry = { ...entry, tmdbId: 99 };
+  assert.equal(await lookupMovieDownloadSources(base, 42), null);
+  assert.equal(await lookupMovieDownloadSources(base, 99), null);
 });

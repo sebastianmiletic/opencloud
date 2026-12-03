@@ -120,7 +120,7 @@
           </div>
         </div>
       </div>
-      <div class="search-popover hidden" id="searchPopover" role="search" aria-label="Search OpenCloud">
+      <div class="search-popover hidden" id="searchPopover" role="search" aria-label="Search catalog">
         <div class="search-bar">
           <div class="search-box">
             <i class="fas fa-search search-icon" aria-hidden="true"></i>
@@ -138,6 +138,7 @@
 
     <main class="main-content" id="mainContent" tabindex="-1">
       <section id="homeView" class="home-view">
+        <div class="hero-reflection" id="heroReflection" aria-hidden="true"></div>
         <div class="hero-section" id="heroSection">
           <div class="hero-viewport">
             <div class="hero-slides" id="heroSlides"></div>
@@ -347,7 +348,7 @@
         <nav class="provider-navigation" aria-label="Catalog navigation">
           <button type="button" id="providerBack" aria-label="Back to OpenCloud" title="Back to OpenCloud"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
           <button type="button" class="provider-wordmark" data-provider-type="all" aria-label="Catalog Home">
-            <img data-provider-wordmark="netflix" src="./assets/watch-apps/netflix-wordmark.png" alt="Netflix">
+            <img data-provider-wordmark="netflix" src="./assets/watch-apps/netflix-wordmark.svg" alt="Netflix">
             <img data-provider-wordmark="disney" src="./assets/watch-apps/disney/disney-plus-logo.png" alt="Disney+">
           </button>
           <div class="provider-nav-links">
@@ -358,7 +359,7 @@
             <button type="button" id="providerHistory"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>History</span></button>
             <button type="button" id="providerList"><i class="far fa-bookmark" aria-hidden="true"></i><span>My List</span></button>
           </div>
-          <button type="button" id="providerSearch" aria-label="Search OpenCloud"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
+          <button type="button" id="providerSearch" aria-label="Search catalog"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
         </nav>
         <div class="provider-main">
           <h2 id="providerTitle" class="sr-only" tabindex="-1"></h2>
@@ -390,6 +391,13 @@
                 <video src="./assets/watch-apps/disney/star-opening.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
               </button>
             </div>
+            <form class="provider-search-form" id="providerSearchForm" role="search" hidden>
+              <label for="providerQuery" id="providerSearchLabel"></label>
+              <div class="provider-search-fields">
+                <input type="search" id="providerQuery" required maxlength="100" autocomplete="off">
+                <button class="provider-action" type="submit">Search</button>
+              </div>
+            </form>
             <p id="providerStatus" role="status"></p>
             <div id="providerRows"></div>
             <button type="button" class="provider-action" id="providerLoadMore" hidden>Load more</button>

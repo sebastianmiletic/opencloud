@@ -2,7 +2,6 @@
 import { heroSlides, currentHeroIndex, setCurrentHeroIndex, setHeroSlideInterval, userCollection } from './state.js';
 import { HERO_SLIDE_DURATION, IMG_BASE } from './config.js';
 import { openPlayer } from './player.js';
-import { createHeroPreview, heroPreviewKey } from './hero-preview.js';
 import { addTitleArtwork } from './title-art.js';
 import { formatPlaybackTime } from './playback-progress.js';
 import { escapeAttribute, escapeHtml } from './utils.js';
@@ -14,10 +13,10 @@ let dotElements = [];
 let progressBar = null;
 let heroSection = null;
 let slidesContainer = null;
+let reflection = null;
 let timerStart = 0;
 let timerId = null;
 let personalSlides = [];
-let heroPreview;
 const backdropTints = new Map();
 let tintRequest = 0;
 
@@ -63,6 +62,8 @@ function updateBackdropTint(item) {
   const request = ++tintRequest;
   const home = heroSection?.closest('.home-view');
   if (!home) return;
+  const image = item ? backdropUrl(item) : '';
+  reflection.style.backgroundImage = image ? `url('${image}')` : '';
   void backdropTint(item?.backdrop_path).then(colors => {
     if (request !== tintRequest) return;
     home.style.setProperty('--hero-art-color', colors?.left || colors?.right || '');
@@ -90,9 +91,9 @@ export function initHero() {
   heroSection = document.getElementById('heroSection');
   slidesContainer = document.getElementById('heroSlides');
   progressBar = document.getElementById('heroProgressBar');
+  reflection = document.getElementById('heroReflection');
 
   if (heroSection) {
-    heroPreview = createHeroPreview(heroSection, () => displayedSlides()[currentHeroIndex], pauseHero, resumeHero);
     heroSection.addEventListener('focusin', event => {
       if (event.target.matches(':focus-visible')) pauseHero();
     });
@@ -118,7 +119,6 @@ export function renderHeroSlides(preferFirst = false) {
   const previousSlide = slideElements[currentHeroIndex];
   const previousKey = previousSlide?.dataset.titleKey;
   const currentIndex = preferFirst ? 0 : Math.max(0, items.findIndex(item => titleKey(item) === previousKey));
-  if (previousSlide?.dataset.previewKey !== heroPreviewKey(items[currentIndex])) heroPreview?.stop();
   const count = items.length;
   heroSection?.classList.toggle('has-slides', count > 0);
   if (count === 0) {
@@ -154,7 +154,6 @@ export function renderHeroSlides(preferFirst = false) {
     if (content) {
       content.addEventListener('click', (e) => {
         if (e.target.closest('.hero-actions')) return;
-        heroPreview?.stop();
         window.dispatchEvent(new CustomEvent('heroOpenModal', {
           detail: { id: item.id, type: item.media_type || 'movie' }
         }));
@@ -192,11 +191,15 @@ function titleKey(item) {
   return `${item.media_type || 'movie'}:${item.id}`;
 }
 
-function buildSlideHtml(item, index) {
+function backdropUrl(item) {
   const physicalWidth = window.innerWidth * Math.max(1, window.devicePixelRatio || 1);
   const resolution = physicalWidth >= 1100 ? 'original' : 'w1280';
-  const backdrop = /^\/[\w-]+\.(?:jpg|png|webp)$/i.test(item.backdrop_path || '')
+  return /^\/[\w-]+\.(?:jpg|png|webp)$/i.test(item.backdrop_path || '')
     ? IMG_BASE + resolution + item.backdrop_path : '';
+}
+
+function buildSlideHtml(item, index) {
+  const backdrop = backdropUrl(item);
   const title = item.title || item.name;
   const overview = item.overview || '';
   const year = (item.release_date || item.first_air_date || '').slice(0, 4);
@@ -215,8 +218,7 @@ function buildSlideHtml(item, index) {
     : `<button class="btn btn-secondary hero-collection-btn" data-index="${index}"><i class="fas fa-plus"></i> Add to Collection</button>`;
 
   return `
-    <div class="hero-slide${resume ? ' hero-slide-resume' : ''}" data-title-key="${escapeHtml(titleKey(item))}"
-      data-preview-key="${escapeAttribute(heroPreviewKey(item))}">
+    <div class="hero-slide${resume ? ' hero-slide-resume' : ''}" data-title-key="${escapeHtml(titleKey(item))}">
       <div class="hero-slide-backdrop" style="background-image: url('${backdrop}')"></div>
       <div class="hero-slide-content">
         <div class="hero-info">
@@ -231,7 +233,6 @@ function buildSlideHtml(item, index) {
           <div class="hero-actions">
             <button class="btn btn-primary hero-watch-btn" data-index="${index}" aria-label="${escapeAttribute(`${watchLabel} ${title || ''}${episode ? ', ' + episode : ''}`)}"><i class="fas fa-play" aria-hidden="true"></i> ${watchLabel}</button>
             ${colBtnHtml}
-            <button type="button" class="btn btn-secondary hero-trailer-btn" aria-label="Trailer preview" aria-pressed="false" title="Trailer preview"><i class="fas fa-film" aria-hidden="true"></i></button>
           </div>
           ${progress > 0 ? `<div class="hero-resume-progress" aria-label="${Math.floor(progress)} percent watched" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(progress)}"><span style="width:${progress}%"></span></div>` : ''}
         </div>
@@ -242,7 +243,7 @@ function buildSlideHtml(item, index) {
 function startHeroTimer() {
   stopHeroTimer();
   if (displayedSlides().length < 2 || document.body.classList.contains('player-active') ||
-      heroSection?.matches(':has(:focus-visible), .has-pinned-preview')) return;
+      heroSection?.matches(':has(:focus-visible)')) return;
   timerStart = Date.now();
   if (progressBar) {
     progressBar.style.transition = 'none';
@@ -287,7 +288,6 @@ export function nextHeroSlide() {
 function goToSlide(index) {
   if (!slideElements[index] || index === currentHeroIndex) return;
 
-  heroPreview?.stop();
   clearTimeout(transitionTimer);
   slideElements.forEach(slide => slide.classList.remove('is-entering', 'is-leaving'));
   const previous = slideElements[currentHeroIndex];
@@ -314,8 +314,6 @@ function updateSlideAccess(activeIndex) {
     const active = i === activeIndex;
     slide.classList.toggle('is-active', active);
     slide.setAttribute('aria-hidden', String(!active));
-    slide.querySelector('.hero-trailer-btn')?.setAttribute('aria-pressed',
-      String(active && heroSection?.classList.contains('has-preview')));
     slide.querySelectorAll('button').forEach(button => {
       button.tabIndex = active ? 0 : -1;
     });

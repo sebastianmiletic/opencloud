@@ -2,7 +2,7 @@ import { getCurrentAuthUser } from './auth.js';
 import { IMG_BASE } from './config.js';
 import { deleteMovieDownload, listMovieDownloads, movieDownloadFile, saveMovieDownload } from './download-storage.js';
 import { showConfirm, showToast } from './utils.js';
-import { getMovieDownloadSources } from './movie-download-sources.js';
+import { getMovieDownloadSources, lookupMovieDownloadSources } from './movie-download-sources.js';
 
 const byId = id => document.getElementById(id);
 const accountId = () => getCurrentAuthUser()?.id;
@@ -10,6 +10,7 @@ let selected;
 let anchor;
 let active;
 let playerURL;
+let sourceLookup;
 let renderRun = 0;
 let initialized = false;
 
@@ -34,6 +35,8 @@ function selectSource(mode) {
 export function closeMovieDownload(restoreFocus = false) {
   const panel = byId('downloadDialog');
   if (!panel || panel.hidden) return false;
+  sourceLookup?.abort();
+  sourceLookup = null;
   panel.hidden = true;
   anchor?.setAttribute('aria-expanded', 'false');
   if (restoreFocus && anchor?.getClientRects().length) anchor.focus({ preventScroll: true });
@@ -60,11 +63,11 @@ function placeDropdown() {
   panel.style.top = `${openAbove ? rect.top - gap - panel.offsetHeight : rect.bottom + gap}px`;
 }
 
-function renderVersions(movie) {
-  const sources = getMovieDownloadSources(movie?.id);
+function renderVersions(sources, message, openFallback) {
   byId('downloadVersions').hidden = !sources;
-  byId('downloadUnavailable').hidden = !movie || Boolean(sources);
-  byId('downloadOtherSources').open = !sources;
+  byId('downloadUnavailable').hidden = !message || Boolean(sources);
+  byId('downloadUnavailable').textContent = message || '';
+  if (openFallback) byId('downloadOtherSources').open = !sources;
   const list = byId('downloadVersionList');
   list.replaceChildren();
   if (!sources) return;
@@ -76,13 +79,43 @@ function renderVersions(movie) {
     button.classList.add('download-version');
     button.setAttribute('aria-label', `Download ${file.height}p ${file.format}`);
     const details = document.createElement('span');
-    details.textContent = `${file.format} · ${formatSize(file.bytes)}`;
+    details.textContent = file.bytes ? `${file.format} · ${formatSize(file.bytes)}` : file.format;
     const icon = document.createElement('i');
     icon.className = 'fas fa-download';
     icon.setAttribute('aria-hidden', 'true');
     button.append(details, icon);
     list.append(button);
   }
+}
+
+function lookupVersions(movie) {
+  const builtIn = getMovieDownloadSources(movie?.id);
+  const empty = 'No direct download is listed for this title.';
+  const catalog = window.ENV?.MOVIE_DOWNLOAD_CATALOG_URL;
+  if (builtIn || !catalog || !Number.isSafeInteger(movie?.id)) {
+    renderVersions(builtIn, movie && empty, true);
+    return;
+  }
+  const lookup = new AbortController();
+  sourceLookup = lookup;
+  byId('downloadOtherSources').open = false;
+  renderVersions(null, 'Checking for available files…', false);
+  const timeout = setTimeout(() => lookup.abort(), 6000);
+  void lookupMovieDownloadSources(catalog, movie.id, { signal: lookup.signal })
+    .then(sources => {
+      if (sourceLookup !== lookup) return;
+      renderVersions(sources, empty, !sources);
+    })
+    .catch(() => {
+      if (sourceLookup === lookup) renderVersions(null, 'Could not check for files. Reopen the menu to retry.', true);
+    })
+    .finally(() => {
+      clearTimeout(timeout);
+      if (sourceLookup === lookup) {
+        sourceLookup = null;
+        placeDropdown();
+      }
+    });
 }
 
 export function openMovieDownload(movie, trigger) {
@@ -104,12 +137,13 @@ export function openMovieDownload(movie, trigger) {
     byId('downloadFile').value = '';
     byId('downloadProgress').hidden = true;
     selectSource('link');
-    renderVersions(movie);
+    lookupVersions(movie);
   }
   panel.hidden = false;
   anchor.setAttribute('aria-expanded', 'true');
   placeDropdown();
-  (active ? byId('downloadCancel') : panel.querySelector('.download-version') || byId('downloadLink'))
+  (active ? byId('downloadCancel') : panel.querySelector('.download-version') ||
+    (sourceLookup ? panel.querySelector('summary') : byId('downloadLink')))
     .focus({ preventScroll: true });
 }
 

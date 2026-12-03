@@ -1,3 +1,5 @@
+import { directMovieURL, videoFileType } from './download-storage.js';
+
 const bbb = 'Big_Buck_Bunny_4K.webm';
 const sintel = 'Sintel_movie_4K.webm';
 const steel = 'Tears_of_Steel_in_4k_-_Official_Blender_Foundation_release.webm';
@@ -39,4 +41,35 @@ export function getMovieDownloadSources(id) {
       url: 'https://upload.wikimedia.org/wikipedia/commons/transcoded/' + path
     }))
   };
+}
+
+export async function lookupMovieDownloadSources(baseURL, movieId, { signal } = {}) {
+  if (!baseURL || !Number.isSafeInteger(movieId) || movieId < 1) return null;
+  const base = directMovieURL(baseURL);
+  base.pathname = `${base.pathname.replace(/\/$/, '')}/${movieId}.json`;
+  base.search = '';
+  base.hash = '';
+  const response = await fetch(base, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+  if (response.status === 404 || response.status === 204) return null;
+  if (!response.ok) throw new Error('Movie download catalog unavailable');
+  const entry = await response.json();
+  if (entry?.tmdbId !== movieId || !Array.isArray(entry.files)) return null;
+  let creditURL;
+  try { creditURL = directMovieURL(entry.creditURL).href; }
+  catch { return null; }
+  const files = [];
+  for (const file of entry.files.slice(0, 20)) {
+    if (!Number.isSafeInteger(file?.height) || file.height < 1 || typeof file.format !== 'string') continue;
+    const format = file.format.trim();
+    if (!videoFileType(`file.${format}`)) continue;
+    let url;
+    try { url = directMovieURL(file.url).href; }
+    catch { continue; }
+    if (files.some(item => item.url === url)) continue;
+    files.push({ height: file.height, format, url,
+      bytes: Number.isSafeInteger(file.bytes) && file.bytes > 0 ? file.bytes : null });
+  }
+  files.sort((a, b) => b.height - a.height);
+  return files.length ? { files, creditURL, credit: typeof entry.credit === 'string'
+    ? entry.credit.trim().slice(0, 160) || 'Source and license' : 'Source and license' } : null;
 }

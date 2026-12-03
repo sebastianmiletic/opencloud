@@ -215,8 +215,7 @@ export function initNav() {
     navigate: navigateToTab,
     preview: openItemModal,
     play: openPlayer,
-    save: addToUserCollection,
-    search: () => searchToggle?.click()
+    save: addToUserCollection
   });
   const header = document.querySelector('.main-header');
   const nav = header.querySelector('.main-nav');

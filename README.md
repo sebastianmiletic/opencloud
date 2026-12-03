@@ -12,10 +12,28 @@ The browser version is available at **[opencloud-web.onrender.com](https://openc
 
 ## What’s in OpenCloud
 
-- **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Hover and hold for an available trailer or episode intro. Continue Watching shows the season and episode and restores your saved position.
+- **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Continue Watching shows the season and episode and restores your saved position.
 - **Search** updates the page as you type, with artwork for matching movies and TV shows and results for upcoming or live football fixtures.
+- **Watch by App** browses Netflix and Disney+ availability for your region, including service-specific search and saved titles.
 - **My Collection** organizes saved titles into folders, with a featured tile and quick actions on hover or keyboard focus.
 - **Sports** has live and upcoming fixtures, league standings, and ESPN highlights that play in the app. Live streams start with sound enabled when the browser permits it. See [Sports coverage and playback](docs/sports.md).
+
+### Movie downloads
+
+Available movie files appear under the download icon and are saved to **My Collection → Downloaded Movies** on the current device. You can also add a direct HTTPS video link or a local file.
+
+To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the public HTTPS base URL of your download catalog. Serve one JSON document at `/<TMDB movie ID>.json` for each movie, using the format below. Return HTTP 404 for unlisted titles. Both the catalog and the file host must allow browser requests from the OpenCloud origin via CORS.
+
+```json
+{
+  "tmdbId": 10378,
+  "credit": "Blender Foundation · CC BY 3.0",
+  "creditURL": "https://example.com/licenses/big-buck-bunny",
+  "files": [
+    { "height": 720, "format": "WebM", "bytes": 168474034, "url": "https://example.com/movies/big-buck-bunny-720.webm" }
+  ]
+}
+```
 
 ## Screenshots
 

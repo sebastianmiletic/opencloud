@@ -13,6 +13,7 @@ const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 't
 export function publicConfig(env, version) {
   return { TMDB_API_BASE: '/api/tmdb', OMDB_API_BASE: '/api/omdb',
     SUPABASE_URL: env.SUPABASE_URL || '', SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY || '',
+    MOVIE_DOWNLOAD_CATALOG_URL: env.MOVIE_DOWNLOAD_CATALOG_URL || '',
     APP_VERSION: version, APP_PLATFORM: 'web', APP_ARCHITECTURE: 'browser',
     ...(env.RENDER === 'true' && env.IS_PULL_REQUEST !== 'true' && env.RENDER_EXTERNAL_URL
       ? { WHATS_NEW_ORIGIN: env.RENDER_EXTERNAL_URL } : {}) };

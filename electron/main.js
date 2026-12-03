@@ -39,8 +39,6 @@ function shouldAllowUrl(urlStr) {
   try {
     const parsed = new URL(urlStr);
     if (isAppUrl(urlStr)) return true;
-    if (parsed.protocol === 'https:' && parsed.hostname === 'www.youtube-nocookie.com' &&
-        /^\/embed\/[\w-]{11}$/.test(parsed.pathname)) return true;
     if (parsed.protocol === 'https:' && ALLOWED_HOSTS.has(parsed.hostname)) return true;
     return false;
   } catch {

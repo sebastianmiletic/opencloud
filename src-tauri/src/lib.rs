@@ -321,11 +321,6 @@ fn is_allowed_navigation(url: &Url) -> bool {
     if is_app_url(url) {
         return true;
     }
-    if url.scheme() == "https" && url.host_str() == Some("www.youtube-nocookie.com") {
-        return url.path().strip_prefix("/embed/").is_some_and(|id| {
-            id.len() == 11 && id.bytes().all(|value| value.is_ascii_alphanumeric() || matches!(value, b'_' | b'-'))
-        });
-    }
     is_provider_host(url.host_str())
         || matches!(
             url.host_str(),
@@ -862,7 +857,7 @@ mod tests {
         assert!(!is_allowed_navigation(
             &Url::parse("https://ads.example.invalid/redirect").unwrap()
         ));
-        assert!(is_allowed_navigation(
+        assert!(!is_allowed_navigation(
             &Url::parse("https://www.youtube-nocookie.com/embed/maP_Kyy3DCA?autoplay=1").unwrap()
         ));
         assert!(!is_allowed_navigation(
