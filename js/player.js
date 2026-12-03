@@ -1322,7 +1322,10 @@ function loadPlayerIframe() {
   const blocker = getBlockerSettings();
   if (blocker.enabled && (blocker.blockAllTabs || blocker.blockAllWindows)) {
     const crossOrigin = new URL(playerSrc, window.location.href).origin !== window.location.origin;
-    nextFrame.setAttribute('sandbox', `allow-scripts allow-forms allow-presentation${crossOrigin ? ' allow-same-origin' : ''}`);
+    const permissions = ['allow-scripts', 'allow-forms'];
+    if (crossOrigin) permissions.push('allow-same-origin');
+    if (nextFrame.sandbox.supports('allow-presentation')) permissions.push('allow-presentation');
+    nextFrame.setAttribute('sandbox', permissions.join(' '));
   }
   nextFrame.src = playerSrc;
   playerFrame = nextFrame;
