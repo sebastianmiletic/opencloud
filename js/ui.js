@@ -211,7 +211,13 @@ export function initNav() {
   initLiveGames();
   initMovieDownloads();
   initShelfScrolling();
-  initProviderBrowse({ navigate: navigateToTab, renderLead: renderCatalogLead, renderRow: renderCategoryRow });
+  initProviderBrowse({
+    navigate: navigateToTab,
+    preview: openItemModal,
+    play: openPlayer,
+    save: addToUserCollection,
+    search: () => searchToggle?.click()
+  });
   const header = document.querySelector('.main-header');
   const nav = header.querySelector('.main-nav');
   requestAnimationFrame(updateActiveNav);

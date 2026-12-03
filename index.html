@@ -344,27 +344,58 @@
       </section>
 
       <section class="provider-view hidden" id="providerView" aria-labelledby="providerTitle">
-        <header class="provider-view-header">
-          <button type="button" id="providerBack" class="header-icon-btn" aria-label="Back to Watch By App"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
-          <h2 id="providerTitle" tabindex="-1"></h2>
-          <span id="providerRegion"></span>
-        </header>
-        <div class="provider-browse-types" role="group" aria-label="Title type">
-          <button type="button" data-provider-type="all" aria-pressed="true">All titles</button>
-          <button type="button" data-provider-type="movie" aria-pressed="false">Movies</button>
-          <button type="button" data-provider-type="tv" aria-pressed="false">TV shows</button>
+        <nav class="provider-navigation" aria-label="Catalog navigation">
+          <button type="button" id="providerBack" aria-label="Back to OpenCloud" title="Back to OpenCloud"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+          <button type="button" class="provider-wordmark" data-provider-type="all" aria-label="Catalog Home">
+            <img data-provider-wordmark="netflix" src="./assets/watch-apps/netflix-wordmark.png" alt="Netflix">
+            <img data-provider-wordmark="disney" src="./assets/watch-apps/disney/disney-plus-logo.png" alt="Disney+">
+          </button>
+          <div class="provider-nav-links">
+            <button type="button" data-provider-type="all" aria-pressed="true"><i class="fas fa-house" aria-hidden="true"></i><span>Home</span></button>
+            <button type="button" data-provider-type="tv" aria-pressed="false"><i class="fas fa-tv" aria-hidden="true"></i><span>Series</span></button>
+            <button type="button" data-provider-type="movie" aria-pressed="false"><i class="fas fa-film" aria-hidden="true"></i><span>Movies</span></button>
+            <button type="button" id="providerOriginals"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Originals</span></button>
+            <button type="button" id="providerHistory"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>History</span></button>
+            <button type="button" id="providerList"><i class="far fa-bookmark" aria-hidden="true"></i><span>My List</span></button>
+          </div>
+          <button type="button" id="providerSearch" aria-label="Search OpenCloud"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
+        </nav>
+        <div class="provider-main">
+          <h2 id="providerTitle" class="sr-only" tabindex="-1"></h2>
+          <div id="providerSpotlight"></div>
+          <div class="provider-shelves">
+            <div id="providerBrands" class="provider-brands" role="group" aria-label="Disney+ brands">
+              <button type="button" class="provider-brand" data-provider-brand="disney" data-companies="2|6125" aria-pressed="false">
+                <img src="./assets/watch-apps/disney/disney-logo.png" alt="Disney" loading="lazy">
+                <video src="./assets/watch-apps/disney/disney-opening.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
+              </button>
+              <button type="button" class="provider-brand" data-provider-brand="pixar" data-companies="3" aria-pressed="false">
+                <img src="./assets/watch-apps/disney/pixar-logo.png" alt="Pixar" loading="lazy">
+                <video src="./assets/watch-apps/disney/pixar-opening.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
+              </button>
+              <button type="button" class="provider-brand" data-provider-brand="marvel" data-companies="420" aria-pressed="false">
+                <img src="./assets/watch-apps/disney/marvel-logo.png" alt="Marvel" loading="lazy">
+                <video src="./assets/watch-apps/disney/marvel-opening.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
+              </button>
+              <button type="button" class="provider-brand" data-provider-brand="starwars" data-companies="1" aria-pressed="false">
+                <img src="./assets/watch-apps/disney/starwars-logo.png" alt="Star Wars" loading="lazy">
+                <video src="./assets/watch-apps/disney/starwars-opening.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
+              </button>
+              <button type="button" class="provider-brand" data-provider-brand="national-geographic" data-companies="7521|189457" aria-pressed="false">
+                <img src="./assets/watch-apps/disney/national-geographic-logo.png" alt="National Geographic" loading="lazy">
+                <video src="./assets/watch-apps/disney/national-geographic-opening.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
+              </button>
+              <button type="button" class="provider-brand" data-provider-brand="star" data-companies="127928|127929" aria-pressed="false">
+                <img src="./assets/watch-apps/disney/star-logo.png" alt="Star" loading="lazy">
+                <video src="./assets/watch-apps/disney/star-opening.mp4" preload="none" muted loop playsinline aria-hidden="true"></video>
+              </button>
+            </div>
+            <p id="providerStatus" role="status"></p>
+            <div id="providerRows"></div>
+            <button type="button" class="provider-action" id="providerLoadMore" hidden>Load more</button>
+            <p class="provider-region" id="providerRegion"></p>
+          </div>
         </div>
-        <div id="providerSpotlight"></div>
-        <p id="providerStatus" role="status"></p>
-        <section class="category-section" id="providerMovies" hidden aria-labelledby="providerMovieTitle">
-          <div class="category-header"><h3 id="providerMovieTitle">Movies</h3></div>
-          <div class="category-row" id="providerMovieRow"></div>
-        </section>
-        <section class="category-section" id="providerSeries" hidden aria-labelledby="providerSeriesTitle">
-          <div class="category-header"><h3 id="providerSeriesTitle">TV shows</h3></div>
-          <div class="category-row" id="providerSeriesRow"></div>
-        </section>
-        <button type="button" class="btn btn-secondary" id="providerLoadMore" hidden>Load more</button>
       </section>
 
       <section id="searchView" class="search-view hidden">
