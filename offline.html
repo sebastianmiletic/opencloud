@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>OpenCloud Offline</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #101217; color: #eef1f7; }
+    body { width: min(48rem, calc(100% - 2rem)); margin: 2rem auto; }
+    header { display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    a { color: #bfd3f8; }
+    video { display: block; width: 100%; max-height: 65vh; margin-block: 1rem; }
+    [hidden] { display: none; }
+    ul { list-style: none; padding: 0; }
+    button { width: 100%; padding: .85rem; margin: .28rem 0; text-align: start; color: inherit; background: #20242d; border: 1px solid #3d4453; border-radius: .65rem; font: inherit; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <header><h1>Downloaded Movies</h1><a href="/">Open OpenCloud</a></header>
+  <p id="offlineStatus" role="status">Opening downloads…</p>
+  <video id="offlineVideo" controls playsinline hidden></video>
+  <ul id="offlineTitles"></ul>
+  <script type="module" src="/js/offline-downloads.js"></script>
+</body>
+</html>

@@ -19,12 +19,14 @@ import { openPlayer } from './player.js';
 import { renderHeroSlides, setPersonalHeroSlides } from './hero.js';
 import { titleArtworkReady } from './title-art.js';
 import { setDisclosure, setAccountMenu } from './accessibility.js';
-import { getSavedPlaybackDuration, getSavedPlaybackSeconds, selectEpisodeCheckpoint, episodeProgressKey, isEpisodeComplete, isMovieComplete, isMovieFiledAsWatched, isRecentMovieCheckpoint, formatPlaybackTime } from './playback-progress.js';
+import { getSavedPlaybackDuration, getSavedPlaybackSeconds, selectEpisodeCheckpoint, episodeProgressKey, isEpisodeComplete, isMovieComplete, isMovieFiledAsWatched, isRecentMovieCheckpoint, hasWatchedMovieMinimum, formatPlaybackTime } from './playback-progress.js';
+import { initHomeLayout } from './home-layout.js';
+import { rankSearchTitles } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
-import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads } from './movie-downloads.js';
+import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads, updateDownloadTrigger } from './movie-downloads.js';
 import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 
@@ -211,6 +213,11 @@ export function initNav() {
   initLiveGames();
   initMovieDownloads();
   initShelfScrolling();
+  initHomeLayout(() => {
+    const settings = document.getElementById('settingsModal');
+    if (settings && !settings.classList.contains('hidden')) document.getElementById('settingsClose').click();
+    if (currentTab !== 'home') navigateToTab('home');
+  });
   initProviderBrowse({
     navigate: navigateToTab,
     preview: openItemModal,
@@ -378,12 +385,33 @@ function restoreSearchOrigin() {
   requestAnimationFrame(() => window.scrollTo(0, origin.scrollY));
 }
 
+let searchMotion;
+function animateSearch(open) {
+  searchMotion?.cancel();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !searchPopover.animate) {
+    searchPopover.classList.toggle('hidden', !open);
+    return;
+  }
+  const frames = [{ opacity: 0, transform: 'translate(-50%, -0.35rem) scale(.98)' },
+    { opacity: 1, transform: 'translateX(-50%) scale(1)' }];
+  const motion = searchPopover.animate(open ? frames : frames.reverse(),
+    { duration: open ? 200 : 150, easing: 'ease-out', fill: 'forwards' });
+  searchMotion = motion;
+  motion.onfinish = () => {
+    if (searchMotion !== motion) return;
+    searchPopover.classList.toggle('hidden', !open);
+    searchMotion = null;
+    motion.cancel();
+  };
+}
+
 function closeSearch(restoreFocus = false) {
-  if (!searchPopover || searchPopover.classList.contains('hidden')) return;
+  if (!searchPopover || searchToggle.getAttribute('aria-expanded') !== 'true') return;
   cancelSearchQuery();
   searchInput.value = '';
   clearSearchBtn?.classList.add('hidden');
-  searchPopover.classList.add('hidden');
+  animateSearch(false);
+  searchPopover.inert = true;
   searchToggle.setAttribute('aria-expanded', 'false');
   searchToggle.closest('.main-header')?.classList.remove('search-open');
   if (restoreFocus) {
@@ -392,6 +420,8 @@ function closeSearch(restoreFocus = false) {
   } else {
     liveSearchOrigin = null;
     searchView?.classList.remove('live-search-view');
+    renderPeople([]);
+    searchGrid?.classList.remove('hidden');
   }
   searchGrid?.setAttribute('aria-busy', 'false');
 }
@@ -400,6 +430,8 @@ function updateLiveSearch(query) {
   cancelSearchQuery();
   clearSearchBtn?.classList.toggle('hidden', !query);
   if (!query) {
+    renderPeople([]);
+    searchGrid?.classList.remove('hidden');
     restoreSearchOrigin();
     return;
   }
@@ -417,6 +449,8 @@ function updateLiveSearch(query) {
   }
 
   _searchGalleryGames = [];
+  renderPeople([]);
+  searchGrid.classList.remove('hidden');
   setSearchGalleryResults([]);
   setSearchGalleryQuery(query);
   gameSearchSection?.classList.add('hidden');
@@ -436,20 +470,22 @@ export function initSearch() {
   if (!searchInput || !searchToggle || !searchPopover) return;
 
   searchToggle.addEventListener('click', () => {
-    if (!searchPopover.classList.contains('hidden')) {
+    if (searchToggle.getAttribute('aria-expanded') === 'true') {
       closeSearch(true);
       return;
     }
     setAccountMenu(false);
     searchPopover.classList.remove('hidden');
+    searchPopover.inert = false;
+    animateSearch(true);
     searchToggle.closest('.main-header')?.classList.add('search-open');
     searchToggle.setAttribute('aria-expanded', 'true');
     searchInput.focus();
   });
   document.getElementById('closeSearch')?.addEventListener('click', () => closeSearch(true));
   document.addEventListener('keydown', event => {
-    if (event.key !== 'Escape' || searchPopover.classList.contains('hidden') ||
-        document.querySelector('.modal:not(.hidden), .player-overlay:not(.hidden)')) return;
+    if (event.key !== 'Escape' || searchPopover.inert || searchPopover.classList.contains('hidden') ||
+        document.querySelector('.modal:not(.hidden), .player-overlay:not(.hidden), dialog[open]')) return;
     event.preventDefault();
     event.stopImmediatePropagation();
     closeSearch(true);
@@ -535,6 +571,7 @@ function streamSearch(query, isCurrent, update) {
   const sources = [
     ['movie', searchCatalog('movie', query)],
     ['tv', searchCatalog('tv', query)],
+    ['person', searchCatalog('person', query)],
     ['games', searchLiveGames(query, { isCurrent, onUpdate: items => report('games', items, false, false) })]
   ];
 
@@ -546,6 +583,7 @@ function streamSearch(query, isCurrent, update) {
     update({
       titles,
       games: parts.get('games')?.items || [],
+      people: parts.get('person')?.items || [],
       pending: [...parts.values()].filter(part => part.complete).length < sources.length,
       failed: [...parts.values()].some(part => part.failed),
       changed: key
@@ -572,25 +610,92 @@ function gameSearchTiming(match) {
 }
 
 function searchTMDBGallery(query, generation) {
-  streamSearch(query, () => generation === _searchGeneration, ({ titles, games, pending, failed, changed }) => {
-    if (pending && !titles.length && !games.length) return;
+  streamSearch(query, () => generation === _searchGeneration, ({ titles, games, people, pending, failed, changed }) => {
+    if (pending && !titles.length && !games.length && !people.length) return;
+    renderPeople(people);
+    searchGrid.classList.toggle('hidden', !titles.length && people.length > 0);
     searchGrid.setAttribute('aria-busy', 'false');
     const existingTitles = searchGalleryResults.length;
     _searchGalleryGames = games;
-    if (changed === 'games' && existingTitles && titles.length === existingTitles) {
+    if ((changed === 'games' || changed === 'person') && existingTitles && titles.length === existingTitles) {
       renderGameSearchGallery(games);
       titleSearchHeading?.classList.toggle('hidden', !games.length);
       const total = titles.length + games.length;
-      searchResultCount.textContent = `${total} result${total === 1 ? '' : 's'}`;
+      searchResultCount.textContent = `${total + people.length} results`;
       return;
     }
     setSearchGalleryResults(titles);
     setSearchGalleryQuery(query);
     renderSearchGallery(titles, query);
-    if (failed && !pending && !titles.length && !games.length) {
+    const total = titles.length + games.length + people.length;
+    searchResultCount.textContent = `${total} result${total === 1 ? '' : 's'}`;
+    if (failed && !pending && !titles.length && !games.length && !people.length) {
       searchGrid.innerHTML = '<div class="search-loading" role="status">Some search sources are unavailable. Try again.</div>';
     }
   });
+}
+
+function renderPeople(people) {
+  const section = document.getElementById('peopleResults');
+  section.hidden = !people.length;
+  section.querySelector('.category-row').replaceChildren(...people.slice(0, 20).map(person => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'person-card';
+    if (person.profile_path) {
+      const portrait = document.createElement('img');
+      portrait.src = IMG_BASE + 'w185' + person.profile_path;
+      portrait.alt = '';
+      portrait.loading = 'lazy';
+      button.append(portrait);
+    }
+    const name = document.createElement('span');
+    name.textContent = person.name;
+    button.append(name);
+    button.onclick = () => void openPerson(person.id);
+    return button;
+  }));
+}
+
+let personRun = 0;
+async function openPerson(id) {
+  const run = ++personRun;
+  const dialog = document.getElementById('personDialog');
+  const body = document.getElementById('personDetails');
+  body.textContent = 'Loading profile…';
+  if (!dialog.open) dialog.showModal();
+  try {
+    const person = await fetchWithAuth(`${BASE_URL}/person/${id}?language=en-US&append_to_response=combined_credits`);
+    if (!dialog.open || run !== personRun) return;
+    const heading = document.createElement('h2');
+    heading.textContent = person.name;
+    const lead = document.createElement('div');
+    lead.className = 'person-profile-heading';
+    if (/^\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(person.profile_path || '')) {
+      const portrait = document.createElement('img');
+      portrait.src = IMG_BASE + 'w185' + person.profile_path;
+      portrait.alt = '';
+      lead.append(portrait);
+    }
+    lead.append(heading);
+    const bio = document.createElement('p');
+    bio.textContent = [person.known_for_department, person.biography].filter(Boolean).join('\n\n');
+    const credits = document.createElement('div');
+    credits.className = 'person-credits';
+    const unique = new Map((person.combined_credits?.cast || []).filter(item => ['movie', 'tv'].includes(item.media_type))
+      .sort((a, b) => (b.popularity || 0) - (a.popularity || 0)).map(item => [`${item.media_type}:${item.id}`, item]));
+    for (const item of [...unique.values()].slice(0, 40)) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'btn btn-secondary';
+      button.textContent = item.title || item.name;
+      button.onclick = () => { dialog.close(); void openItemModal(item.id, item.media_type); };
+      credits.append(button);
+    }
+    body.replaceChildren(lead, bio, credits);
+  } catch {
+    if (run === personRun) body.textContent = 'This profile could not load.';
+  }
 }
 
 function renderGameSearchGallery(games) {
@@ -1088,26 +1193,22 @@ function renderCatalogLead(container, item) {
       <span class="catalog-lead-action">View details <i class="fas fa-chevron-right" aria-hidden="true"></i></span>
     </span>
   </button>`;
+  const artwork = container.querySelector('img');
+  artwork?.addEventListener('error', () => {
+    if (item.backdrop_path && item.poster_path) artwork.src = IMG_BASE + 'w500' + item.poster_path;
+    else artwork.remove();
+  }, { once: true });
   container.firstElementChild.addEventListener('click', () => openItemModal(Number(item.id), item.media_type));
-}
-
-function rankSearchTitles(results, query) {
-  const normalize = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu, '')
-    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
-  const term = normalize(query);
-  const relevance = item => {
-    const title = normalize(item.title || item.name);
-    if (title === term) return 3;
-    if (title.startsWith(term + ' ')) return 2;
-    return title.includes(term) ? 1 : 0;
-  };
-  return [...results].sort((a, b) => relevance(b) - relevance(a) || (b.popularity || 0) - (a.popularity || 0));
 }
 
 function renderSearchGallery(results, query, customTitle = null) {
   if (!searchGrid) return;
   if (!query || customTitle) _searchGalleryGames = [];
   const live = searchView.classList.contains('live-search-view');
+  if (!live) {
+    renderPeople([]);
+    searchGrid.classList.remove('hidden');
+  }
   const filtered = live ? rankSearchTitles(results, query) : applySearchFilters(results, query);
   searchLead.replaceChildren();
   searchLead.hidden = !live || !filtered.length;
@@ -1319,7 +1420,7 @@ export async function loadContinueWatching() {
       items.push({ id, type: 'tv', row, series, updatedAt });
     }
     const movie = row.episodes?.movie || (row.mediaType === 'movie' ? row : null);
-    if (!hidden?.movie && movie && getSavedPlaybackSeconds(row, 'movie') > 0 &&
+    if (!hidden?.movie && hasWatchedMovieMinimum(movie) &&
         !isMovieComplete(movie) && !isMovieFiledAsWatched(savedMovies.get(id), movie) && isRecentMovieCheckpoint(movie)) {
       items.push({ id, type: 'movie', row, updatedAt: movie.updated_at });
     }
@@ -1369,7 +1470,7 @@ export async function loadContinueWatching() {
   }
   if (generation !== continueWatchingGeneration) return;
   section.classList.toggle('hidden', !items.length);
-  container.innerHTML = items.slice(0, 12).map(({ id, type, title, backdrop, next, episodeName, seconds, duration }) => {
+  container.innerHTML = items.slice(0, 12).map(({ id, type, title, backdrop, next, episodeName, seconds, duration }, index) => {
     const isNext = next.advanced && !seconds;
     const episode = type === 'tv' ? `Season ${next.season} · Episode ${next.episode}` : 'Movie';
     const shortEpisode = type === 'tv' ? `S${next.season} E${next.episode}` : 'Movie';
@@ -1381,7 +1482,7 @@ export async function loadContinueWatching() {
     const action = isNext ? 'Play next episode' : 'Resume';
     const access = [`${action} ${title}`, episode, episodeName, time && `at ${time}`, time && state]
       .filter(Boolean).join(', ');
-    return `<button class="up-next-card" type="button" data-id="${escapeAttribute(id)}" data-type="${type}"
+    return `<button class="up-next-card" type="button" data-default-order="${index}" data-id="${escapeAttribute(id)}" data-type="${type}"
       data-season="${next.season || ''}" data-episode="${next.episode || ''}"
       aria-label="${escapeAttribute(access)}">
       <span class="up-next-art"${backdrop ? ` style="background-image:url('${escapeAttribute(IMG_BASE + 'w780' + backdrop)}')"` : ''}>
@@ -1562,8 +1663,10 @@ export async function openItemModal(id, type) {
     }
 
     const download = document.getElementById('modalDownloadBtn');
-    download.classList.toggle('hidden', type !== 'movie');
-    download.onclick = type === 'movie' ? event => openMovieDownload({ id, title, poster: data.poster_path }, event.currentTarget) : null;
+    const downloadable = { id, type, title, poster: data.poster_path, seasons: data.seasons };
+    download.classList.toggle('hidden', !['movie', 'tv'].includes(type));
+    updateDownloadTrigger(downloadable, download);
+    download.onclick = event => openMovieDownload(downloadable, event.currentTarget);
     const watchBtn = document.getElementById('modalWatchBtn');
     const colBtn = document.getElementById('modalCollectionBtn');
     const removeBtn = document.getElementById('modalRemoveBtn');
@@ -1813,6 +1916,8 @@ async function removeFromUserCollection(id, type) {
 }
 
 /* Collection rendering */
+const downloadsFolder = Symbol('downloads');
+
 export function renderUserCollection() {
   if (!collectionGrid) return;
   const sorted = [...userCollection].sort((a, b) => new Date(b.added_at) - new Date(a.added_at));
@@ -1824,7 +1929,9 @@ export function renderUserCollection() {
     const customFolders = userFolders.filter(f => f);
     const allTabs = ['All', ...customFolders];
 
-    let tabsHtml = allTabs.map(folder => {
+    const isDownloads = _collectionFolder === downloadsFolder;
+    let tabsHtml = `<button type="button" class="folder-tab${isDownloads ? ' active' : ''}" id="downloadFolder" aria-pressed="${isDownloads}">
+      <i class="fas fa-folder" aria-hidden="true"></i> Downloaded Movies</button>` + allTabs.map(folder => {
       const isActive = (_collectionFolder === folder) || (folder === 'All' && !_collectionFolder);
       const count = folder === 'All'
         ? sorted.length
@@ -1845,6 +1952,11 @@ export function renderUserCollection() {
     }
 
     folderTabsEl.innerHTML = tabsHtml;
+    document.getElementById('downloadFolder').onclick = () => {
+      _collectionFolder = downloadsFolder;
+      renderUserCollection();
+      document.getElementById('downloadFolder').focus();
+    };
 
     folderTabsEl.querySelectorAll('.folder-tab[data-folder]').forEach(tab => {
       tab.addEventListener('click', () => {
@@ -1880,6 +1992,14 @@ export function renderUserCollection() {
     }
   }
 
+  const showDownloads = _collectionFolder === downloadsFolder;
+  document.getElementById('downloadsFolderContent').hidden = !showDownloads;
+  collectionGrid.classList.toggle('hidden', showDownloads);
+  if (showDownloads) {
+    document.getElementById('collectionTitleCount').textContent = 'Downloads saved on this device';
+    void renderMovieDownloads();
+    return;
+  }
   // Filter by selected folder
   const filtered = _collectionFolder
     ? sorted.filter(item => item.folder === _collectionFolder)

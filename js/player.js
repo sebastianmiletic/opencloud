@@ -1,4 +1,5 @@
 /** Player Overlay & Episode Picker */
+import { getBlockerSettings } from './blocker.js';
 import { resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
@@ -1318,6 +1319,11 @@ function loadPlayerIframe() {
   nextFrame.allowFullscreen = true;
   nextFrame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
   nextFrame.setAttribute('fetchpriority', 'high');
+  const blocker = getBlockerSettings();
+  if (blocker.enabled && (blocker.blockAllTabs || blocker.blockAllWindows)) {
+    const crossOrigin = new URL(playerSrc, window.location.href).origin !== window.location.origin;
+    nextFrame.setAttribute('sandbox', `allow-scripts allow-forms allow-presentation${crossOrigin ? ' allow-same-origin' : ''}`);
+  }
   nextFrame.src = playerSrc;
   playerFrame = nextFrame;
   attachIframeLoadListener();

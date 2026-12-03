@@ -1,4 +1,5 @@
 const STORE = 'movies';
+export const OFFLINE_ACCOUNT_KEY = 'opencloud.offlineAccount';
 const VIDEO_TYPES = {
   mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm',
   mov: 'video/quicktime', mkv: 'video/x-matroska', ogv: 'video/ogg'
@@ -64,9 +65,9 @@ async function directory() {
   return root?.getDirectoryHandle('opencloud-movies', { create: true });
 }
 
-export async function saveMovieDownload(account, movie, input, { signal, progress } = {}) {
+export async function saveMovieDownload(account, movie, input, { signal, progress, expectedBytes } = {}) {
   const record = { id: crypto.randomUUID(), account, movieId: movie.id, title: movie.title,
-    poster: movie.poster || '', addedAt: Date.now() };
+    poster: movie.poster || '', mediaType: movie.type || 'movie', season: movie.season, episode: movie.episode, addedAt: Date.now() };
   let origin;
   let handle;
   try {
@@ -99,7 +100,7 @@ export async function saveMovieDownload(account, movie, input, { signal, progres
         throw new Error('This link did not return a supported video file.');
       }
       record.name = fileNameOf(finalURL, movie.title || 'Downloaded movie', record.type);
-      contentLength = Number(response.headers.get('content-length')) || undefined;
+      contentLength = Number(response.headers.get('content-length')) || expectedBytes;
       source = response.body;
     }
 

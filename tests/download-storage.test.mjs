@@ -55,3 +55,18 @@ test('a configured download catalog accepts only matching movies and valid file 
   assert.equal(await lookupMovieDownloadSources(base, 42), null);
   assert.equal(await lookupMovieDownloadSources(base, 99), null);
 });
+
+test('download size takes precedence over resolution and series files require an exact episode match', async t => {
+  const { smallestDownload } = await import('../js/movie-download-sources.js');
+  assert.deepEqual(smallestDownload([{ height: 240, bytes: 200 }, { height: 480, bytes: 100 }]), { height: 480, bytes: 100 });
+  let episode = 2;
+  t.mock.method(globalThis, 'fetch', async url => {
+    assert.equal(url.pathname, '/catalog/tv/91/season/1/episode/2.json');
+    return Response.json({ tmdbId: 91, season: 1, episode,
+      creditURL: 'https://catalog.example/license',
+      files: [{ height: 720, format: 'WebM', url: 'https://cdn.example/episode.webm' }] });
+  });
+  assert.equal((await lookupMovieDownloadSources('https://catalog.example/catalog', 91, { season: 1, episode: 2 })).files.length, 1);
+  episode = 3;
+  assert.equal(await lookupMovieDownloadSources('https://catalog.example/catalog', 91, { season: 1, episode: 2 }), null);
+});

@@ -695,3 +695,12 @@ test('end reports tolerate a sparse last update while seeks and unwatched ending
   });
   assert.equal(playback.isEpisodeComplete(unwatched.episodes.s1e2), false);
 });
+
+test('movies need two minutes of actual playback to appear in Continue Watching', () => {
+  assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 500, watchedRanges: [[480, 500]] }), false);
+  assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 500, watchedRanges: [] }), false);
+  assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 121, watchedRanges: [[0, 119.99]] }), false);
+  assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 120, watchedRanges: [[0, 120]] }), true);
+  assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 500, eventName: 'seeked' }), false);
+  assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 120 }), true);
+});

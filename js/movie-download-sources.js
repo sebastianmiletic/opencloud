@@ -43,10 +43,12 @@ export function getMovieDownloadSources(id) {
   };
 }
 
-export async function lookupMovieDownloadSources(baseURL, movieId, { signal } = {}) {
+export async function lookupMovieDownloadSources(baseURL, movieId, { signal, season, episode } = {}) {
   if (!baseURL || !Number.isSafeInteger(movieId) || movieId < 1) return null;
   const base = directMovieURL(baseURL);
-  base.pathname = `${base.pathname.replace(/\/$/, '')}/${movieId}.json`;
+  const series = Number.isSafeInteger(season) && Number.isSafeInteger(episode) && season > 0 && episode > 0;
+  const route = series ? `tv/${movieId}/season/${season}/episode/${episode}.json` : `${movieId}.json`;
+  base.pathname = `${base.pathname.replace(/\/$/, '')}/${route}`;
   base.search = '';
   base.hash = '';
   const response = await fetch(base, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
@@ -54,6 +56,7 @@ export async function lookupMovieDownloadSources(baseURL, movieId, { signal } = 
   if (!response.ok) throw new Error('Movie download catalog unavailable');
   const entry = await response.json();
   if (entry?.tmdbId !== movieId || !Array.isArray(entry.files)) return null;
+  if (series && (entry.season !== season || entry.episode !== episode)) return null;
   let creditURL;
   try { creditURL = directMovieURL(entry.creditURL).href; }
   catch { return null; }
@@ -72,4 +75,8 @@ export async function lookupMovieDownloadSources(baseURL, movieId, { signal } = 
   files.sort((a, b) => b.height - a.height);
   return files.length ? { files, creditURL, credit: typeof entry.credit === 'string'
     ? entry.credit.trim().slice(0, 160) || 'Source and license' : 'Source and license' } : null;
+}
+
+export function smallestDownload(files) {
+  return [...files].sort((a, b) => (a.bytes ?? Infinity) - (b.bytes ?? Infinity) || a.height - b.height)[0];
 }

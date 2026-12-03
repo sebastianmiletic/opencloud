@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import { createStandingsHandler } from './js/sports-standings-server.js';
 import packageJson from './package.json' with { type: 'json' };
@@ -42,6 +43,12 @@ export default defineConfig(({ mode }) => {
       outDir: 'web-dist',
       emptyOutDir: true,
       sourcemap: true,
+      rollupOptions: {
+        input: {
+          app: fileURLToPath(new URL('./index.html', import.meta.url)),
+          offline: fileURLToPath(new URL('./offline.html', import.meta.url))
+        }
+      },
       target: ['es2020', 'safari13']
     }
   };

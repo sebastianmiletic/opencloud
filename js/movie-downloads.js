@@ -1,18 +1,19 @@
 import { getCurrentAuthUser } from './auth.js';
-import { IMG_BASE } from './config.js';
-import { deleteMovieDownload, listMovieDownloads, movieDownloadFile, saveMovieDownload } from './download-storage.js';
+import { BASE_URL, IMG_BASE } from './config.js';
+import { fetchWithAuth } from './api.js';
+import { OFFLINE_ACCOUNT_KEY, deleteMovieDownload, listMovieDownloads, movieDownloadFile, saveMovieDownload } from './download-storage.js';
 import { showConfirm, showToast } from './utils.js';
-import { getMovieDownloadSources, lookupMovieDownloadSources } from './movie-download-sources.js';
+import { getMovieDownloadSources, lookupMovieDownloadSources, smallestDownload } from './movie-download-sources.js';
 
 const byId = id => document.getElementById(id);
 const accountId = () => getCurrentAuthUser()?.id;
-let selected;
-let anchor;
 let active;
+let displayed;
+let selected;
+let episodes = [];
+let seriesGeneration = 0;
 let playerURL;
-let sourceLookup;
 let renderRun = 0;
-let initialized = false;
 
 function formatSize(size) {
   if (size >= 1024 ** 3) return `${(size / 1024 ** 3).toFixed(2)} GB`;
@@ -20,191 +21,171 @@ function formatSize(size) {
   return `${(size / 1024 ** 2).toFixed(1)} MB`;
 }
 
-function selectSource(mode) {
-  const link = mode === 'link';
-  byId('downloadForm').hidden = !link;
-  byId('downloadLocalPanel').hidden = link;
-  for (const button of byId('downloadSources').querySelectorAll('[data-download-mode]')) {
-    button.setAttribute('aria-pressed', String(button.dataset.downloadMode === mode));
-  }
-  const status = byId('downloadStatus');
-  status.textContent = '';
-  delete status.dataset.state;
+function paintTrigger() {
+  if (!displayed) return;
+  const { item, trigger } = displayed;
+  const running = active?.item.id === item.id && active.item.type === item.type;
+  const percent = running ? active.percent : null;
+  trigger.classList.toggle('is-downloading', Boolean(running));
+  trigger.style.setProperty('--download-percent', `${percent ?? 0}%`);
+  trigger.innerHTML = running ? '<span aria-hidden="true">' + (percent === null ? '…' : percent + '%') + '</span>'
+    : '<i class="fas fa-download" aria-hidden="true"></i>';
+  const label = running ? `Cancel download${percent === null ? '' : ', ' + percent + '%'}`
+    : item.type === 'tv' ? 'Download episodes' : 'Download';
+  trigger.title = label;
+  trigger.setAttribute('aria-label', label);
+  trigger.setAttribute('aria-haspopup', item.type === 'tv' && !running ? 'dialog' : 'false');
 }
 
-export function closeMovieDownload(restoreFocus = false) {
-  const panel = byId('downloadDialog');
-  if (!panel || panel.hidden) return false;
-  sourceLookup?.abort();
-  sourceLookup = null;
-  panel.hidden = true;
-  anchor?.setAttribute('aria-expanded', 'false');
-  if (restoreFocus && anchor?.getClientRects().length) anchor.focus({ preventScroll: true });
-  anchor = null;
+export function updateDownloadTrigger(item, trigger) {
+  displayed = { item, trigger };
+  paintTrigger();
+}
+
+export function closeMovieDownload() {
+  const dialog = byId('downloadDialog');
+  if (!dialog?.open) return false;
+  dialog.close();
+  seriesGeneration++;
   return true;
 }
 
-function placeDropdown() {
-  const panel = byId('downloadDialog');
-  if (!anchor || panel.hidden) return;
-  if (!anchor.getClientRects().length) {
-    closeMovieDownload();
-    return;
-  }
-  const rect = anchor.getBoundingClientRect();
-  const gutter = 12;
-  const gap = 8;
-  const below = window.innerHeight - rect.bottom - gap - gutter;
-  const above = rect.top - gap - gutter;
-  const openAbove = panel.scrollHeight > below && above > below;
-  panel.style.maxHeight = `${Math.max(0, openAbove ? above : below)}px`;
-  const left = Math.max(gutter, Math.min(rect.left, document.documentElement.clientWidth - panel.offsetWidth - gutter));
-  panel.style.left = `${left}px`;
-  panel.style.top = `${openAbove ? rect.top - gap - panel.offsetHeight : rect.bottom + gap}px`;
+function option(value, label) {
+  const element = document.createElement('option');
+  element.value = value;
+  element.textContent = label;
+  return element;
 }
 
-function renderVersions(sources, message, openFallback) {
-  byId('downloadVersions').hidden = !sources;
-  byId('downloadUnavailable').hidden = !message || Boolean(sources);
-  byId('downloadUnavailable').textContent = message || '';
-  if (openFallback) byId('downloadOtherSources').open = !sources;
-  const list = byId('downloadVersionList');
+async function populateEpisodes() {
+  const run = ++seriesGeneration;
+  const item = selected;
+  const season = Number(byId('downloadSeason').value);
+  const list = byId('downloadEpisode');
+  const status = byId('downloadSeriesStatus');
+  const actions = [byId('downloadEpisodeAction'), byId('downloadSeasonAction')];
+  episodes = [];
   list.replaceChildren();
-  if (!sources) return;
-  const credit = byId('downloadCredit');
-  credit.href = sources.creditURL;
-  credit.textContent = sources.credit;
-  for (const file of sources.files) {
-    const button = makeButton(`${file.height}p`, () => void store(file.url));
-    button.classList.add('download-version');
-    button.setAttribute('aria-label', `Download ${file.height}p ${file.format}`);
-    const details = document.createElement('span');
-    details.textContent = file.bytes ? `${file.format} · ${formatSize(file.bytes)}` : file.format;
-    const icon = document.createElement('i');
-    icon.className = 'fas fa-download';
-    icon.setAttribute('aria-hidden', 'true');
-    button.append(details, icon);
-    list.append(button);
-  }
-}
-
-function lookupVersions(movie) {
-  const builtIn = getMovieDownloadSources(movie?.id);
-  const empty = 'No direct download is listed for this title.';
-  const catalog = window.ENV?.MOVIE_DOWNLOAD_CATALOG_URL;
-  if (builtIn || !catalog || !Number.isSafeInteger(movie?.id)) {
-    renderVersions(builtIn, movie && empty, true);
-    return;
-  }
-  const lookup = new AbortController();
-  sourceLookup = lookup;
-  byId('downloadOtherSources').open = false;
-  renderVersions(null, 'Checking for available files…', false);
-  const timeout = setTimeout(() => lookup.abort(), 6000);
-  void lookupMovieDownloadSources(catalog, movie.id, { signal: lookup.signal })
-    .then(sources => {
-      if (sourceLookup !== lookup) return;
-      renderVersions(sources, empty, !sources);
-    })
-    .catch(() => {
-      if (sourceLookup === lookup) renderVersions(null, 'Could not check for files. Reopen the menu to retry.', true);
-    })
-    .finally(() => {
-      clearTimeout(timeout);
-      if (sourceLookup === lookup) {
-        sourceLookup = null;
-        placeDropdown();
-      }
-    });
-}
-
-export function openMovieDownload(movie, trigger) {
-  const panel = byId('downloadDialog');
-  if (anchor === trigger && !panel.hidden) {
-    closeMovieDownload(true);
-    return;
-  }
-  closeMovieDownload();
-  anchor = trigger;
-  (trigger.closest('.modal') || document.body).append(panel);
-  if (!active) {
-    selected = movie;
-    byId('downloadTitle').textContent = movie ? 'Download movie' : 'Add a movie';
-    const name = byId('downloadMovieName');
-    name.hidden = !movie?.title;
-    name.textContent = movie?.title || '';
-    byId('downloadLink').value = '';
-    byId('downloadFile').value = '';
-    byId('downloadProgress').hidden = true;
-    selectSource('link');
-    lookupVersions(movie);
-  }
-  panel.hidden = false;
-  anchor.setAttribute('aria-expanded', 'true');
-  placeDropdown();
-  (active ? byId('downloadCancel') : panel.querySelector('.download-version') ||
-    (sourceLookup ? panel.querySelector('summary') : byId('downloadLink')))
-    .focus({ preventScroll: true });
-}
-
-async function store(input) {
-  const account = accountId();
-  if (!input || active || !account) return;
-  const panel = byId('downloadDialog');
-  const progressBar = byId('downloadProgress');
-  const status = byId('downloadStatus');
-  const sources = byId('downloadSources');
-  const controller = new AbortController();
-  const movie = selected || { title: input instanceof File ? input.name.replace(/\.[^.]+$/, '') : '' };
-  const cancel = byId('downloadCancel');
-  const libraryStatus = byId('downloadsStatus');
-  active = { controller, account, message: `Saving ${movie.title || 'movie'}…` };
-  libraryStatus.textContent = active.message;
-  cancel.hidden = false;
-  let lastPainted = 0;
-  progressBar.removeAttribute('value');
-  progressBar.hidden = false;
-  status.textContent = 'Saving movie…';
-  delete status.dataset.state;
-  sources.hidden = true;
-  cancel.focus({ preventScroll: true });
+  list.disabled = true;
+  actions.forEach(action => { action.disabled = true; });
+  if (!season) { status.textContent = 'No seasons are available.'; return; }
+  status.textContent = 'Loading episodes…';
   try {
-    await saveMovieDownload(account, movie, input, {
-      signal: controller.signal,
-      progress(bytes, total) {
-        const now = performance.now();
-        if (now - lastPainted < 110 && bytes !== total) return;
-        lastPainted = now;
-        if (total) {
-          progressBar.max = total;
-          progressBar.value = Math.min(bytes, total);
-        }
-        status.textContent = `${formatSize(bytes)} saved${total ? ` of ${formatSize(total)}` : ''}`;
-        active.message = `${movie.title || 'Movie'} · ${status.textContent}`;
-        libraryStatus.textContent = active.message;
+    const data = await fetchWithAuth(`${BASE_URL}/tv/${item.id}/season/${season}?language=en-US`);
+    if (run !== seriesGeneration) return;
+    episodes = (data.episodes || []).filter(ep => ep.episode_number > 0);
+    list.replaceChildren(...episodes.map(ep => option(ep.episode_number, `${ep.episode_number}. ${ep.name}`)));
+    list.disabled = !episodes.length;
+    actions.forEach(action => { action.disabled = !episodes.length; });
+    status.textContent = episodes.length ? '' : 'No episodes are available.';
+  } catch {
+    if (run === seriesGeneration) status.textContent = 'This season could not load.';
+  }
+}
+
+export function openMovieDownload(item, trigger) {
+  updateDownloadTrigger(item, trigger);
+  if (active) {
+    if (active.item.id === item.id && active.item.type === item.type) active.controller.abort();
+    else showToast('A download is already in progress.', 'info');
+    return;
+  }
+  if (item.type === 'movie') {
+    void download(item, [item]);
+    return;
+  }
+  selected = item;
+  const season = byId('downloadSeason');
+  const seasons = (item.seasons || []).filter(entry => entry.season_number > 0);
+  season.replaceChildren(...seasons.map(entry => option(entry.season_number, entry.name || `Season ${entry.season_number}`)));
+  byId('downloadDialog').showModal();
+  void populateEpisodes();
+}
+
+function downloadSeries(wholeSeason) {
+  const season = Number(byId('downloadSeason').value);
+  const episode = Number(byId('downloadEpisode').value);
+  const targets = episodes.filter(ep => wholeSeason || ep.episode_number === episode).map(ep => ({
+    ...selected, title: `${selected.title} · S${season} E${ep.episode_number} · ${ep.name}`,
+    season, episode: ep.episode_number
+  }));
+  closeMovieDownload();
+  if (targets.length) void download(selected, targets);
+}
+
+async function fileFor(item, signal) {
+  const builtIn = item.type === 'movie' ? getMovieDownloadSources(item.id) : null;
+  const sources = builtIn || await lookupMovieDownloadSources(window.ENV?.MOVIE_DOWNLOAD_CATALOG_URL, item.id,
+    { signal, season: item.season, episode: item.episode });
+  return smallestDownload(sources?.files || []);
+}
+
+async function download(item, targets) {
+  const account = accountId();
+  if (!account || active) return;
+  const controller = new AbortController();
+  const job = { controller, account, item, percent: null, message: `Finding files for ${item.title}…` };
+  active = job;
+  paintTrigger();
+  let saved = 0;
+  let unavailable = 0;
+  try {
+    void navigator.storage?.persist?.().catch(() => {});
+    const existing = await listMovieDownloads(account);
+    for (const [index, target] of targets.entries()) {
+      if (controller.signal.aborted || account !== accountId()) break;
+      if (existing.some(entry => entry.movieId === target.id && (entry.mediaType || 'movie') === target.type &&
+          entry.season === target.season && entry.episode === target.episode)) {
+        saved++;
+        continue;
       }
-    });
-    if (account === accountId()) showToast('Saved to Downloaded Movies', 'success');
-    closeMovieDownload(true);
-  } catch (error) {
-    status.textContent = controller.signal.aborted ? 'Download canceled.' : error.name === 'QuotaExceededError'
-      ? 'There is not enough space on this device for this movie.'
-      : error.message || 'Could not save this movie.';
-    if (!controller.signal.aborted) status.dataset.state = 'error';
-    if (panel.hidden && account === accountId()) showToast(status.textContent, 'info');
-  } finally {
-    active = null;
-    cancel.hidden = true;
-    progressBar.hidden = true;
-    if (account === accountId()) void renderMovieDownloads();
-    sources.hidden = false;
-    if (!panel.hidden) {
-      placeDropdown();
-      const input = byId('downloadOtherSources').open
-        ? (byId('downloadForm').hidden ? byId('downloadBrowse') : byId('downloadLink'))
-        : panel.querySelector('.download-version');
-      input?.focus({ preventScroll: true });
+      const lookup = new AbortController();
+      const abortLookup = () => lookup.abort();
+      controller.signal.addEventListener('abort', abortLookup, { once: true });
+      const timeout = setTimeout(abortLookup, 8000);
+      let file;
+      try { file = await fileFor(target, lookup.signal); }
+      finally {
+        clearTimeout(timeout);
+        controller.signal.removeEventListener('abort', abortLookup);
+      }
+      if (!file) { unavailable++; continue; }
+      await saveMovieDownload(account, target, file.url, {
+        signal: controller.signal,
+        expectedBytes: file.bytes,
+        progress(bytes, total) {
+          const percent = total ? Math.min(99, Math.floor((index + Math.min(1, bytes / total)) / targets.length * 100)) : null;
+          if (percent === job.percent && job.message.startsWith('Saving ')) return;
+          job.percent = percent;
+          job.message = job.percent === null ? `Saving ${item.title}…` : `Saving ${item.title} · ${job.percent}%`;
+          byId('downloadsStatus').textContent = job.message;
+          paintTrigger();
+        }
+      });
+      saved++;
     }
+    if (controller.signal.aborted || account !== accountId()) return;
+    if (!saved) showToast('No downloadable file is available for this selection.', 'info');
+    else {
+      try { localStorage.setItem(OFFLINE_ACCOUNT_KEY, account); } catch { /* Online library still works. */ }
+      if (import.meta.env?.PROD && window.ENV?.APP_PLATFORM === 'web') {
+        void navigator.serviceWorker?.register('/offline-worker.js').catch(console.warn);
+      }
+      job.percent = 100;
+      paintTrigger();
+      showToast(unavailable ? `Saved ${saved} of ${targets.length} episodes. Some files are unavailable.`
+        : 'Saved to Downloaded Movies', 'success');
+    }
+  } catch (error) {
+    if (!controller.signal.aborted && account === accountId()) showToast(
+      error.name === 'QuotaExceededError' ? 'There is not enough space on this device.'
+        : error.name === 'AbortError' ? 'The download catalog took too long to respond.'
+          : error.message || 'Could not save this download.', 'error');
+  } finally {
+    if (controller.signal.aborted && account === accountId()) showToast('Download canceled.', 'info');
+    active = null;
+    paintTrigger();
+    if (account === accountId()) void renderMovieDownloads();
   }
 }
 
@@ -252,7 +233,7 @@ export async function renderMovieDownloads() {
   try {
     const items = await listMovieDownloads(account);
     if (run !== renderRun || account !== accountId()) return;
-    status.textContent = active?.account === account ? active.message : items.length ? '' : 'Movies saved on this device will appear here.';
+    status.textContent = active?.account === account ? active.message : items.length ? '' : 'Movies and episodes saved on this device will appear here.';
     grid.replaceChildren(...items.map(movie => {
       const card = document.createElement('article');
       card.className = 'download-card';
@@ -282,7 +263,7 @@ export async function renderMovieDownloads() {
           if (account !== accountId()) return;
           await deleteMovieDownload(account, movie.id);
           await renderMovieDownloads();
-          byId('downloadImport').focus();
+          byId('downloadFolder')?.focus();
         }))
       );
       info.append(title, size, actions);
@@ -298,38 +279,10 @@ export async function renderMovieDownloads() {
 }
 
 export function initMovieDownloads() {
-  if (initialized) return;
-  initialized = true;
-  const dialog = byId('downloadDialog');
-  const picker = byId('downloadFile');
-  byId('downloadImport').addEventListener('click', event => openMovieDownload(null, event.currentTarget));
-  byId('downloadClose').addEventListener('click', () => closeMovieDownload(true));
-  document.addEventListener('pointerdown', event => {
-    if (!dialog.hidden && !dialog.contains(event.target) && !anchor?.contains(event.target)) closeMovieDownload();
-  });
-  document.addEventListener('keydown', event => {
-    if (event.key === 'Escape' && closeMovieDownload(true)) {
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }
-  }, true);
-  window.addEventListener('resize', placeDropdown);
-  window.addEventListener('scroll', placeDropdown, { capture: true, passive: true });
-  new ResizeObserver(placeDropdown).observe(dialog);
-  byId('downloadOtherSources').addEventListener('toggle', placeDropdown);
-  byId('downloadBrowse').addEventListener('click', () => {
-    picker.value = '';
-    picker.click();
-  });
-  for (const button of byId('downloadSources').querySelectorAll('[data-download-mode]')) {
-    button.addEventListener('click', () => selectSource(button.dataset.downloadMode));
-  }
-  byId('downloadCancel').addEventListener('click', () => active?.controller.abort());
-  picker.addEventListener('change', () => void store(picker.files[0]));
-  byId('downloadForm').addEventListener('submit', event => {
-    event.preventDefault();
-    void store(byId('downloadLink').value.trim());
-  });
+  byId('downloadSeason').onchange = populateEpisodes;
+  byId('downloadEpisodeAction').onclick = () => downloadSeries(false);
+  byId('downloadSeasonAction').onclick = () => downloadSeries(true);
+  byId('downloadDialog').addEventListener('close', () => { seriesGeneration++; });
   const player = byId('downloadPlayer');
   const video = byId('downloadVideo');
   byId('downloadPlayerClose').addEventListener('click', () => player.close());

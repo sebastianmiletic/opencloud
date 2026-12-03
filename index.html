@@ -124,7 +124,7 @@
         <div class="search-bar">
           <div class="search-box">
             <i class="fas fa-search search-icon" aria-hidden="true"></i>
-            <input type="search" id="searchInput" enterkeyhint="search" aria-label="Search movies, shows, and games" placeholder="Search movies, shows, and games…" autocomplete="off">
+            <input type="search" id="searchInput" enterkeyhint="search" aria-label="Search movies, shows, people, and games" placeholder="Search movies, shows, people, and games…" autocomplete="off">
             <button id="clearSearch" class="clear-btn hidden" type="button" aria-label="Clear search">
               <i class="fas fa-times" aria-hidden="true"></i>
             </button>
@@ -138,6 +138,10 @@
 
     <main class="main-content" id="mainContent" tabindex="-1">
       <section id="homeView" class="home-view">
+        <aside id="layoutEditor" class="layout-editor" hidden aria-label="Edit Home layout">
+          <header><strong>Edit Home</strong><button type="button" id="layoutDone" class="btn btn-primary">Done</button></header>
+          <div id="layoutGroups"></div>
+        </aside>
         <div class="hero-reflection" id="heroReflection" aria-hidden="true"></div>
         <div class="hero-section" id="heroSection">
           <div class="hero-viewport">
@@ -305,10 +309,9 @@
           </div>
         </div>
         <div class="collection-folder-tabs" id="collectionFolderTabs" role="group" aria-label="Collection folders"></div>
-        <section class="downloads-section" aria-labelledby="downloadsTitle">
+        <section class="downloads-section" id="downloadsFolderContent" aria-labelledby="downloadsTitle" hidden>
           <div class="downloads-section-header">
             <h3 id="downloadsTitle">Downloaded Movies</h3>
-            <button id="downloadImport" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="downloadDialog">Add movie</button>
           </div>
           <p class="downloads-empty" id="downloadsStatus" role="status"></p>
           <div class="downloads-grid" id="downloadsGrid"></div>
@@ -417,6 +420,10 @@
           <span id="searchResultCount" class="search-result-count" role="status"></span>
         </div>
         <div id="searchLead" hidden></div>
+        <section id="peopleResults" class="category-section" hidden>
+          <div class="category-header"><h3>People</h3></div>
+          <div class="category-row"></div>
+        </section>
         <section id="gameSearchSection" class="game-search-section hidden" aria-labelledby="gameSearchTitle">
           <div class="game-search-header">
             <h3 id="gameSearchTitle">Games</h3>
@@ -603,7 +610,7 @@
                 <i class="fas fa-play"></i>
                 Watch Now
               </button>
-              <button type="button" class="btn btn-secondary download-icon-button hidden" id="modalDownloadBtn" aria-expanded="false" aria-controls="downloadDialog" aria-label="Download" title="Download"><i class="fas fa-download" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-secondary download-icon-button hidden" id="modalDownloadBtn" aria-label="Download" title="Download"><i class="fas fa-download" aria-hidden="true"></i></button>
               <button type="button" id="modalRemoveBtn" class="btn btn-secondary hidden">Remove from collection</button>
               <button id="modalCollectionBtn" class="btn btn-secondary">
                 <i class="fas fa-plus"></i>
@@ -617,48 +624,26 @@
     <div id="modalFolderDropdown" class="modal-folder-dropdown hidden"></div>
   </div>
 
-  <section class="download-dialog download-dropdown" id="downloadDialog" hidden aria-labelledby="downloadTitle" aria-describedby="downloadLocation">
+  <dialog id="personDialog" class="person-dialog" aria-label="Person profile">
+    <form method="dialog"><button type="submit" class="btn btn-secondary" aria-label="Close profile">Close</button></form>
+    <div id="personDetails"></div>
+  </dialog>
+
+  <dialog class="download-dialog" id="downloadDialog" aria-labelledby="downloadTitle">
     <header class="download-dialog-heading">
-      <div>
-        <h2 id="downloadTitle">Download movie</h2>
-        <p id="downloadMovieName" hidden></p>
-      </div>
-      <button type="button" class="header-icon-btn" id="downloadClose" aria-label="Close downloads"><i class="fas fa-times" aria-hidden="true"></i></button>
+      <h2 id="downloadTitle">Download series</h2>
+      <form method="dialog"><button class="btn btn-secondary" aria-label="Close download options">Close</button></form>
     </header>
-    <div id="downloadSources">
-      <div id="downloadVersions" hidden>
-        <h3>Available files</h3>
-        <div id="downloadVersionList"></div>
-        <a id="downloadCredit" href="https://commons.wikimedia.org/">Source and license</a>
-      </div>
-      <p id="downloadUnavailable" hidden>No direct download is listed for this title.</p>
-      <details id="downloadOtherSources">
-        <summary>Use your own link or file</summary>
-        <div class="download-modes" role="group" aria-label="Video source">
-          <button type="button" data-download-mode="link" aria-controls="downloadForm" aria-pressed="true">Video link</button>
-          <button type="button" data-download-mode="file" aria-controls="downloadLocalPanel" aria-pressed="false">Local file</button>
-        </div>
-        <form id="downloadForm">
-          <label for="downloadLink">Direct video URL</label>
-          <div class="download-link-row">
-            <input id="downloadLink" type="url" placeholder="https://…" inputmode="url" autocomplete="off" required>
-            <button type="submit" class="btn btn-primary">Download</button>
-          </div>
-        </form>
-        <div id="downloadLocalPanel" hidden>
-          <button type="button" class="btn btn-primary" id="downloadBrowse"><i class="fas fa-folder-open" aria-hidden="true"></i> Choose video file</button>
-          <p>MP4, WebM, MOV, MKV or OGV</p>
-          <input id="downloadFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.ogv" hidden>
-        </div>
-      </details>
+    <label for="downloadSeason">Season</label>
+    <select id="downloadSeason"></select>
+    <label for="downloadEpisode">Episode</label>
+    <select id="downloadEpisode"></select>
+    <div class="download-card-actions">
+      <button id="downloadEpisodeAction" class="btn btn-primary" type="button">Download episode</button>
+      <button id="downloadSeasonAction" class="btn btn-secondary" type="button">Download season</button>
     </div>
-    <div class="download-feedback">
-      <p id="downloadStatus" role="status" aria-atomic="true"></p>
-      <progress id="downloadProgress" hidden aria-label="Saving movie"></progress>
-      <button type="button" class="btn btn-secondary" id="downloadCancel" hidden>Cancel download</button>
-    </div>
-    <p id="downloadLocation"><i class="fas fa-circle-down" aria-hidden="true"></i> Saved on this device</p>
-  </section>
+    <p id="downloadSeriesStatus" role="status"></p>
+  </dialog>
 
   <dialog class="download-dialog download-player" id="downloadPlayer" aria-labelledby="downloadPlayerTitle">
     <div class="download-dialog-heading">
@@ -958,6 +943,11 @@
             <div class="form-group" style="display:flex;align-items:center;gap:0.75rem;">
               <input type="checkbox" id="settingsAutoPlay" checked style="width:auto;">
               <label for="settingsAutoPlay" style="margin-bottom:0;">Automatically play the next episode when the current episode ends</label>
+            </div>
+            <div class="form-group">
+              <button type="button" id="editHomeLayout" class="btn btn-secondary">Edit Home layout</button>
+              <button type="button" id="restoreHomeLayout" class="btn btn-secondary">Restore defaults</button>
+              <p id="layoutSettingsStatus" role="status"></p>
             </div>
           </div>
           <div class="settings-tab-panel hidden" data-panel="sources">

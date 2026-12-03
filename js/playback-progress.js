@@ -158,6 +158,14 @@ export function watchedCoverage(ranges, duration) {
     total + Math.max(0, Math.min(end, duration) - start), 0);
 }
 
+export function hasWatchedMovieMinimum(checkpoint) {
+  if (!checkpoint) return false;
+  if (Array.isArray(checkpoint.watchedRanges)) {
+    return watchedCoverage(checkpoint.watchedRanges, Number(checkpoint.durationSeconds) || Infinity) >= 120;
+  }
+  return !['seeked', 'seeking'].includes(checkpoint.eventName) && Number(checkpoint.playbackSeconds) >= 120;
+}
+
 export function hasWatchedTwoThirds(checkpoint) {
   const duration = Number(checkpoint?.durationSeconds);
   return duration >= MIN_CONTENT_DURATION_SECONDS &&

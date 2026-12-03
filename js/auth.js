@@ -1,4 +1,5 @@
 /** Supabase Authentication Module */
+import { OFFLINE_ACCOUNT_KEY } from './download-storage.js';
 import { showToast } from './utils.js';
 import { createProfile, getMyAccess } from './sync.js';
 import { getOrCreateInstallationId } from './dev-panel-policy.js';
@@ -29,7 +30,18 @@ export function initSupabase() {
   return true;
 }
 
+function clearOfflineAccount() {
+  try { localStorage.removeItem(OFFLINE_ACCOUNT_KEY); } catch { /* Storage is unavailable. */ }
+}
+
+function selectOfflineAccount(user) {
+  try {
+    if (localStorage.getItem(OFFLINE_ACCOUNT_KEY) !== user?.id) clearOfflineAccount();
+  } catch { /* Storage is unavailable. */ }
+}
+
 function clearSupabaseSessionLocal() {
+  clearOfflineAccount();
   try {
     const keys = [];
     for (let i = 0; i < localStorage.length; i++) {
@@ -77,10 +89,13 @@ export async function checkSession() {
       if (access?.state === 'suspended') {
         await supabaseClient.auth.signOut({ scope: 'global' });
         currentUser = null;
+        clearOfflineAccount();
         return null;
       }
+      selectOfflineAccount(session.user);
       return session.user;
     }
+    clearOfflineAccount();
     return null;
   } catch (err) {
     console.error('[Auth] Session check failed:', err);
@@ -121,6 +136,7 @@ export async function signUp(email, password, username) {
       throw error;
     }
     currentUser = data.user;
+    selectOfflineAccount(data.user);
     // Create profile in profiles table (best effort — don't block if this fails)
     if (data.user) {
       try {
@@ -128,6 +144,8 @@ export async function signUp(email, password, username) {
         const access = await getMyAccess();
         if (access?.state === 'suspended') {
           await supabaseClient.auth.signOut({ scope: 'global' });
+          currentUser = null;
+          clearOfflineAccount();
           throw new Error('Account suspended');
         }
       } catch (profileErr) {
@@ -161,6 +179,7 @@ export async function signIn(email, password) {
       if (access?.state === 'suspended') {
         await supabaseClient.auth.signOut({ scope: 'global' });
         currentUser = null;
+        clearOfflineAccount();
         showToast(`Account suspended: ${access.reason || 'Contact support'}`, 'error');
         return { user: null, error: new Error('Account suspended') };
       }
@@ -173,6 +192,7 @@ export async function signIn(email, password) {
       // Update last_seen_at
       await supabaseClient.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', data.user.id);
     }
+    selectOfflineAccount(data.user);
     showToast('Signed in successfully', 'success');
     return { user: data.user, error: null };
   } catch (err) {
@@ -281,6 +301,7 @@ export async function deleteAccount() {
     // Sign out locally
     await supabaseClient.auth.signOut();
     currentUser = null;
+    clearOfflineAccount();
     showToast('Account deleted', 'info');
     return { error: null };
   } catch (err) {

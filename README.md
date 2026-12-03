@@ -20,9 +20,9 @@ The browser version is available at **[opencloud-web.onrender.com](https://openc
 
 ### Movie downloads
 
-Available movie files appear under the download icon and are saved to **My Collection → Downloaded Movies** on the current device. You can also add a direct HTTPS video link or a local file.
+Click Download to save the smallest listed movie file. For a series, select a season or episode first. Files are stored on the current device under **My Collection → Downloaded Movies**, where you can play them or use **Save file** to export them to the system Downloads or Files location. After a web download, reopening OpenCloud without a connection opens the offline library in the same browser profile.
 
-To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the public HTTPS base URL of your download catalog. Serve one JSON document at `/<TMDB movie ID>.json` for each movie, using the format below. Return HTTP 404 for unlisted titles. Both the catalog and the file host must allow browser requests from the OpenCloud origin via CORS.
+To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the public HTTPS base URL of your download catalog. Serve one JSON document at `/<TMDB movie ID>.json` for each movie, using the format below. Return HTTP 404 for unlisted titles. For shows, serve `/tv/<TMDB series ID>/season/<number>/episode/<number>.json` with the same fields plus integer `season` and `episode` values. Both the catalog and the file host must allow browser requests from the OpenCloud origin via CORS.
 
 ```json
 {
