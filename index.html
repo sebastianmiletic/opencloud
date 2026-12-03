@@ -172,6 +172,10 @@
               <img src="./assets/watch-apps/prime-video.svg" class="prime-app-icon" alt="" width="154" height="154" decoding="async">
               <span>Prime Video</span>
             </button>
+            <button type="button" class="watch-app-card" data-watch-app="hbo" aria-controls="providerView">
+              <img src="./assets/watch-apps/hbo-max.png" alt="" width="154" height="154" decoding="async">
+              <span>HBO Max</span>
+            </button>
           </div>
         </section>
 
@@ -356,12 +360,14 @@
             <img data-provider-wordmark="netflix" src="./assets/watch-apps/netflix-wordmark.svg" alt="Netflix">
             <img data-provider-wordmark="disney" src="./assets/watch-apps/disney/disney-plus-logo.png" alt="Disney+">
             <img data-provider-wordmark="prime" src="./assets/watch-apps/prime-video.svg" alt="Prime Video">
+            <span data-provider-wordmark="hbo">HBO Max</span>
           </button>
           <div class="provider-nav-links">
             <button type="button" data-provider-type="all" aria-pressed="true"><i class="fas fa-house" aria-hidden="true"></i><span>Home</span></button>
             <button type="button" data-provider-type="tv" aria-pressed="false"><i class="fas fa-tv" aria-hidden="true"></i><span>Series</span></button>
             <button type="button" data-provider-type="movie" aria-pressed="false"><i class="fas fa-film" aria-hidden="true"></i><span>Movies</span></button>
             <button type="button" id="providerOriginals"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i><span>Originals</span></button>
+            <button type="button" id="providerSports" hidden><i class="fas fa-tower-broadcast" aria-hidden="true"></i><span>Live Sports</span></button>
             <button type="button" id="providerHistory"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>History</span></button>
             <button type="button" id="providerList"><i class="far fa-bookmark" aria-hidden="true"></i><span>My List</span></button>
           </div>
@@ -405,6 +411,7 @@
               </div>
             </form>
             <p id="providerStatus" role="status"></p>
+            <section id="providerSportsPanel" class="provider-sports-panel" aria-labelledby="providerSportsTitle" hidden></section>
             <div id="providerRows"></div>
             <button type="button" class="provider-action" id="providerLoadMore" hidden>Load more</button>
             <p class="provider-region" id="providerRegion"></p>

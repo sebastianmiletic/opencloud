@@ -1,9 +1,14 @@
+export function isNativeFireTV(userAgent) {
+  return /(?:^|\s)OpenCloudFireTV\/\d/i.test(userAgent);
+}
+
 export function isFireTV(userAgent, search = '') {
-  return /\bAFT[A-Z0-9]{1,16}\b|\bFire TV\b/i.test(userAgent) ||
+  return isNativeFireTV(userAgent) || /\bAFT[A-Z0-9]{1,16}\b|\bFire TV\b/i.test(userAgent) ||
     new URLSearchParams(search).get('firetv') === '1';
 }
 
 export const fireTV = typeof window !== 'undefined' && isFireTV(navigator.userAgent, window.location.search);
+export const nativeFireTV = typeof window !== 'undefined' && isNativeFireTV(navigator.userAgent);
 
 export function fireRemoteAction(key, keyCode) {
   if (['BrowserBack', 'GoBack', 'Back', 'Return'].includes(key) || keyCode === 4) return 'back';

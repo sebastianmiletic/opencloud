@@ -5974,6 +5974,65 @@ body.device-tv .live-search-view .search-grid { grid-template-columns: repeat(4,
 [data-watch-app="prime"] .provider-hero { min-height: clamp(25rem, 58vh, 40rem); }
 [data-watch-app="prime"] .provider-title-card:focus-visible { outline-color: #79d4ff; }
 
+#providerSports[hidden], #providerSportsPanel[hidden] { display: none; }
+.provider-view[data-watch-app="hbo"]:not(.hidden) {
+  --max-surface: #151827;
+  --max-accent: #d2d9fc;
+  background: var(--max-surface);
+}
+[data-watch-app="hbo"] .provider-navigation {
+  flex-wrap: wrap;
+  background: #1c2032;
+  box-shadow: 0 1px 0 #33384f;
+}
+[data-watch-app="hbo"] [data-provider-wordmark="hbo"] {
+  display: inline;
+  width: auto;
+  height: auto;
+  font-weight: 800;
+  font-size: 1.1rem;
+}
+[data-watch-app="hbo"] .provider-navigation button {
+  padding-inline: .62rem;
+  border-radius: .55rem;
+}
+[data-watch-app="hbo"] .provider-navigation button[aria-pressed="true"] {
+  background: #343a55;
+  color: var(--max-accent);
+}
+[data-watch-app="hbo"] .provider-navigation button:hover { color: var(--max-accent); }
+[data-watch-app="hbo"] .provider-hero { min-height: clamp(22rem, 60vh, 39rem); }
+[data-watch-app="hbo"] .provider-hero::before {
+  background: linear-gradient(90deg, #151827f7, #151827bf 30%, transparent 76%),
+    linear-gradient(0deg, var(--max-surface), transparent 58%);
+}
+[data-watch-app="hbo"] .provider-action,
+[data-watch-app="hbo"] .provider-title-card { border-radius: .65rem; }
+[data-watch-app="hbo"] .provider-play,
+.provider-sports-panel .provider-action:first-child { background: var(--max-accent); color: #161d34; }
+[data-watch-app="hbo"] .provider-strip { gap: .75rem; }
+.provider-sports-panel { max-width: 50rem; padding-block: clamp(2rem, 10vh, 5rem); }
+.provider-sports-panel h3 { margin: 0 0 .65rem; font-size: clamp(1.8rem, 4vw, 3rem); }
+.provider-sports-panel p { max-width: 55ch; color: var(--max-accent); }
+.provider-sports-panel a { text-decoration: none; }
+.provider-sports-leagues {
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: .55rem;
+  padding: 0;
+  margin-block: 1.25rem 1.75rem;
+}
+.provider-sports-leagues li { padding: .4rem .7rem; border: 1px solid #434963; border-radius: .45rem; }
+@media (max-width: 775px) {
+  [data-watch-app="hbo"] .provider-nav-links {
+    order: 1;
+    width: 100%;
+    flex-wrap: wrap;
+  }
+  [data-watch-app="hbo"] #providerSearch { margin-left: auto; }
+}
+
 #recommendationsSection .category-header { position: relative; z-index: 4; }
 #recommendationsTitle { line-height: 1.35; }
 #recommendationSeed {

@@ -1,0 +1,9 @@
+<resources>
+    <style name="OpenCloudTheme" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#10151d</item>
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowFullscreen">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:colorAccent">#a8d6ff</item>
+    </style>
+</resources>

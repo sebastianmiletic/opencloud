@@ -1,6 +1,7 @@
-import { addFireRailControls, fireTV } from './fire-tv.js';
+import { addFireRailControls, fireTV, nativeFireTV } from './fire-tv.js';
 import { fetchWithAuth } from './api.js';
 import { BASE_URL, IMG_BASE } from './config.js';
+import { isElectron, isTauri, openExternal } from './desktop.js';
 import { userCollection, userHistory } from './state.js';
 import { addTitleArtwork } from './title-art.js';
 import { showToast } from './utils.js';
@@ -8,13 +9,53 @@ import { showToast } from './utils.js';
 const watchApps = {
   netflix: { ids: [8, 1796], name: 'Netflix', network: 213, featured: 'Trending', series: 'Trending Series' },
   prime: { ids: [119, 9, 2100], name: 'Prime Video', network: 1024, featured: 'Movies included with Prime', series: 'Series included with Prime' },
-  disney: { ids: [337], name: 'Disney+', network: 2739, featured: 'Recommended For You', series: 'Popular Series' }
+  disney: { ids: [337], name: 'Disney+', network: 2739, featured: 'Recommended For You', series: 'Popular Series' },
+  hbo: { ids: [1899], name: 'HBO Max', network: '49|3186', featured: 'Movies on HBO Max', series: 'Series on HBO Max' }
+};
+
+const hboSportsCoverage = {
+  US: {
+    name: 'Sports on HBO Max',
+    plan: 'Live sports with Standard or Premium.',
+    leagues: ['MLB', 'NHL', 'NCAA', 'U.S. Soccer', 'Tennis', 'Cycling'],
+    url: 'https://www.hbomax.com/sports',
+    details: 'https://help.hbomax.com/us/answer/detail/000002560'
+  },
+  GB: {
+    name: 'TNT Sports',
+    plan: 'Live coverage with a TNT Sports subscription.',
+    leagues: ['UEFA Champions League', 'Premier League', 'FA Cup', 'Rugby', 'MotoGP', 'UFC'],
+    url: 'https://www.hbomax.com/gb/en/bundle/tnt-sports',
+    details: 'https://help.hbomax.com/gb/answer/detail/000002560'
+  },
+  BR: {
+    name: 'Football on HBO Max',
+    plan: 'Live UEFA Champions League and select Paulistão fixtures.',
+    leagues: ['UEFA Champions League', 'Paulistão'],
+    url: 'https://www.hbomax.com/br/pt/sports/champions-league',
+    details: 'https://help.hbomax.com/br/answer/detail/000002560'
+  },
+  FR: {
+    name: 'Eurosport on HBO Max',
+    plan: 'Live coverage with the Sports add-on.',
+    leagues: ['Eurosport 1', 'Eurosport 2', 'Cycling', 'Tennis', 'Motorsport'],
+    url: 'https://www.hbomax.com/fr/fr/sports',
+    details: 'https://help.hbomax.com/fr-fr/answer/detail/000002560'
+  },
+  PT: {
+    name: 'Eurosport on HBO Max',
+    plan: 'Live coverage with the Sports add-on.',
+    leagues: ['Eurosport 1', 'Eurosport 2', 'Cycling', 'Tennis', 'Motorsport'],
+    url: 'https://www.hbomax.com/pt/pt/sports',
+    details: 'https://help.hbomax.com/pt/answer/detail/000002560'
+  }
 };
 
 export function watchRegion(locale = navigator.language, zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
   if (zone?.startsWith('Australia/')) return 'AU';
+  const localeRegion = locale?.match(/^[a-z]{2,3}(?:-[a-z]{4})?-([a-z]{2})(?:-|$)/i)?.[1]?.toUpperCase();
   try { return new Intl.Locale(locale).region || 'US'; }
-  catch { return 'US'; }
+  catch { return localeRegion || 'US'; }
 }
 
 const titleTypes = ['movie', 'tv'];
@@ -66,6 +107,18 @@ function titleOf(item) {
   return item.title || item.name || 'Untitled';
 }
 
+function hboLink(label, url) {
+  const link = element('a', 'provider-action', label);
+  link.href = url;
+  if (!nativeFireTV) link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  if (isElectron() || isTauri()) link.onclick = event => {
+    event.preventDefault();
+    void openExternal(url).catch(() => showToast('Could not open HBO Max', 'error'));
+  };
+  return link;
+}
+
 export function initProviderBrowse({ navigate, preview, play, save }) {
   const view = document.getElementById('providerView');
   const entry = document.getElementById('watchApps');
@@ -75,6 +128,8 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const rows = document.getElementById('providerRows');
   const more = document.getElementById('providerLoadMore');
   const originals = document.getElementById('providerOriginals');
+  const sportsButton = document.getElementById('providerSports');
+  const sportsPanel = document.getElementById('providerSportsPanel');
   const form = document.getElementById('providerSearchForm');
   const query = document.getElementById('providerQuery');
   const searchButton = document.getElementById('providerSearch');
@@ -95,6 +150,28 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   let library;
   let searchTimer;
   let searchTerm = '';
+
+  function showHboSports() {
+    const coverage = hboSportsCoverage[region];
+    const title = element('h3', '', coverage?.name || 'Live Sports');
+    title.id = 'providerSportsTitle';
+    const summary = element('p', '', coverage?.plan ||
+      `OpenCloud has no HBO Max live sports connection for ${regionLabel}.`);
+    const actions = element('div', 'provider-hero-actions');
+    sportsPanel.replaceChildren(title, summary);
+    if (coverage) {
+      const leagues = element('ul', 'provider-sports-leagues');
+      leagues.append(...coverage.leagues.map(league => element('li', '', league)));
+      sportsPanel.append(leagues);
+      actions.append(hboLink('Open HBO Max Sports', coverage.url), hboLink('Coverage and plans', coverage.details));
+    } else {
+      const url = region === 'AU' ? 'https://www.hbomax.com/au/en' : 'https://www.hbomax.com/';
+      actions.append(hboLink('Open HBO Max', url));
+    }
+    sportsPanel.append(actions);
+    status.textContent = '';
+    view.setAttribute('aria-busy', 'false');
+  }
 
   function makeSpotlight(item) {
     const hero = element('div', 'provider-hero');
@@ -205,7 +282,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       if (lead) makeSpotlight(lead);
     }
     const groups = [];
-    const add = (label, list, portrait = current === 'disney') => {
+    const add = (label, list, portrait = ['disney', 'hbo'].includes(current)) => {
       if (list.length) groups.push(makeRow(label, list, portrait));
     };
     if (mode === 'all' && !brand && current === 'netflix') {
@@ -289,6 +366,9 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     rows.replaceChildren();
     more.hidden = true;
     form.hidden = type !== 'search';
+    sportsButton.hidden = current !== 'hbo';
+    sportsButton.setAttribute('aria-pressed', String(type === 'sports'));
+    sportsPanel.hidden = type !== 'sports';
     searchButton.setAttribute('aria-pressed', String(type === 'search'));
     listButton.setAttribute('aria-pressed', String(type === 'list'));
     historyButton.setAttribute('aria-pressed', String(type === 'history'));
@@ -297,10 +377,12 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     for (const button of brands) button.setAttribute('aria-pressed', String(brand === button));
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
     const name = watchApps[current].name;
-    const suffix = group ? group.querySelector('img').alt : { list: 'My List', history: 'History' }[type];
+    const suffix = group ? group.querySelector('img').alt : { list: 'My List', history: 'History', sports: 'Live Sports' }[type];
     heading.textContent = suffix ? `${name} · ${suffix}` : name;
     window.scrollTo(0, 0);
-    if (type === 'search' && !searchTerm) {
+    if (type === 'sports') {
+      showHboSports();
+    } else if (type === 'search' && !searchTerm) {
       view.setAttribute('aria-busy', 'false');
       status.textContent = '';
     } else {
@@ -352,6 +434,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     searchTimer = setTimeout(submitSearch, 320);
   };
   originals.onclick = () => reset('originals');
+  sportsButton.onclick = () => reset('sports');
   for (const tab of view.querySelectorAll('[data-provider-type]')) tab.onclick = () => {
     if (tab.dataset.providerType !== mode || brand) reset(tab.dataset.providerType);
     else window.scrollTo(0, 0);

@@ -37,6 +37,25 @@ To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the pu
 
 ### Fire TV
 
+**Sideload the OpenCloud APK** on Fire OS 7 or newer. The TV app bundles the OpenCloud interface and connects to the hosted service for sign-in, catalog, and playback. Platinum is the movie and TV source in the APK. The remote supports navigation, Back, Play/Pause, and 10-second seeks during supported playback.
+
+Build a test-signed APK with JDK 17 or newer, Android SDK Platform 35, Build Tools 35.0.0, and the project's npm dependencies installed.
+
+```bash
+./scripts/build-fire-tv.sh
+```
+
+On the Fire TV, go to **Settings → My Fire TV → Developer Options** and enable **ADB Debugging**. If Developer Options is hidden, select the device name seven times in **About**. Find the IP address under **My Fire TV → About → Network**, then use Android SDK Platform-Tools from a computer on the same network.
+
+```bash
+adb connect FIRE_TV_IP:5555
+# Accept the debugging prompt on the TV.
+adb install -r "Download Files/OpenCloud-FireTV.apk"
+adb shell am start -n com.opencloud.firetv/.MainActivity
+```
+
+[Amazon's Fire TV sideload guide](https://developer.amazon.com/docs/fire-tv/installing-and-running-your-app)
+
 Open the **Internet** app (Amazon Silk) on the Fire TV Stick and go to **[OpenCloud](https://opencloud-web.onrender.com/)**. If Silk presents a desktop layout, use **[OpenCloud for Fire TV](https://opencloud-web.onrender.com/?firetv=1)**. Move the cursor with the directional pad and press Select. Use the arrows beside a shelf to browse it and use the on-screen Back button when leaving a video source.
 
 ## Screenshots

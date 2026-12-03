@@ -1,5 +1,5 @@
 /** Player Overlay & Episode Picker */
-import { fireTV } from './fire-tv.js';
+import { fireTV, fireRemoteAction, nativeFireTV } from './fire-tv.js';
 import { getBlockerSettings } from './blocker.js';
 import { canAdvanceEpisode, resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
@@ -91,6 +91,7 @@ let _dismissedNextEpisodeKey = null;
 let _nextEpisodeTimer = null;
 let _autoplayNextEpisode = false;
 let _browserProgress = {};
+let nativeToggleRequestedAt = null;
 let _playbackBufferingSince = 0;
 let _playbackRecoverySent = false;
 let _playbackLastAdvancedAt = 0;
@@ -379,6 +380,7 @@ function resetPlaybackMonitoring() {
   _mediaStarted = false;
   _mediaStartupObserved = false;
   _browserProgress = {};
+  nativeToggleRequestedAt = null;
   _playbackBufferingSince = 0;
   _playbackRecoverySent = false;
   _playbackLastAdvancedAt = 0;
@@ -809,6 +811,16 @@ function flushPlaybackCheckpoint() {
 function handleBrowserProviderMessage(event) {
   // Tauri's injected bridge remains authoritative there: do not double-save.
   if (!playerFrame || playerOverlay?.classList.contains('hidden')) return;
+  if (nativeFireTV && _currentProviderKey === 'platinum' &&
+      event.origin === 'https://cinesrc.st' && event.source === playerFrame.contentWindow &&
+      event.data?.type === 'cinesrc:response' && event.data.command === 'getPaused' &&
+      typeof event.data.result === 'boolean') {
+    if (nativeToggleRequestedAt !== null && performance.now() - nativeToggleRequestedAt < 1000) {
+      sendPlatinumCommand(event.data.result ? 'play' : 'pause');
+    }
+    nativeToggleRequestedAt = null;
+    return;
+  }
   const context = currentPlaybackContext();
   const parsed = parseProviderEvent(event, {
     providerKey: _currentProviderKey, frameWindow: playerFrame.contentWindow, context
@@ -897,6 +909,29 @@ function handleBrowserProviderMessage(event) {
       _resumeConfirmationKey = key;
       showToast(`Resumed at ${formatPlaybackTime(_sessionResumePoint.seconds)}`, 'info');
     }
+  }
+}
+
+function sendPlatinumCommand(command, args) {
+  playerFrame?.contentWindow?.postMessage(cinesrcCommand(command, args), 'https://cinesrc.st');
+}
+
+function handleNativePlaybackKey(event) {
+  const action = fireRemoteAction(event.key, event.keyCode);
+  if (!action || action === 'back') return;
+  event.preventDefault();
+  if (event.repeat) return;
+  if (action === 'toggle') {
+    nativeToggleRequestedAt = performance.now();
+    sendPlatinumCommand('getPaused');
+  } else if (action === 'play' || action === 'pause') {
+    nativeToggleRequestedAt = null;
+    sendPlatinumCommand(action);
+  } else {
+    const { seconds, durationSeconds } = _browserProgress;
+    if (!Number.isFinite(seconds) || !(durationSeconds > 0)) return;
+    const position = seconds + (action === 'forward' ? 10 : -10);
+    sendPlatinumCommand('seek', [Math.max(0, Math.min(position, durationSeconds))]);
   }
 }
 
@@ -1209,6 +1244,7 @@ export function initPlayer() {
 
   document.addEventListener('keydown', (e) => {
     const playerIsOpen = playerOverlay && !playerOverlay.classList.contains('hidden');
+    if (nativeFireTV && playerIsOpen && _currentProviderKey === 'platinum') handleNativePlaybackKey(e);
     const target = e.target;
     const isTyping = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
     if (playerIsOpen && !isTyping && e.key.toLowerCase() === 'f') {
@@ -1238,6 +1274,11 @@ function getPlayerSrc(providerKey = _currentProviderKey) {
     ? getProviderUrlFor(providerKey, 'movie', p.id)
     : getProviderUrlFor(providerKey, 'tv', p.id, p.season, p.episode);
   if (!isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
+  if (nativeFireTV && p.type === 'tv' && providerKey === 'platinum') {
+    const url = new URL(raw);
+    url.searchParams.set('autonext', 'false');
+    raw = url.toString();
+  }
   if (!_autoplayNextEpisode) return raw;
   try {
     const url = new URL(raw);

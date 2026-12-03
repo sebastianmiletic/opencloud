@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fireRemoteAction } from '../js/fire-tv.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import * as adapters from '../js/provider-playback.js';
@@ -177,14 +178,15 @@ function localHarness() {
   return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
 }
 
-function playerHarness(storage, state = movie, key = 'platinum') {
+function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = false) {
   const classes = new Set();
   const commands = [], callbacks = [], toasts = [];
   const nextArt = { hidden: true, removeAttribute() {} };
   const nextMeta = { textContent: '' };
   const frame = { contentWindow: {}, classList: { remove() {} }, src: '' };
   const context = {
-    console, ...adapters, ...playback, URL, Date, Number, String, Object, Math,
+    console, ...adapters, ...playback, URL, Date, Number, String, Object, Math, performance,
+    nativeFireTV, fireRemoteAction, nativeToggleRequestedAt: null,
     playerState: { ...state, tmdbData: { title: 'Series', 1: 10 } },
     playerFrame: frame, playerFrameStatus: null, playerOverlay: { classList: { contains: x => classes.has(x),
       add: x => classes.add(x), remove: x => classes.delete(x) } },
@@ -241,6 +243,27 @@ function playerHarness(storage, state = movie, key = 'platinum') {
     send: data => context.handleBrowserProviderMessage({ data, source: frame.contentWindow,
       origin: adapters.BROWSER_PLAYBACK[key].origins[0] }) };
 }
+
+test('APK media keys control only the current trusted Platinum frame', async () => {
+  const storage = await storageHarness(localHarness(), 'account-a');
+  const h = playerHarness(storage, movie, 'platinum', true);
+  const press = key => h.context.handleNativePlaybackKey({ key, preventDefault() {} });
+  press('MediaPlayPause');
+  assert.equal(h.commands.at(-1).data.command, 'getPaused');
+  const response = { type: 'cinesrc:response', command: 'getPaused', result: false };
+  h.context.handleBrowserProviderMessage({ data: response, origin: 'https://other.example', source: h.frame.contentWindow });
+  h.context.handleBrowserProviderMessage({ data: response, origin: 'https://cinesrc.st', source: {} });
+  assert.equal(h.commands.length, 1);
+  h.send(response);
+  assert.equal(h.commands.at(-1).data.command, 'pause');
+  h.send({ type: 'cinesrc:timeupdate', currentTime: 5, duration: 7200 });
+  press('MediaRewind');
+  assert.equal(h.commands.at(-1).data.command, 'seek');
+  assert.equal(h.commands.at(-1).data.args[0], 0);
+  press('MediaFastForward');
+  assert.equal(h.commands.at(-1).data.args[0], 15);
+  assert.equal(h.commands.at(-1).origin, 'https://cinesrc.st');
+});
 
 test('movie close and website pagehide preserve the latest sample, then a fresh session resumes it', async () => {
   for (const action of ['close', 'pagehide']) {

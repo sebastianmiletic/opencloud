@@ -1,0 +1,233 @@
+package com.opencloud.firetv;
+
+import android.app.Activity;
+import android.content.ActivityNotFoundException;
+import android.content.Intent;
+import android.content.pm.ApplicationInfo;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.KeyEvent;
+import android.view.View;
+import android.webkit.ValueCallback;
+import android.webkit.CookieManager;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.FrameLayout;
+import java.io.IOException;
+import java.util.Locale;
+
+public final class MainActivity extends Activity {
+    private static final String HOST = "opencloud-web.onrender.com";
+    private static final String HOME = "https://" + HOST + "/?firetv=1";
+    private WebView browser;
+    private FrameLayout root;
+    private View fullscreen;
+    private WebChromeClient.CustomViewCallback fullscreenCallback;
+    private final FullscreenClient fullscreenClient = new FullscreenClient();
+    private MediaSession mediaSession;
+    private boolean backPending;
+
+    @Override public void onCreate(Bundle state) {
+        super.onCreate(state);
+        root = new FrameLayout(this);
+        browser = new WebView(this);
+        browser.setBackgroundColor(0xff10151d);
+        root.addView(browser, new FrameLayout.LayoutParams(-1, -1));
+        setContentView(root);
+        fillScreen();
+
+        WebView.setWebContentsDebuggingEnabled((getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0);
+        browser.getSettings().setJavaScriptEnabled(true);
+        browser.getSettings().setDomStorageEnabled(true);
+        browser.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        browser.getSettings().setAllowFileAccess(false);
+        browser.getSettings().setAllowContentAccess(false);
+        browser.getSettings().setSupportMultipleWindows(false);
+        browser.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        browser.getSettings().setUserAgentString(browser.getSettings().getUserAgentString() + " OpenCloudFireTV/1.0");
+        CookieManager.getInstance().setAcceptThirdPartyCookies(browser, true);
+        browser.setWebViewClient(new AppNavigation());
+        browser.setWebChromeClient(fullscreenClient);
+
+        mediaSession = new MediaSession(this, "OpenCloud");
+        mediaSession.setCallback(new MediaSession.Callback() {
+            @Override public void onPlay() { sendRemote("MediaPlay", 0); }
+            @Override public void onPause() { sendRemote("MediaPause", 0); }
+            @Override public void onFastForward() { sendRemote("MediaFastForward", 228); }
+            @Override public void onRewind() { sendRemote("MediaRewind", 227); }
+        });
+        mediaSession.setPlaybackState(new PlaybackState.Builder()
+            .setActions(PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_PLAY |
+                PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_FAST_FORWARD | PlaybackState.ACTION_REWIND)
+            .setState(PlaybackState.STATE_PAUSED, PlaybackState.PLAYBACK_POSITION_UNKNOWN, 0f).build());
+
+        browser.loadUrl(HOME);
+        browser.requestFocus();
+    }
+
+    private static boolean firstParty(Uri uri) {
+        return uri != null && "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
+            && (uri.getPort() == -1 || uri.getPort() == 443) && uri.getUserInfo() == null;
+    }
+
+    private static boolean externalDestination(Uri uri) {
+        if (!"https".equals(uri.getScheme()) || uri.getUserInfo() != null ||
+            (uri.getPort() != -1 && uri.getPort() != 443)) return false;
+        String host = uri.getHost();
+        return "github.com".equals(host) || "www.hbomax.com".equals(host) ||
+            "help.hbomax.com".equals(host);
+    }
+
+    private final class AppNavigation extends WebViewClient {
+        @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+            if (!request.isForMainFrame() || firstParty(request.getUrl())) return false;
+            Uri uri = request.getUrl();
+            if (request.hasGesture() && externalDestination(uri)) {
+                try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+                catch (ActivityNotFoundException ignored) { }
+            }
+            return true;
+        }
+
+        @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+            if (!"GET".equals(request.getMethod()) || !firstParty(request.getUrl())) return null;
+            String name = request.getUrl().getPath();
+            if (name == null) return null;
+            if ("/".equals(name)) name = "/index.html";
+            if (!name.equals("/index.html") && !name.equals("/offline.html") &&
+                !name.matches("/assets/[a-zA-Z0-9._/-]+") && !name.equals("/offline-worker.js")) return null;
+            if (name.contains("..")) return null;
+            try {
+                String mime = mimeType(name);
+                String encoding = mime.startsWith("text/") || mime.equals("application/javascript") ? "UTF-8" : null;
+                return new WebResourceResponse(mime, encoding, getAssets().open("www" + name));
+            } catch (IOException missing) { return null; }
+        }
+    }
+
+    private static String mimeType(String name) {
+        switch (name.substring(name.lastIndexOf('.') + 1).toLowerCase(Locale.ROOT)) {
+            case "html": return "text/html";
+            case "css": return "text/css";
+            case "js": return "application/javascript";
+            case "svg": return "image/svg+xml";
+            case "png": return "image/png";
+            case "jpeg": case "jpg": return "image/jpeg";
+            case "webp": return "image/webp";
+            case "mp4": return "video/mp4";
+            case "woff": return "font/woff";
+            case "woff2": return "font/woff2";
+            default: return "application/octet-stream";
+        }
+    }
+
+    private final class FullscreenClient extends WebChromeClient {
+        @Override public void onShowCustomView(View view, CustomViewCallback callback) {
+            if (fullscreen != null) {
+                callback.onCustomViewHidden();
+                return;
+            }
+            fullscreen = view;
+            fullscreenCallback = callback;
+            browser.setVisibility(View.INVISIBLE);
+            root.addView(view, new FrameLayout.LayoutParams(-1, -1));
+            view.requestFocus();
+            fillScreen();
+        }
+
+        @Override public void onHideCustomView() {
+            if (fullscreen == null) return;
+            root.removeView(fullscreen);
+            fullscreen = null;
+            browser.setVisibility(View.VISIBLE);
+            browser.requestFocus();
+            CustomViewCallback callback = fullscreenCallback;
+            fullscreenCallback = null;
+            if (callback != null) callback.onCustomViewHidden();
+            fillScreen();
+        }
+    }
+
+    private void fillScreen() {
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+    }
+
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if (focused) fillScreen();
+    }
+
+    private void sendRemote(String key, int keyCode) {
+        sendRemote(key, keyCode, null);
+    }
+
+    private void sendRemote(String key, int keyCode, ValueCallback<String> callback) {
+        if (browser == null || browser.getUrl() == null || !firstParty(Uri.parse(browser.getUrl()))) {
+            if (callback != null) callback.onReceiveValue("false");
+            return;
+        }
+        // evaluateJavascript targets the OpenCloud main document. No native object
+        // is exposed to the movie iframe or other external frames.
+        String script = "(function(){if(location.origin!=='https://" + HOST + "')return false;" +
+            "return !(document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown'," +
+            "{key:'" + key + "',keyCode:" + keyCode + ",bubbles:true,cancelable:true}));})()";
+        browser.evaluateJavascript(script, callback);
+    }
+
+    @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        String key;
+        int code = 0;
+        switch (event.getKeyCode()) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: key = "MediaPlayPause"; code = 179; break;
+            case KeyEvent.KEYCODE_MEDIA_PLAY: key = "MediaPlay"; break;
+            case KeyEvent.KEYCODE_MEDIA_PAUSE: key = "MediaPause"; break;
+            case KeyEvent.KEYCODE_MEDIA_REWIND: key = "MediaRewind"; code = 227; break;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD: key = "MediaFastForward"; code = 228; break;
+            default: return super.dispatchKeyEvent(event);
+        }
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) sendRemote(key, code);
+        return true;
+    }
+
+    @Override public void onBackPressed() {
+        if (fullscreen != null) {
+            fullscreenClient.onHideCustomView();
+        } else if (!backPending) {
+            backPending = true;
+            sendRemote("BrowserBack", 4, handled -> {
+                backPending = false;
+                if (!"true".equals(handled)) finish();
+            });
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (mediaSession != null) mediaSession.setActive(true);
+        if (browser != null) browser.onResume();
+    }
+
+    @Override protected void onPause() {
+        sendRemote("MediaPause", 0);
+        if (mediaSession != null) mediaSession.setActive(false);
+        if (browser != null) browser.onPause();
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        if (mediaSession != null) mediaSession.release();
+        if (browser != null) {
+            root.removeView(browser);
+            browser.destroy();
+            browser = null;
+        }
+        super.onDestroy();
+    }
+}

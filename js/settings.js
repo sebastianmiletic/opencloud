@@ -1,6 +1,6 @@
 /** Open Cloud Settings */
 
-import { fireTV } from './fire-tv.js';
+import { fireTV, nativeFireTV } from './fire-tv.js';
 import { setAccountMenu } from './accessibility.js';
 import { getSettings, saveSettings, PROVIDERS, applyDeviceClass, applyAppearanceSettings, effectiveDeviceLayout, getActiveProvider } from './config.js';
 import { showToast } from './utils.js';
@@ -205,11 +205,12 @@ function renderProviderCards() {
   const container = document.getElementById('settingsProviderCards');
   if (!container) return;
 
-  const currentKey = getSettings().provider;
+  const currentKey = nativeFireTV ? 'platinum' : getSettings().provider;
 
   // Sort: tier 1 (best) first, then alphabetical by name
   const sortedEntries = Object.entries(PROVIDERS)
     .filter(([, provider]) => provider.userVisible !== false)
+    .filter(([key]) => !nativeFireTV || key === currentKey)
     .sort((a, b) => {
       const bestDiff = Number(b[1].rank === 'Best') - Number(a[1].rank === 'Best');
       if (bestDiff) return bestDiff;
@@ -253,6 +254,7 @@ function renderProviderCards() {
     `;
   }).join('');
 
+  if (nativeFireTV) return;
   container.querySelectorAll('.provider-card').forEach(card => {
     card.addEventListener('click', () => {
       const key = card.dataset.provider;

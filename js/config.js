@@ -1,4 +1,4 @@
-import { fireTV } from './fire-tv.js';
+import { fireTV, nativeFireTV } from './fire-tv.js';
 
 /** API Configuration & Settings */
 // Read from env.js (injected by server from .env file), fallback to empty
@@ -347,6 +347,7 @@ export function getProviderUrl(type, id, season = 1, episode = 1) {
 }
 
 export function getProviderCandidates(type) {
+  if (nativeFireTV) return ['platinum'];
   const selected = getSettings().provider;
   return Object.entries(PROVIDERS)
     .filter(([, provider]) => provider.userVisible !== false && provider[type] !== false)
