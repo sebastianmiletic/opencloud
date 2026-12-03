@@ -28,6 +28,20 @@ window.addEventListener('unhandledrejection', (e) => {
 /* Splash */
 applyAppearanceSettings();
 
+const startupTips = [
+  'Hold an empty spot on Home to rearrange your tiles.',
+  'In edit mode, tap × to remove a Continue Watching tile.',
+  'Search for a person to explore their film and TV credits.',
+  'Search can find teams and match results as well as titles.',
+  'Watch By App shows titles available on that service in your region.',
+  'Save a title to My Collection to find it again later.',
+  'Downloaded Movies lets you play saved files without a connection.',
+  'Use the episode list in the player to jump to a different season.',
+  'Change playback sources from the player menu if a stream stalls.',
+  'Open Settings → General to restore your Home layout.'
+];
+let tipTimer;
+
 function showStartup() {
   const app = document.getElementById('appContainer');
   const splash = document.getElementById('splashScreen');
@@ -35,9 +49,19 @@ function showStartup() {
   app.setAttribute('aria-busy', 'true');
   splash.classList.remove('is-ready');
   splash.hidden = false;
+  const tip = document.getElementById('splashTip');
+  let index = Math.floor(Math.random() * startupTips.length);
+  const rotate = () => { tip.textContent = startupTips[index++ % startupTips.length]; };
+  clearInterval(tipTimer);
+  rotate();
+  tipTimer = setInterval(() => {
+    if (splash.hidden) clearInterval(tipTimer);
+    else rotate();
+  }, 4200);
 }
 
 function revealApp() {
+  clearInterval(tipTimer);
   const splash = document.getElementById('splashScreen');
   const app = document.getElementById('appContainer');
   app.classList.add('visible');
@@ -302,6 +326,7 @@ function clearSupabaseSession() {
 
 /* ── Initialize everything ── */
 async function initApp() {
+  showStartup();
   try {
     // Fresh install? Wipe stale Supabase tokens
     if (!localStorage.getItem(SESSION_RESTORED_KEY)) {

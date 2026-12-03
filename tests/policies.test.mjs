@@ -488,3 +488,19 @@ test('a genuinely completed later episode supersedes a stale cursor across seaso
     { ...progress, episodes: { s1e1: progress.episodes.s1e1, s1e2: progress.episodes.s1e2 } }),
   { season: 1, episode: 2, advanced: false });
 });
+
+test('a legacy end position advances to meaningful adjacent playback but ignores an accidental open', () => {
+  const show = { seasons: [{ season_number: 1, episode_count: 8 }] };
+  const row = { season: 1, episode: 5, episodes: {
+    s1e5: { playbackSeconds: 1796.5, durationSeconds: 1800, eventName: 'checkpoint', watchedRanges: [] },
+    s1e6: { playbackSeconds: 361.625, durationSeconds: 1780 }
+  } };
+  assert.deepEqual(resolveUpNextEpisode(show, row), { season: 1, episode: 6, advanced: true });
+  row.episodes.s1e6.completed = true;
+  assert.equal(resolveUpNextEpisode(show, row).episode, 7);
+  row.episodes.s1e6 = { playbackSeconds: 500, durationSeconds: 1780, eventName: 'seeked', watchedRanges: [] };
+  assert.deepEqual(resolveUpNextEpisode(show, row), { season: 1, episode: 5, advanced: false });
+  row.episodes.s1e6.eventName = 'timeupdate';
+  row.episodes.s1e5.watchedRanges = [[0, 900]];
+  assert.equal(resolveUpNextEpisode(show, row).episode, 5);
+});

@@ -1,172 +1,216 @@
-import { getCurrentAuthUser } from './auth.js';
+import { getCurrentAuthUser, getSupabaseClient } from './auth.js';
+
+const FIELD = 'opencloud_home_layout';
+const defaults = () => ({ order: {}, hidden: {}, updatedAt: 0 });
+const valid = state => state && state.order && state.hidden && typeof state.updatedAt === 'number';
 
 export function initHomeLayout(navigateHome) {
   const home = document.getElementById('homeView');
-  const editor = document.getElementById('layoutEditor');
-  const done = document.getElementById('layoutDone');
-  const content = document.getElementById('layoutGroups');
   const resume = document.getElementById('continueWatchingRow');
   const apps = home.querySelector('.watch-apps-row');
   const defaultApps = [...apps.children];
   const shelves = [...home.querySelectorAll(':scope > .category-section')];
-  const key = () => 'opencloud.layout.' + (getCurrentAuthUser()?.id || 'local');
-  const defaults = () => ({ order: {}, hidden: {} });
-  let cacheKey;
+  const app = document.getElementById('appContainer');
+  const editing = () => home.classList.contains('layout-editing');
+  const parent = { shelves: home, apps, resume };
+  let account;
   let prefs;
   let hold;
   let pointer;
-  let dragged;
-  let suppressUntil = 0;
+  let drag;
+  let ignoreClick = false;
+  let syncRun = Promise.resolve();
+
+  function sync(snapshot, userId) {
+    if (!userId) return;
+    syncRun = syncRun.catch(() => {}).then(async () => {
+      if (getCurrentAuthUser()?.id !== userId) return;
+      const client = getSupabaseClient();
+      if (!client) return;
+      const { error } = await client.auth.updateUser({ data: { [FIELD]: snapshot } });
+      if (error) console.warn('[Home layout] Account sync will retry when online.', error.message);
+    }).catch(error => console.warn('[Home layout] Account sync failed:', error));
+  }
 
   function settings() {
-    if (cacheKey !== key()) {
-      cacheKey = key();
-      try { prefs = JSON.parse(localStorage.getItem(cacheKey)) || defaults(); }
-      catch { prefs = defaults(); }
-      if (!prefs.order || !prefs.hidden) prefs = defaults();
-    }
+    const user = getCurrentAuthUser();
+    if (prefs && account === user?.id) return prefs;
+    account = user?.id;
+    let local;
+    try { local = JSON.parse(localStorage.getItem('opencloud.layout.' + (account || 'local'))); }
+    catch { /* Use account settings if local storage is unavailable. */ }
+    if (local?.order && local?.hidden && !valid(local)) local.updatedAt = 1;
+    const remote = user?.user_metadata?.[FIELD];
+    prefs = valid(remote) && (!valid(local) || remote.updatedAt >= local.updatedAt) ? remote
+      : valid(local) ? local : defaults();
     return prefs;
   }
 
   function entries(group) {
-    if (group === 'shelves') return shelves.map(node => ({
-      id: node.id || node.querySelector('.category-row').id, title: node.querySelector('h3').textContent, node
-    }));
-    return (group === 'apps' ? defaultApps : [...resume.children].sort((a, b) => Number(a.dataset.defaultOrder) - Number(b.dataset.defaultOrder))).map(node => ({
-      id: group === 'apps' ? node.dataset.watchApp : `${node.dataset.type}:${node.dataset.id}`,
-      title: node.querySelector(group === 'apps' ? 'span' : 'strong').textContent, node
-    }));
-  }
-
-  function ordered(group) {
-    const order = settings().order[group] || [];
-    const rank = id => order.includes(id) ? order.indexOf(id) : Infinity;
-    return entries(group).sort((a, b) => rank(a.id) - rank(b.id));
+    if (group === 'shelves') return shelves.map(node => ({ id: node.id || node.querySelector('.category-row').id, node }));
+    const nodes = group === 'apps' ? defaultApps : [...resume.children]
+      .sort((a, b) => Number(a.dataset.defaultOrder) - Number(b.dataset.defaultOrder));
+    return nodes.map(node => ({ id: group === 'apps' ? node.dataset.watchApp : `${node.dataset.type}:${node.dataset.id}`, node }));
   }
 
   function apply() {
+    const state = settings();
     for (const group of ['shelves', 'apps', 'resume']) {
-      const list = ordered(group);
-      const parent = { shelves: home, apps, resume }[group];
-      let next = parent.children[parent.children.length - list.length];
+      const order = state.order[group] || [];
+      const rank = id => order.includes(id) ? order.indexOf(id) : Infinity;
+      const list = entries(group).sort((a, b) => rank(a.id) - rank(b.id));
+      let next = parent[group].children[parent[group].children.length - list.length];
       for (const { node, id } of list) {
-        node.toggleAttribute('data-layout-hidden', settings().hidden[group]?.includes(id) === true);
+        node.toggleAttribute('data-layout-hidden', state.hidden[group]?.includes(id) === true);
         if (node === next) next = next.nextElementSibling;
-        else parent.insertBefore(node, next || null);
+        else parent[group].insertBefore(node, next || null);
       }
     }
   }
 
-  function save() {
-    try { localStorage.setItem(key(), JSON.stringify(settings())); } catch { /* Layout remains active for this session. */ }
+  function save(next) {
+    prefs = { ...next, updatedAt: Math.max(Date.now(), (settings().updatedAt || 0) + 1) };
+    try { localStorage.setItem('opencloud.layout.' + (account || 'local'), JSON.stringify(prefs)); }
+    catch { /* Keep this session's settings and still sync to the account. */ }
+    sync(prefs, account);
     apply();
-    if (!editor.hidden) draw();
   }
 
-  function draw() {
-    content.replaceChildren();
-    for (const [group, heading] of [['shelves', 'Home rows'], ['apps', 'Watch By App'], ['resume', 'Continue Watching']]) {
-      const title = document.createElement('h3');
-      title.textContent = heading;
-      const list = document.createElement('ul');
-      const items = ordered(group);
-      for (const [index, { id, title: name }] of items.entries()) {
-        const row = document.createElement('li');
-        row.draggable = true;
-        row.ondragstart = event => {
-          dragged = { group, index };
-          event.dataTransfer.setData('text/plain', name);
-        };
-        row.ondragover = event => { if (dragged?.group === group) event.preventDefault(); };
-        row.ondrop = event => {
-          if (dragged?.group !== group) return;
-          event.preventDefault();
-          const order = items.map(item => item.id);
-          order.splice(index, 0, ...order.splice(dragged.index, 1));
-          settings().order[group] = order;
-          save();
-        };
-        row.ondragend = () => { dragged = null; };
-        const label = document.createElement('span');
-        label.textContent = name;
-        row.append(label);
-        const button = (text, description, action, disabled = false) => {
-          const control = document.createElement('button');
-          control.type = 'button';
-          control.textContent = text;
-          control.setAttribute('aria-label', `${description} ${name}`);
-          control.disabled = disabled;
-          control.onclick = action;
-          row.append(control);
-        };
-        for (const [step, symbol, direction] of [[-1, '↑', 'Move up'], [1, '↓', 'Move down']]) {
-          const target = index + step;
-          button(symbol, direction, () => {
-            const order = items.map(item => item.id);
-            [order[index], order[target]] = [order[target], order[index]];
-            settings().order[group] = order;
-            save();
-            content.querySelectorAll('ul')[['shelves', 'apps', 'resume'].indexOf(group)]
-              ?.children[target]?.querySelector(`[aria-label^="${direction}"]`)?.focus();
-          }, target < 0 || target >= items.length);
-        }
-        if (group !== 'apps') {
-          const hidden = settings().hidden[group] || [];
-          const isHidden = hidden.includes(id);
-          button(isHidden ? 'Show' : 'Hide', isHidden ? 'Show' : 'Hide', () => {
-            settings().hidden[group] = isHidden ? hidden.filter(item => item !== id) : [...hidden, id];
-            save();
-          });
-        }
-        list.append(row);
-      }
-      content.append(title, list);
-    }
+  function locate(target) {
+    const resumeCard = target.closest('.home-resume-item');
+    if (resumeCard) return { group: 'resume', node: resumeCard };
+    const appCard = target.closest('.watch-app-card');
+    if (appCard) return { group: 'apps', node: appCard };
+    const shelf = target.closest('.category-header')?.parentElement;
+    if (shelves.includes(shelf)) return { group: 'shelves', node: shelf };
+    return null;
+  }
+
+  function move(group, node, target) {
+    const nodes = [...parent[group].children].filter(child => entries(group).some(entry => entry.node === child));
+    const from = nodes.indexOf(node);
+    const to = nodes.indexOf(target);
+    if (from < 0 || to < 0 || from === to) return;
+    const lookup = new Map(entries(group).map(entry => [entry.node, entry.id]));
+    nodes.splice(to, 0, ...nodes.splice(from, 1));
+    const state = settings();
+    save({ ...state, order: { ...state.order, [group]: nodes.map(child => lookup.get(child)) } });
   }
 
   function edit() {
     navigateHome();
-    editor.hidden = false;
+    apply();
     home.classList.add('layout-editing');
-    draw();
-    done.focus({ preventScroll: true });
   }
 
-  done.onclick = () => {
-    editor.hidden = true;
+  function stop() {
     home.classList.remove('layout-editing');
-  };
+    drag?.node.classList.remove('layout-dragging');
+    drag = null;
+  }
+
   document.getElementById('editHomeLayout').onclick = edit;
   document.getElementById('restoreHomeLayout').onclick = () => {
-    prefs = defaults();
-    cacheKey = key();
-    save();
+    stop();
+    save(defaults());
     document.getElementById('layoutSettingsStatus').textContent = 'Default home layout restored.';
   };
 
-  const app = document.getElementById('appContainer');
   app.addEventListener('pointerdown', event => {
-    if (event.button !== 0 || !event.target.closest('#mainContent, .main-header') ||
-        event.target.closest('button, a, input, select, dialog, .hero-info, .category-row, .layout-editor')) return;
-    const { pointerId, clientX, clientY } = event;
-    pointer = { pointerId, clientX, clientY };
-    hold = setTimeout(() => {
-      suppressUntil = performance.now() + 1200;
-      edit();
-    }, 550);
+    if (event.button !== 0) return;
+    ignoreClick = false;
+    if (editing()) {
+      const item = locate(event.target);
+      if (item && !event.target.closest('.resume-remove, .see-all-btn')) {
+        drag = { ...item, id: event.pointerId, x: event.clientX, y: event.clientY, target: null };
+      }
+      return;
+    }
+    if (!event.target.closest('#mainContent, .main-header') ||
+        event.target.closest('button, a, input, select, dialog, .hero-info')) return;
+    pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    hold = setTimeout(() => { ignoreClick = true; edit(); }, 550);
   });
+
+  window.addEventListener('pointermove', event => {
+    if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 10) clearTimeout(hold);
+    if (drag?.id !== event.pointerId || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+    drag.node.classList.add('layout-dragging');
+    if (drag.group !== 'shelves') {
+      drag.node.style.setProperty('--edit-x', `${event.clientX - drag.x}px`);
+      drag.node.style.setProperty('--edit-y', `${event.clientY - drag.y}px`);
+    }
+    const target = document.elementFromPoint(event.clientX, event.clientY);
+    const item = target && (drag.group === 'shelves'
+      ? { group: 'shelves', node: target.closest('#homeView > .category-section') }
+      : locate(target));
+    drag.target?.classList.remove('layout-target');
+    drag.target = item?.group === drag.group && item.node !== drag.node ? item.node : null;
+    drag.target?.classList.add('layout-target');
+  }, { passive: true });
+
+  function finish(event) {
+    clearTimeout(hold);
+    pointer = null;
+    if (!drag || drag.id !== event.pointerId) return;
+    const { node, target, group } = drag;
+    const moved = node.classList.contains('layout-dragging');
+    node.classList.remove('layout-dragging');
+    node.style.removeProperty('--edit-x');
+    node.style.removeProperty('--edit-y');
+    target?.classList.remove('layout-target');
+    if (target && event.type === 'pointerup') move(group, node, target);
+    ignoreClick = moved;
+    drag = null;
+  }
+
+  window.addEventListener('pointerup', finish, { passive: true });
+  window.addEventListener('pointercancel', finish, { passive: true });
+  window.addEventListener('scroll', () => clearTimeout(hold), { passive: true });
+  window.addEventListener('online', () => sync(settings(), account));
+
   app.addEventListener('click', event => {
-    if (performance.now() >= suppressUntil || event.target.closest('.layout-editor')) return;
-    suppressUntil = 0;
+    if (!editing() && !ignoreClick) return;
+    if (ignoreClick) ignoreClick = false;
+    else if (event.target.closest('.resume-remove')) {
+      const node = event.target.closest('.home-resume-item');
+      const state = settings();
+      const hidden = state.hidden.resume || [];
+      save({ ...state, hidden: { ...state.hidden, resume: [...new Set([...hidden, `${node.dataset.type}:${node.dataset.id}`])] } });
+      node.nextElementSibling?.querySelector('.up-next-card')?.focus();
+    } else if (event.target.closest('.main-nav, #searchToggle, #accountBtn')) {
+      stop();
+      return;
+    } else if (!locate(event.target)) stop();
     event.preventDefault();
     event.stopImmediatePropagation();
   }, true);
-  const cancel = () => { clearTimeout(hold); pointer = null; };
-  for (const type of ['pointerup', 'pointercancel', 'scroll']) window.addEventListener(type, cancel, { passive: true });
-  window.addEventListener('pointermove', event => {
-    if (pointer?.pointerId === event.pointerId &&
-      Math.hypot(event.clientX - pointer.clientX, event.clientY - pointer.clientY) > 10) cancel();
-  }, { passive: true });
-  new MutationObserver(() => { apply(); if (!editor.hidden) draw(); }).observe(resume, { childList: true });
+
+  document.addEventListener('keydown', event => {
+    if (!editing()) return;
+    if (event.key === 'Escape') { stop(); event.stopImmediatePropagation(); return; }
+    const item = locate(event.target);
+    if (item && event.altKey && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
+      const direction = /Left|Up/.test(event.key) ? 'previousElementSibling' : 'nextElementSibling';
+      move(item.group, item.node, item.node[direction]);
+      event.target.focus({ preventScroll: true });
+      event.preventDefault();
+    }
+  }, true);
+
+  new MutationObserver(apply).observe(resume, { childList: true });
   apply();
+  const signedIn = account;
+  if (signedIn) void getSupabaseClient()?.auth.getUser?.().then(({ data, error }) => {
+    if (error || getCurrentAuthUser()?.id !== signedIn || data?.user?.id !== signedIn) return;
+    const remote = data.user.user_metadata?.[FIELD];
+    const local = settings();
+    if (valid(remote) && remote.updatedAt > local.updatedAt) {
+      prefs = remote;
+      try { localStorage.setItem('opencloud.layout.' + signedIn, JSON.stringify(remote)); }
+      catch { /* Keep the remote preferences in memory. */ }
+      apply();
+    } else if (local.updatedAt > (remote?.updatedAt || 0)) sync(local, signedIn);
+  }).catch(() => {});
+
 }

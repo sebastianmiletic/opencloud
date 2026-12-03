@@ -2,6 +2,28 @@ import {
   MIN_CONTENT_DURATION_SECONDS, episodeProgressKey, hasWatchedTwoThirds, isEpisodeComplete, selectEpisodeCheckpoint, watchedCoverage
 } from './playback-progress.js';
 
+export function canAdvanceEpisode(checkpoint, nextCheckpoint) {
+  if (isEpisodeComplete(checkpoint)) return true;
+  if (!checkpoint || !nextCheckpoint) return false;
+  const nextDuration = Number(nextCheckpoint?.durationSeconds);
+  const nextPosition = Number(nextCheckpoint?.playbackSeconds ?? nextCheckpoint?.progress_seconds);
+  const threshold = Math.min(120, nextDuration > 0 ? nextDuration * 0.2 : 120);
+  const nextRanges = nextCheckpoint?.watchedRanges;
+  const watchedNext = isEpisodeComplete(nextCheckpoint) || (
+    Array.isArray(nextRanges) ? watchedCoverage(nextRanges, nextDuration || Infinity) >= threshold
+      : !['seeking', 'seeked', 'checkpoint'].includes(nextCheckpoint?.eventName) && nextPosition >= threshold
+  );
+  const priorDuration = Number(checkpoint.durationSeconds) || Number(checkpoint.episodeRuntime) * 60;
+  const priorPosition = Number(checkpoint.playbackSeconds ?? checkpoint.progress_seconds ??
+    Number(checkpoint.elapsedMinutes) * 60);
+  // Old embeds sometimes stored only a timestamp. A verified adjacent
+  // episode can resolve a legacy end position even without played ranges.
+  const legacyEnding = !checkpoint.watchedRanges?.length && priorDuration >= MIN_CONTENT_DURATION_SECONDS &&
+    !['seeking', 'seeked'].includes(checkpoint.eventName) && priorPosition <= priorDuration + 2 &&
+    priorPosition >= priorDuration * 0.965;
+  return watchedNext && (hasWatchedTwoThirds(checkpoint) || legacyEnding);
+}
+
 export function resolveUpNextEpisode(show, progress) {
   const start = selectEpisodeCheckpoint(progress);
   let season = start?.season ?? 1;
@@ -25,10 +47,7 @@ export function resolveUpNextEpisode(show, progress) {
     if (!hasAired && !nextCheckpoint) break;
     // A real session in the next episode can resolve an uncertain credits
     // boundary. Keep the earlier episode's own completion record untouched.
-    const nextDuration = Number(nextCheckpoint?.durationSeconds);
-    const watchedNext = nextDuration >= MIN_CONTENT_DURATION_SECONDS &&
-      watchedCoverage(nextCheckpoint.watchedRanges || [], nextDuration) >= Math.min(120, nextDuration * 0.2);
-    if (!isEpisodeComplete(checkpoint) && !(hasWatchedTwoThirds(checkpoint) && watchedNext)) break;
+    if (!canAdvanceEpisode(checkpoint, nextCheckpoint)) break;
     season = nextSeason;
     episode = nextEpisode;
     checkpoint = nextCheckpoint;

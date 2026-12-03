@@ -20,7 +20,7 @@ let personalSlides = [];
 const backdropTints = new Map();
 let tintRequest = 0;
 
-function backdropTint(path) {
+export function backdropTint(path) {
   if (!/^\/[\w-]+\.(?:jpg|png|webp)$/i.test(path || '')) return Promise.resolve(null);
   if (!backdropTints.has(path)) {
     if (backdropTints.size >= 24) backdropTints.delete(backdropTints.keys().next().value);
@@ -166,7 +166,7 @@ export function renderHeroSlides(preferFirst = false) {
     if (watchBtn) {
       watchBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        openPlayer(item.id, item.media_type || 'movie', item.resume?.next.season, item.resume?.next.episode);
+        openPlayer(item.id, item.media_type || 'movie');
       });
     }
     if (colBtn) {

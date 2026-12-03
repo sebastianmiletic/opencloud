@@ -1,20 +1,20 @@
-# Open Cloud
+<p align="center"><a href="https://opencloud-web.onrender.com/"><img src="icon.png" width="88" alt="OpenCloud logo"></a></p>
+
+<h1 align="center">OpenCloud</h1>
+
+<p align="center"><a href="https://opencloud-web.onrender.com/"><strong>▶ Open OpenCloud on the web</strong></a></p>
+<p align="center"><a href="https://opencloud-web.onrender.com/">opencloud-web.onrender.com</a></p>
 
 OpenCloud brings movie and TV discovery, a personal collection, playback progress, and live sports together in one app. Use it on the web or download the Tauri desktop app for macOS, Windows, or Linux.
-
----
-
-<p align="center">
-  <a href="https://opencloud-web.onrender.com/"><img src="https://img.shields.io/badge/Open-Open%20Cloud%20Web-black?style=for-the-badge&logo=render&logoColor=white" alt="Open Open Cloud Web"></a>
-</p>
-
-The browser version is available at **[opencloud-web.onrender.com](https://opencloud-web.onrender.com/)**. Accounts remain signed in on the same browser through Supabase's persistent local session, including while the Render service sleeps or restarts. Clearing browser site data or using private browsing removes that local session.
 
 ## What’s in OpenCloud
 
 - **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Continue Watching shows the season and episode and restores your saved position.
-- **Search** updates the page as you type, with artwork for matching movies and TV shows and results for upcoming or live football fixtures.
-- **Watch by App** browses Netflix and Disney+ availability for your region, including service-specific search and saved titles.
+- **Search** updates the page as you type, with compact results for movies, shows, people, and games.
+- **Home editing** starts when you press and hold an empty spot on Home. Drag tiles to reorder them or tap × on a Continue Watching tile to hide it. Your layout follows your OpenCloud account.
+- **Watch by App** browses Netflix, Disney+, and Prime Video availability for your region, including service-specific search and saved titles. The Prime Video view takes inspiration from [Konseptt’s open-source catalog demo](https://github.com/Konseptt/amazon-prime-clone).
+- **Because you watched** suggests movies and shows based on your viewing. Select the underlined title to choose another starting point.
+- **TV mode** uses the remote’s arrows and OK button to navigate. If your browser doesn’t identify itself as a TV, choose **Settings → General → Device Layout → Google TV / Android TV**.
 - **My Collection** organizes saved titles into folders, with a featured tile and quick actions on hover or keyboard focus.
 - **Sports** has live and upcoming fixtures, league standings, and ESPN highlights that play in the app. Live streams start with sound enabled when the browser permits it. See [Sports coverage and playback](docs/sports.md).
 
@@ -42,6 +42,12 @@ To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the pu
 ![Sports with the featured live match, competition colors, and browse controls](docs/screenshots/sports.png)
 
 ![My Collection with a featured title and poster tiles](docs/screenshots/collection.png)
+
+![Continue Watching, Watch By App, and personalized recommendations](docs/screenshots/home-shelves.png)
+
+![Prime Video catalog in Watch By App](docs/screenshots/prime.png)
+
+![Compact search results with an artwork-based background](docs/screenshots/search.png)
 
 These screenshots use a demo account and sample fixtures.
 

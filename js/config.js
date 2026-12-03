@@ -8,7 +8,7 @@ export const IMG_BASE = 'https://image.tmdb.org/t/p/';
 export const OMDB_KEY = ENV.OMDB_API_KEY || '';
 export const OMDB_URL = ENV.OMDB_API_BASE || 'https://www.omdbapi.com/';
 
-export const HERO_SLIDE_DURATION = 9000;
+export const HERO_SLIDE_DURATION = 13500;
 
 export const STAR_WARS_SAGA_ORDER = [
   'The Phantom Menace', 'Attack of the Clones', 'Revenge of the Sith',
@@ -232,7 +232,7 @@ export const DEFAULT_PROVIDER = 'vsembed';
 const SETTINGS_VERSION = 8;
 const DEFAULT_SETTINGS = Object.freeze({
   provider: DEFAULT_PROVIDER,
-  device: 'laptop',
+  device: typeof navigator !== 'undefined' && /smart[- ]?tv|hbbtv|tizen|webos|googletv|android tv|aft[a-z0-9]+/i.test(navigator.userAgent) ? 'tv' : 'laptop',
   autoPlay: true,
   autoProviderFailover: false,
   theme: 'noir',
@@ -266,11 +266,11 @@ export function getSettings() {
   return { ...DEFAULT_SETTINGS };
 }
 
-export function saveSettings(settings) {
+export function saveSettings(settings, { sync = true } = {}) {
   const next = { ...settings, _version: SETTINGS_VERSION };
   localStorage.setItem('openccloud_settings', JSON.stringify(next));
   applyAppearanceSettings(next);
-  queueSettingsSync();
+  if (sync) queueSettingsSync();
 }
 
 export function applyAppearanceSettings(settings = getSettings()) {
@@ -291,12 +291,17 @@ export function queueSettingsSync() {
 
 async function syncSettingsToCloud() {
   try {
-    const { getCurrentAuthUser } = await import('./auth.js');
+    const { getCurrentAuthUser, getSupabaseClient } = await import('./auth.js');
     const { saveUserSettings } = await import('./sync.js');
     const user = getCurrentAuthUser();
     if (user?.id) {
       const settings = getSettings();
-      await saveUserSettings(user.id, settings);
+      const flags = { autoProviderFailover: settings.autoProviderFailover === true,
+        theme: settings.theme, roundedUI: settings.roundedUI === true };
+      await Promise.all([
+        saveUserSettings(user.id, settings),
+        getSupabaseClient()?.auth.updateUser({ data: { opencloud_preferences: flags } })
+      ]);
     }
   } catch (err) {
     console.error('[Config] Settings sync failed:', err);
@@ -306,17 +311,20 @@ async function syncSettingsToCloud() {
 /* Hydrate settings from Supabase after login */
 export async function hydrateSettingsFromCloud() {
   try {
-    const { getCurrentAuthUser } = await import('./auth.js');
+    const { getCurrentAuthUser, getSupabaseClient } = await import('./auth.js');
     const { fetchUserSettings } = await import('./sync.js');
     const user = getCurrentAuthUser();
     if (!user?.id) return;
-    const cloudSettings = await fetchUserSettings(user.id);
-    if (cloudSettings) {
-      const merged = normalizeSettings(
-        { ...getSettings(), ...cloudSettings },
-        cloudSettings._version
-      );
-      saveSettings(merged);
+    const [cloudSettings, identity] = await Promise.all([
+      fetchUserSettings(user.id),
+      getSupabaseClient()?.auth.getUser?.().catch(() => null)
+    ]);
+    if (getCurrentAuthUser()?.id !== user.id) return;
+    const metadata = identity?.data?.user?.id === user.id
+      ? identity.data.user.user_metadata : user.user_metadata;
+    const preferences = metadata?.opencloud_preferences;
+    if (cloudSettings || preferences) {
+      saveSettings(normalizeSettings({ ...getSettings(), ...preferences, ...cloudSettings }, SETTINGS_VERSION), { sync: false });
     }
   } catch (err) {
     console.error('[Config] Settings hydration failed:', err);

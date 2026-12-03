@@ -6,13 +6,13 @@ const INTERACTIVE_SELECTOR = [
 
 const FOCUSABLE_SELECTOR = [
   'button:not([disabled])', 'a[href]', 'input:not([disabled])', 'select:not([disabled])',
-  'textarea:not([disabled])', '[role="button"]', '[tabindex]:not([tabindex="-1"])'
+  'textarea:not([disabled])', 'summary', '[role="button"]', '[tabindex]:not([tabindex="-1"])'
 ].join(',');
 
 let lastFocusedBeforeDialog = null;
 
 function isVisible(element) {
-  if (!element || element.closest('.hidden,[aria-hidden="true"],[inert]')) return false;
+  if (!element || element.closest('.hidden,[hidden],[aria-hidden="true"],[inert]')) return false;
   const rect = element.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0;
 }
@@ -40,9 +40,8 @@ function enhanceElement(element) {
 }
 
 function activeDialog() {
-  return [...document.querySelectorAll('.modal:not(.hidden),.ep-popover-overlay:not(.hidden),.player-overlay:not(.hidden)')]
-    .filter(isVisible)
-    .at(-1) || null;
+  return [...document.querySelectorAll('dialog[open]')].filter(isVisible).at(-1) ||
+    [...document.querySelectorAll('.modal:not(.hidden),.ep-popover-overlay:not(.hidden),.player-overlay:not(.hidden)')].filter(isVisible).at(-1) || null;
 }
 
 export function setDisclosure(trigger, panel, open, { activeClass, restoreFocus = false } = {}) {
@@ -68,6 +67,7 @@ function closeTopLayer() {
     setDisclosure(document.getElementById('modalCollectionBtn'), folderDropdown, false, { restoreFocus: true });
     return true;
   }
+  if (dialog instanceof HTMLDialogElement) { dialog.close(); return true; }
   if (dialog) {
     const close = dialog.querySelector('#epPopoverClose,#playerBackBtn,.modal-close,[data-dialog-close]');
     if (close) {
@@ -92,7 +92,10 @@ function moveSpatially(current, key) {
   const currentRect = current.getBoundingClientRect();
   const originX = currentRect.left + currentRect.width / 2;
   const originY = currentRect.top + currentRect.height / 2;
-  const candidates = [...document.querySelectorAll(FOCUSABLE_SELECTOR)]
+  const menu = document.getElementById('playerProviderMenu');
+  const dropdown = document.getElementById('recommendationOptions');
+  const root = [menu, dropdown].find(panel => isVisible(panel) && panel.contains(current)) || activeDialog() || document;
+  const candidates = [...root.querySelectorAll(FOCUSABLE_SELECTOR)]
     .filter(element => element !== current && isVisible(element));
 
   let best = null;
@@ -115,14 +118,34 @@ function moveSpatially(current, key) {
     }
   }
   best?.focus({ preventScroll: true });
-  best?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+  best?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   return Boolean(best);
 }
 
 function handleKeydown(event) {
   const target = event.target;
-  if (!(target instanceof HTMLElement) || target.closest('dialog[open]') ||
-      (event.key === 'Escape' && document.querySelector('#downloadDialog:not([hidden])'))) return;
+  if (!(target instanceof HTMLElement)) return;
+  const tv = document.body.classList.contains('device-tv');
+  if (tv && (['BrowserBack', 'GoBack', 'Back', 'Return'].includes(event.key) || [461, 10009].includes(event.keyCode))) {
+    event.preventDefault();
+    if (isVisible(document.getElementById('playerProviderMenu'))) {
+      document.getElementById('playerHealth')?.click();
+      return;
+    }
+    if (!closeTopLayer()) {
+      const closeSearch = document.querySelector('#searchToggle[aria-expanded="true"]');
+      (closeSearch || document.querySelector('#homeView.hidden') && document.querySelector('.nav-btn[data-tab="home"]'))?.click();
+    }
+    return;
+  }
+  if (tv && ['MediaPlayPause', 'MediaPlay', 'MediaPause'].includes(event.key)) {
+    const video = [...document.querySelectorAll('video')].find(isVisible);
+    if (!video) return;
+    event.preventDefault();
+    if (event.key === 'MediaPause' || (!video.paused && event.key === 'MediaPlayPause')) video.pause();
+    else void video.play().catch(() => {});
+    return;
+  }
 
   if (target.closest('[data-sports-picker][data-open]') &&
       ['Escape', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;
@@ -161,8 +184,9 @@ function handleKeydown(event) {
 
   if (!event.key.startsWith('Arrow')) return;
   if (target.id === 'accountBtn' && event.key === 'ArrowDown') return;
-  if (target.matches('input,textarea,select,.category-row') || target.closest('iframe')) return;
-  const useSpatialNavigation = document.body.classList.contains('device-tv') || target.matches(INTERACTIVE_SELECTOR);
+  if (target.matches('input,textarea,select') || target.closest('iframe')) return;
+  if (target.matches('.category-row') && (!tv || ['ArrowLeft', 'ArrowRight'].includes(event.key))) return;
+  const useSpatialNavigation = tv || target.matches(INTERACTIVE_SELECTOR);
   if (useSpatialNavigation && moveSpatially(target, event.key)) event.preventDefault();
 }
 
@@ -178,7 +202,9 @@ function observeDialogs() {
       if (!element.classList.contains('hidden') && !knownVisible.has(element)) {
         lastFocusedBeforeDialog = document.activeElement;
         knownVisible.add(element);
-        requestAnimationFrame(() => element.querySelector(FOCUSABLE_SELECTOR)?.focus());
+        requestAnimationFrame(() => {
+          if (isVisible(element) && !element.contains(document.activeElement)) element.querySelector(FOCUSABLE_SELECTOR)?.focus();
+        });
       } else if (element.classList.contains('hidden') && knownVisible.has(element)) {
         knownVisible.delete(element);
         if (lastFocusedBeforeDialog instanceof HTMLElement && document.contains(lastFocusedBeforeDialog)) {

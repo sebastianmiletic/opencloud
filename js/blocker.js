@@ -1,4 +1,5 @@
 /** In-App Ad/Tab Blocker — port of AdTab Killer logic for web context */
+import { getCurrentAuthUser, getSupabaseClient } from './auth.js';
 import { showToast } from './utils.js';
 import {
   broadcastBlockerPolicy,
@@ -10,6 +11,8 @@ import {
 } from './desktop.js';
 
 const STORAGE_KEY = 'openccloud_blocker_settings';
+const BLOCKER_OPTIONS = ['enabled', 'blockAllTabs', 'blockAllWindows', 'allowSelfPages', 'allowExtensionPages'];
+
 
 let settings = {
   enabled: true,
@@ -27,6 +30,12 @@ async function loadSettings() {
     if (raw) settings = { ...settings, ...JSON.parse(raw) };
   } catch (e) {}
 
+  const cloud = getCurrentAuthUser()?.user_metadata?.opencloud_blocker_preferences;
+  if (cloud) {
+    for (const key of BLOCKER_OPTIONS) if (typeof cloud[key] === 'boolean') settings[key] = cloud[key];
+    saveSettings();
+    return;
+  }
   if (!isTauri()) return;
   try {
     const nativeState = await getNativeBlockerState();
@@ -62,7 +71,15 @@ function saveSettings() {
 }
 
 export function getBlockerSettings() { return { ...settings }; }
-export function setBlockerSetting(key, value) { settings[key] = value; saveSettings(); }
+export function setBlockerSetting(key, value) {
+  settings[key] = value;
+  saveSettings();
+  if (getCurrentAuthUser()?.id) {
+    const preferences = Object.fromEntries(BLOCKER_OPTIONS.map(option => [option, settings[option]]));
+    void getSupabaseClient()?.auth.updateUser({ data: { opencloud_blocker_preferences: preferences } })
+      .catch(error => console.warn('[Blocker] Account sync failed:', error));
+  }
+}
 export function incrementCounter() { settings.counter++; saveSettings(); updateCounterUI(); }
 export function addBlockLog(entry) {
   if (!settings.enabled) return;

@@ -1,11 +1,11 @@
 /** Player Overlay & Episode Picker */
 import { getBlockerSettings } from './blocker.js';
-import { resolveUpNextEpisode } from './series.js';
+import { canAdvanceEpisode, resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
 import { getProviderCandidates, getProviderUrlFor, getSettings, PROVIDERS } from './config.js';
 import { fetchWithAuth } from './api.js';
-import { BASE_URL } from './config.js';
+import { BASE_URL, IMG_BASE } from './config.js';
 import { showToast, lockScroll, unlockScroll } from './utils.js';
 import { recordWatchSession } from './supabase.js';
 import { measuredWatchSeconds } from './watch-stats.js';
@@ -1303,6 +1303,7 @@ function loadPlayerIframe() {
   setPlayerHealth('connecting', `Connecting to ${providerName(providerKey)}…`, false, 2);
   showPlayerFrameLoading(providerKey);
   const playerSrc = getPlayerSrc(providerKey);
+  playerOverlay.dataset.activeProvider = providerKey;
   warmProviderConnections(providerKey);
   preconnectProvider(playerSrc);
   if (getSettings().autoProviderFailover === true) {
@@ -1573,7 +1574,30 @@ function showNextEpisodePrompt(phase) {
 
   _nextEpisodeTarget = { season, episode };
   _nextEpisodePhase = phase;
-  if (playerUpNextTitle) playerUpNextTitle.textContent = `Season ${season}, Episode ${episode}`;
+  const meta = document.getElementById('playerUpNextMeta');
+  const art = document.getElementById('playerUpNextArt');
+  const episodeLabel = `S${season} E${episode}`;
+  const showId = playerState.id;
+  if (playerUpNextTitle) playerUpNextTitle.textContent = `Episode ${episode}`;
+  meta.textContent = episodeLabel;
+  art.hidden = true;
+  art.removeAttribute('src');
+  const fetchSeason = playerState.epData?.[Number(season)] ? Promise.resolve(playerState.epData[Number(season)])
+    : fetchWithAuth(`${BASE_URL}/tv/${showId}/season/${season}?language=en-US`);
+  void fetchSeason.then(data => {
+    if (contextKey !== playbackContextKey() || !_nextEpisodeTarget ||
+        _nextEpisodeTarget.season !== season || _nextEpisodeTarget.episode !== episode) return;
+    const next = data.episodes?.find(entry => Number(entry.episode_number) === episode);
+    if (!next) return;
+    if (next.name) playerUpNextTitle.textContent = next.name;
+    const rating = Number(next.vote_average);
+    if (rating > 0) meta.textContent = `${episodeLabel} · ★ ${rating.toFixed(1)}`;
+    if (/^\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(next.still_path || '')) {
+      art.onload = () => { art.hidden = false; };
+      art.onerror = () => { art.hidden = true; };
+      art.src = IMG_BASE + 'w300' + next.still_path;
+    }
+  }).catch(() => {});
   const autoPlay = phase === 'ended' && getSettings().autoPlay !== false;
   if (playerUpNextStatus) {
     playerUpNextStatus.textContent = autoPlay ? 'Playing automatically in 5 seconds'
@@ -1648,7 +1672,9 @@ async function loadSeasonData(season) {
         episode_number: ep.episode_number,
         season_number: ep.season_number,
         air_date: ep.air_date,
-        runtime: ep.runtime
+        runtime: ep.runtime,
+        still_path: ep.still_path,
+        vote_average: ep.vote_average
       }))
     };
     _seasonCache.set(key, seasonData);
@@ -1742,9 +1768,10 @@ async function showEpisodes(season) {
   if (epPopoverBack) epPopoverBack.style.visibility = 'visible';
   renderSeasonTabs(season);
 
+  const saved = getCurrentProgress()[playerState.id];
   epPopoverList.replaceChildren(...s.episodes.map(ep => {
     const item = document.createElement('li');
-    item.dataset.season = ep.season_number;
+    item.dataset.season = ep.season_number ?? season;
     item.dataset.episode = ep.episode_number;
     item.dataset.name = ep.name || '';
     if (String(ep.season_number) === String(playerState.season) && String(ep.episode_number) === String(playerState.episode)) item.classList.add('current-ep');
@@ -1753,7 +1780,13 @@ async function showEpisodes(season) {
     name.textContent = `E${ep.episode_number} - ${ep.name}`;
     const details = document.createElement('div');
     details.className = 'item-details';
-    details.textContent = [ep.air_date || '', ep.runtime ? `${ep.runtime}m` : ''].filter(Boolean).join(' · ');
+    const checkpoint = saved?.episodes?.[episodeProgressKey(item.dataset.season, ep.episode_number)];
+    const [nextSeason, nextEpisode] = getNextEp(item.dataset.season, ep.episode_number, playerState.tmdbData || {});
+    const following = nextSeason ? saved?.episodes?.[episodeProgressKey(nextSeason, nextEpisode)] : null;
+    const watched = canAdvanceEpisode(checkpoint, following);
+    details.textContent = [ep.air_date || '', ep.runtime ? `${ep.runtime}m` : '', watched ? '✓ Watched' : '']
+      .filter(Boolean).join(' · ');
+    item.classList.toggle('episode-watched', watched);
     item.append(name, details);
     return item;
   }));

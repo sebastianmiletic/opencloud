@@ -205,7 +205,7 @@ function reachedEnd(checkpoint, type, requirePosition = true) {
 
 export function isEpisodeComplete(checkpoint) {
   if (checkpoint?.completed === true) return true;
-  if (!checkpoint || ['seeking', 'seeked', 'checkpoint'].includes(checkpoint.eventName)) return false;
+  if (!checkpoint || ['seeking', 'seeked'].includes(checkpoint.eventName)) return false;
   return reachedEnd(checkpoint, 'tv') || endedAfterPlayback(checkpoint);
 }
 
@@ -277,7 +277,8 @@ export function selectEpisodeCheckpoint(progress) {
       selected = checkpoint;
     }
   }
-  if (laterFinished && (laterFinished.season > season ||
+  const recordedIncomplete = selected?.watchedRanges?.length && !hasWatchedTwoThirds(selected);
+  if (!recordedIncomplete && laterFinished && (laterFinished.season > season ||
       (laterFinished.season === season && laterFinished.episode > episode))) return laterFinished;
   return {
     ...(season === Number(progress.season) && episode === Number(progress.episode) ? progress : {}),

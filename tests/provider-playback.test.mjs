@@ -180,6 +180,8 @@ function localHarness() {
 function playerHarness(storage, state = movie, key = 'platinum') {
   const classes = new Set();
   const commands = [], callbacks = [], toasts = [];
+  const nextArt = { hidden: true, removeAttribute() {} };
+  const nextMeta = { textContent: '' };
   const frame = { contentWindow: {}, classList: { remove() {} }, src: '' };
   const context = {
     console, ...adapters, ...playback, URL, Date, Number, String, Object, Math,
@@ -214,7 +216,9 @@ function playerHarness(storage, state = movie, key = 'platinum') {
     closeProviderMenu() {}, requestFreshPlaybackCheckpoint: async () => false,
     flushElapsedAndSave() {}, stopProgressInterval() {}, stopFrameMonitoring() {}, clearHealthTimer() {},
     recordCurrentSession() {}, detachWatchActivityListeners() {}, setPlayerHealth() {}, unlockScroll() {},
-    document: { body: { classList: { remove() {} } } },
+    document: { body: { classList: { remove() {} } }, getElementById: id => id === 'playerUpNextMeta' ? nextMeta : nextArt },
+    BASE_URL: 'https://test.invalid', IMG_BASE: 'https://images.test.invalid/',
+    fetchWithAuth: async () => ({ episodes: [{ episode_number: 3, name: 'The Next Chapter', vote_average: 8.2, still_path: '/next.jpg' }] }),
     window: { dispatchEvent() {}, addEventListener: (name, fn) => { callbacks[name] = fn; } },
     CustomEvent: class {}, setTimeout: fn => { callbacks.push(fn); },
     getProviderUrlFor: (provider, type, id, season, episode) => provider === 'platinum'
@@ -543,6 +547,10 @@ test('a real credits chapter shows Play Next without starting the autoplay count
   assert.equal(h.context.playerUpNextStatus.textContent, 'Credits started');
   assert.equal(storage.getWatchProgress()['1399'].episodes.s1e2.completed, true);
   assert.equal(h.context._nextEpisodeTarget.episode, 3);
+  await Promise.resolve();
+  assert.equal(h.context.playerUpNextTitle.textContent, 'The Next Chapter');
+  assert.equal(h.context.document.getElementById('playerUpNextMeta').textContent, 'S1 E3 · ★ 8.2');
+  assert.match(h.context.document.getElementById('playerUpNextArt').src, /\/w300\/next\.jpg$/);
   assert.equal(h.callbacks.length, 0);
   h.context.handlePlayerFrameInput(detail(1420, 'seeked'));
   assert.equal(h.context._nextEpisodeTarget, null);

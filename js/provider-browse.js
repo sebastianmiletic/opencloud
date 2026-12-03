@@ -6,6 +6,7 @@ import { showToast } from './utils.js';
 
 const watchApps = {
   netflix: { ids: [8, 1796], name: 'Netflix', network: 213, featured: 'Trending', series: 'Trending Series' },
+  prime: { ids: [119, 9, 2100], name: 'Prime Video', network: 1024, featured: 'Movies included with Prime', series: 'Series included with Prime' },
   disney: { ids: [337], name: 'Disney+', network: 2739, featured: 'Recommended For You', series: 'Popular Series' }
 };
 
@@ -204,6 +205,12 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       add(catalog.featured, items.movie);
       add(catalog.series, items.tv);
       for (const [genre, label] of genres) add(label, all.filter(item => item.genre_ids?.includes(genre)));
+    } else if (current === 'prime' && mode === 'all') {
+      add(catalog.featured, items.movie);
+      add(catalog.series, items.tv);
+      for (const [genre, label] of [[28, 'Action'], [18, 'Drama'], [35, 'Comedy']]) {
+        add(label, all.filter(item => item.genre_ids?.includes(genre)));
+      }
     } else if (mode === 'originals') {
       add(`${catalog.name} Originals`, items.tv, true);
     } else {
