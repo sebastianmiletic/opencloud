@@ -4,7 +4,6 @@ import { initUser } from './accounts.js';
 import { initSettings } from './settings.js';
 import { initPlayer } from './player.js';
 import { initHero } from './hero.js';
-import { initMoviePreview } from './movie-preview.js';
 import { showWhatsNewOnce } from './whats-new.js';
 import { initBlocker } from './blocker.js';
 import {
@@ -168,7 +167,6 @@ async function initAppContent() {
   initModals();
   initPlayer();
   initHero();
-  initMoviePreview();
 
   /* Hero events */
   window.addEventListener('heroOpenModal', (e) => { if (e.detail?.id) openItemModal(e.detail.id, e.detail.type || 'movie'); });

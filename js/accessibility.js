@@ -203,7 +203,6 @@ export function initAccessibility() {
 
   const iconLabels = {
     clearSearch: 'Clear search', settingsClose: 'Close settings', updateModalClose: 'Close update',
-    epPopoverBack: 'Back to seasons', epPopoverClose: 'Close episode selector',
     playerFullscreenBtn: 'Enter fullscreen'
   };
   Object.entries(iconLabels).forEach(([id, label]) => document.getElementById(id)?.setAttribute('aria-label', label));

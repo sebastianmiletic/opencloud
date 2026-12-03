@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>Open Cloud</title>
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 512 512'%3E%3Cpath fill='%23fff' d='M403.9 221.8c-5.5-57.9-54.9-103.2-114.3-103.2-46.5 0-86.6 27.6-105.2 67.3-5.5-1.1-11.2-1.7-17-1.7-47.5 0-86 38.5-86 86 0 5 .5 9.9 1.3 14.7C34.8 299.3 0 340.8 0 390c0 56.6 45.9 102.4 102.4 102.4h307.2C466.1 492.4 512 446.5 512 390c0-45.6-30.1-84.2-71.6-97.1 1.4-7.2 2.1-14.6 2.1-22.2 0-21.7-6.7-41.9-18.1-58.6l-20.7 9.7z'/%3E%3C/svg%3E">
-  <link rel="stylesheet" href="styles.css?v=41">
+  <link rel="stylesheet" href="styles.css?v=42">
   <link rel="stylesheet" href="sports.css?v=15">
 </head>
 <body>
@@ -153,6 +153,14 @@
         <section class="category-section hidden" id="continueWatchingSection" aria-labelledby="continueWatchingTitle">
           <div class="category-header"><h3 id="continueWatchingTitle">Continue Watching</h3></div>
           <div class="category-row up-next-row" id="continueWatchingRow"></div>
+        </section>
+
+        <section class="category-section watch-app-section" id="watchApps" aria-labelledby="watchAppsTitle">
+          <div class="category-header"><h3 id="watchAppsTitle">Watch By App</h3></div>
+          <div class="watch-apps-row">
+            <button class="watch-app-card" type="button" data-watch-app="netflix" aria-controls="providerView"><strong>Netflix</strong><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+            <button class="watch-app-card" type="button" data-watch-app="disney" aria-controls="providerView"><strong>Disney+</strong><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+          </div>
         </section>
 
         <div class="category-section" id="recommendationsSection">
@@ -323,6 +331,30 @@
         </div>
       </section>
 
+      <section class="provider-view hidden" id="providerView" aria-labelledby="providerTitle">
+        <header class="provider-view-header">
+          <button type="button" id="providerBack" class="header-icon-btn" aria-label="Back to Watch By App"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+          <h2 id="providerTitle" tabindex="-1"></h2>
+          <span id="providerRegion"></span>
+        </header>
+        <div class="provider-browse-types" role="group" aria-label="Title type">
+          <button type="button" data-provider-type="all" aria-pressed="true">All titles</button>
+          <button type="button" data-provider-type="movie" aria-pressed="false">Movies</button>
+          <button type="button" data-provider-type="tv" aria-pressed="false">TV shows</button>
+        </div>
+        <div id="providerSpotlight"></div>
+        <p id="providerStatus" role="status"></p>
+        <section class="category-section" id="providerMovies" hidden aria-labelledby="providerMovieTitle">
+          <div class="category-header"><h3 id="providerMovieTitle">Movies</h3></div>
+          <div class="category-row" id="providerMovieRow"></div>
+        </section>
+        <section class="category-section" id="providerSeries" hidden aria-labelledby="providerSeriesTitle">
+          <div class="category-header"><h3 id="providerSeriesTitle">TV shows</h3></div>
+          <div class="category-row" id="providerSeriesRow"></div>
+        </section>
+        <button type="button" class="btn btn-secondary" id="providerLoadMore" hidden>Load more</button>
+      </section>
+
       <section id="searchView" class="search-view hidden">
         <div class="search-header">
           <div class="search-header-left">
@@ -333,6 +365,7 @@
           </div>
           <span id="searchResultCount" class="search-result-count" role="status"></span>
         </div>
+        <div id="searchLead" hidden></div>
         <section id="gameSearchSection" class="game-search-section hidden" aria-labelledby="gameSearchTitle">
           <div class="game-search-header">
             <h3 id="gameSearchTitle">Games</h3>
@@ -473,6 +506,10 @@
       </section>
 
     </main>
+    <footer class="site-footer">
+      <a id="siteGithub" href="https://github.com/sebastianmiletic/opencloud" aria-label="OpenCloud on GitHub"><i class="fab fa-github" aria-hidden="true"></i><span>GitHub</span></a>
+      <p>OpenCloud helps you discover titles and track your viewing. External services deliver playback directly to your device.</p>
+    </footer>
   </div>
 
   <div id="accessGate" class="access-gate hidden" role="dialog" aria-modal="true" aria-labelledby="accessGateTitle">
@@ -515,6 +552,7 @@
                 <i class="fas fa-play"></i>
                 Watch Now
               </button>
+              <button type="button" id="modalRemoveBtn" class="btn btn-secondary hidden">Remove from collection</button>
               <button id="modalCollectionBtn" class="btn btn-secondary">
                 <i class="fas fa-plus"></i>
                 Add to Collection
@@ -671,9 +709,9 @@
   <div id="epPopoverOverlay" class="ep-popover-overlay hidden">
     <div class="ep-popover-panel">
       <div class="ep-popover-header">
-        <button id="epPopoverBack" style="visibility:hidden;"><i class="fas fa-arrow-left"></i></button>
+        <button id="epPopoverBack" type="button" aria-label="Back to seasons" style="visibility:hidden;"><i class="fas fa-arrow-left"></i></button>
         <h3 id="epPopoverTitle">Episodes</h3>
-        <button id="epPopoverClose"><i class="fas fa-times"></i></button>
+        <button id="epPopoverClose" type="button" aria-label="Close episodes"><i class="fas fa-times"></i></button>
       </div>
       <div class="ep-popover-tabs" id="epPopoverTabs"></div>
       <ul class="ep-popover-list" id="epPopoverList"></ul>

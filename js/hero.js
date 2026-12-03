@@ -175,6 +175,7 @@ function buildSlideHtml(item, index) {
           <div class="hero-actions">
             <button class="btn btn-primary hero-watch-btn" data-index="${index}" aria-label="${escapeAttribute(`${watchLabel} ${title || ''}${episode ? ', ' + episode : ''}`)}"><i class="fas fa-play" aria-hidden="true"></i> ${watchLabel}</button>
             ${colBtnHtml}
+            <button type="button" class="btn btn-secondary hero-trailer-btn" aria-label="Play trailer preview" title="Play trailer preview"><i class="fas fa-film" aria-hidden="true"></i></button>
           </div>
           ${progress > 0 ? `<div class="hero-resume-progress" aria-label="${Math.floor(progress)} percent watched" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.floor(progress)}"><span style="width:${progress}%"></span></div>` : ''}
         </div>

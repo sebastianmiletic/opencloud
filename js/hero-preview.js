@@ -1,5 +1,6 @@
 import { fetchWithAuth } from './api.js';
 import { BASE_URL } from './config.js';
+import { showToast } from './utils.js';
 
 const HOVER_DELAY_MS = 1700;
 const TRAILER_ORIGIN = 'https://www.youtube-nocookie.com';
@@ -58,26 +59,34 @@ export function createHeroPreview(section, getCurrentItem) {
   let run = 0;
   let scheduled = false;
   let dismissed = false;
+  let pinned = false;
   let mostlyVisible = false;
 
   function stop() {
     clearTimeout(timer);
     run++;
     scheduled = false;
+    pinned = false;
+    const wasPlaying = !panel.hidden;
     panel.hidden = true;
     section.classList.remove('has-preview');
     panel.replaceChildren();
+    if (wasPlaying && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      section.querySelector('.hero-viewport')?.animate(
+        [{ opacity: 0.42 }, { opacity: 1 }], { duration: 240, easing: 'ease-out' });
+    }
   }
 
   function canPreview() {
-    return mostlyVisible && !document.hidden && !section.closest('.hidden') &&
+    return (pinned || mostlyVisible) && !document.hidden && !section.closest('.hidden') &&
       !document.querySelector('.modal:not(.hidden), .player-overlay:not(.hidden), dialog[open]');
   }
 
   function closeFromKeyboard() {
     dismissed = true;
+    const returnSelector = pinned ? '.hero-trailer-btn' : '.hero-watch-btn';
     stop();
-    section.querySelector('.hero-slide.is-active .hero-watch-btn')?.focus({ preventScroll: true });
+    section.querySelector(`.hero-slide.is-active ${returnSelector}`)?.focus({ preventScroll: true });
   }
 
   function play(video, item) {
@@ -112,7 +121,29 @@ export function createHeroPreview(section, getCurrentItem) {
     panel.append(frame, top);
     section.classList.add('has-preview');
     panel.hidden = false;
+    if (pinned) close.focus({ preventScroll: true });
   }
+
+  async function start(item) {
+    const current = ++run;
+    scheduled = true;
+    const video = await loadHeroVideo(item);
+    if (current !== run || heroPreviewKey(getCurrentItem()) !== heroPreviewKey(item) || !canPreview()) return;
+    if (video) play(video, item);
+    else if (pinned) {
+      stop();
+      showToast('No trailer is available for this title', 'info');
+    }
+  }
+
+  section.addEventListener('click', event => {
+    if (!event.target.closest('.hero-slide.is-active .hero-trailer-btn') || !panel.hidden) return;
+    const item = getCurrentItem();
+    if (!item) return;
+    clearTimeout(timer);
+    pinned = true;
+    void start(item);
+  });
 
   section.addEventListener('pointermove', event => {
     if (event.pointerType === 'touch' || dismissed || scheduled || !panel.hidden || !canPreview() ||
@@ -121,15 +152,10 @@ export function createHeroPreview(section, getCurrentItem) {
     const item = getCurrentItem();
     if (!item) return;
     scheduled = true;
-    const current = ++run;
-    timer = setTimeout(async () => {
-      const video = await loadHeroVideo(item);
-      if (current !== run || heroPreviewKey(getCurrentItem()) !== heroPreviewKey(item) || !canPreview()) return;
-      if (video) play(video, item);
-    }, HOVER_DELAY_MS);
+    timer = setTimeout(() => void start(item), HOVER_DELAY_MS);
   });
 
-  section.addEventListener('pointerleave', () => { dismissed = false; stop(); });
+  section.addEventListener('pointerleave', () => { dismissed = false; if (!pinned) stop(); });
   document.addEventListener('visibilitychange', () => { if (document.hidden) stop(); });
   window.addEventListener('opencloud:player-opened', stop);
   document.addEventListener('keydown', event => {
@@ -140,7 +166,7 @@ export function createHeroPreview(section, getCurrentItem) {
   }, true);
   new IntersectionObserver(([entry]) => {
     mostlyVisible = entry.intersectionRatio >= 0.51;
-    if (!mostlyVisible) stop();
+    if (!entry.isIntersecting || (!pinned && panel.hidden && !mostlyVisible)) stop();
   }, { threshold: [0, 0.51] }).observe(section);
   const home = section.closest('#homeView');
   if (home) new MutationObserver(() => { if (!canPreview()) stop(); }).observe(home, {

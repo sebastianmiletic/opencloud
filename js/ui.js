@@ -24,6 +24,8 @@ import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
+import { initProviderBrowse } from './provider-browse.js';
+import { isElectron, isTauri, openExternal } from './desktop.js';
 
 /* DOM refs */
 const searchToggle = document.getElementById('searchToggle');
@@ -38,6 +40,8 @@ const sportsView = document.getElementById('liveGamesSection');
 const watchHistoryBtn = document.getElementById('watchHistoryBtn');
 const historyGrid = document.getElementById('historyGrid');
 const searchView = document.getElementById('searchView');
+const searchLead = document.getElementById('searchLead');
+const providerView = document.getElementById('providerView');
 const searchGrid = document.getElementById('searchGrid');
 const searchQueryTitle = document.getElementById('searchQueryTitle');
 const searchResultCount = document.getElementById('searchResultCount');
@@ -57,9 +61,6 @@ let _collectionFolder = null; // null = show all (no folder filter)
 
 /* Inline folder creation state */
 let _creatingFolder = false;
-
-/* Move popover state */
-let _movePopoverOpen = false;
 
 /* Previous view for back navigation */
 let _previousView = 'home';
@@ -208,6 +209,21 @@ async function fetchFranchiseResults(franchise) {
 export function initNav() {
   initLiveGames();
   initShelfScrolling();
+  initProviderBrowse({ navigate: navigateToTab, renderLead: renderCatalogLead, renderRow: renderCategoryRow });
+  const header = document.querySelector('.main-header');
+  const nav = header.querySelector('.main-nav');
+  requestAnimationFrame(updateActiveNav);
+  const navObserver = new ResizeObserver(updateActiveNav);
+  navObserver.observe(nav);
+  for (const button of nav.querySelectorAll('.nav-btn')) navObserver.observe(button);
+  const sticky = () => header.classList.toggle('is-scrolled', window.scrollY > 12);
+  window.addEventListener('scroll', sticky, { passive: true });
+  sticky();
+  document.getElementById('siteGithub')?.addEventListener('click', event => {
+    if (!isTauri() && !isElectron()) return;
+    event.preventDefault();
+    void openExternal(event.currentTarget.href).catch(() => showToast('GitHub could not be opened', 'error'));
+  });
   window.addEventListener('opencloud:player-closed', () => {
     if (currentTab === 'home') void loadContinueWatching();
   });
@@ -221,6 +237,15 @@ export function initNav() {
   });
 }
 
+function updateActiveNav() {
+  const nav = document.querySelector('.main-nav');
+  const button = nav?.querySelector('.nav-btn.active');
+  const width = button?.offsetWidth || 0;
+  if (!nav) return;
+  nav.style.setProperty('--active-nav-width', `${width}px`);
+  if (width) nav.style.setProperty('--active-nav-x', `${button.offsetLeft}px`);
+}
+
 function navigateToTab(tab) {
   document.querySelectorAll('.nav-btn').forEach(button => {
     const current = button.dataset.tab === tab;
@@ -232,6 +257,11 @@ function navigateToTab(tab) {
   else watchHistoryBtn?.removeAttribute('aria-current');
   setCurrentTab(tab);
   toggleView(tab);
+  updateActiveNav();
+  const target = document.querySelector('#mainContent > section:not(.hidden)');
+  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    target?.animate([{ opacity: 0.82, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'ease-out' });
+  }
   window.scrollTo(0, 0);
 }
 
@@ -299,6 +329,7 @@ function toggleView(tab) {
   collectionView?.classList.toggle('hidden', tab !== 'collection');
   historyView?.classList.toggle('hidden', tab !== 'history');
   sportsView?.classList.toggle('hidden', tab !== 'sports');
+  providerView?.classList.toggle('hidden', tab !== 'provider');
   searchView?.classList.add('hidden');
   document.getElementById('collectionsView')?.classList.add('hidden');
   if (tab === 'collection') renderUserCollection();
@@ -311,7 +342,7 @@ function toggleView(tab) {
 
 /* Search */
 const searchableViews = () => [
-  homeView, collectionView, historyView, sportsView,
+  homeView, collectionView, historyView, sportsView, providerView,
   document.getElementById('collectionsView'), document.getElementById('devView'), searchView
 ].filter(Boolean);
 
@@ -381,9 +412,10 @@ function updateLiveSearch(query) {
   setSearchGalleryQuery(query);
   gameSearchSection?.classList.add('hidden');
   titleSearchHeading?.classList.add('hidden');
+  searchLead?.replaceChildren();
+  if (searchLead) searchLead.hidden = true;
   searchFiltersWrap?.classList.add('hidden');
   setDisclosure(filtersToggle, filtersDropdown, false, { activeClass: 'active' });
-  searchQueryTitle.textContent = `Results for “${query}”`;
   searchResultCount.textContent = 'Searching…';
   searchGrid.setAttribute('aria-busy', 'true');
   searchGrid.innerHTML = '<div class="live-search-skeleton" aria-hidden="true"><span></span><span></span><span></span><span></span><span></span><span></span></div>';
@@ -421,7 +453,7 @@ export function initSearch() {
   searchInput.addEventListener('keydown', event => {
     if (!['Enter', 'ArrowDown'].includes(event.key) || event.isComposing || !liveSearchOrigin) return;
     event.preventDefault();
-    (searchView.querySelector('.grid-item, .game-search-card') || searchQueryTitle)?.focus({ preventScroll: true });
+    (searchView.querySelector('.catalog-lead, .grid-item, .game-search-card') || searchQueryTitle)?.focus({ preventScroll: true });
   });
   clearSearchBtn?.addEventListener('click', () => {
     searchInput.value = '';
@@ -538,7 +570,7 @@ function searchTMDBGallery(query, generation) {
     if (changed === 'games' && existingTitles && titles.length === existingTitles) {
       renderGameSearchGallery(games);
       titleSearchHeading?.classList.toggle('hidden', !games.length);
-      const total = applySearchFilters(titles).length + games.length;
+      const total = titles.length + games.length;
       searchResultCount.textContent = `${total} result${total === 1 ? '' : 's'}`;
       return;
     }
@@ -1095,10 +1127,43 @@ async function showFranchiseGallery(franchise, displayName) {
   }
 }
 
+function renderCatalogLead(container, item) {
+  const title = item.title || item.name || 'Untitled';
+  const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+  const image = item.backdrop_path || item.poster_path;
+  container.innerHTML = `<button type="button" class="catalog-lead" aria-label="${escapeAttribute(`Open ${title}`)}">
+    ${image ? `<img src="${escapeAttribute(IMG_BASE + (item.backdrop_path ? 'w1280' : 'w500') + image)}" alt="" decoding="async">` : ''}
+    <span class="catalog-lead-copy">
+      <span class="catalog-lead-meta">${item.media_type === 'tv' ? 'TV series' : 'Movie'}${year ? ` · ${escapeHtml(year)}` : ''}</span>
+      <strong>${escapeHtml(title)}</strong>
+      ${item.overview ? `<span class="catalog-lead-overview">${escapeHtml(item.overview)}</span>` : ''}
+      <span class="catalog-lead-action">View details <i class="fas fa-chevron-right" aria-hidden="true"></i></span>
+    </span>
+  </button>`;
+  container.firstElementChild.addEventListener('click', () => openItemModal(Number(item.id), item.media_type));
+}
+
+function rankSearchTitles(results, query) {
+  const normalize = value => String(value || '').normalize('NFKD').replace(/\p{M}/gu, '')
+    .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  const term = normalize(query);
+  const relevance = item => {
+    const title = normalize(item.title || item.name);
+    if (title === term) return 3;
+    if (title.startsWith(term + ' ')) return 2;
+    return title.includes(term) ? 1 : 0;
+  };
+  return [...results].sort((a, b) => relevance(b) - relevance(a) || (b.popularity || 0) - (a.popularity || 0));
+}
+
 function renderSearchGallery(results, query, customTitle = null) {
   if (!searchGrid) return;
   if (!query || customTitle) _searchGalleryGames = [];
-  const filtered = applySearchFilters(results, query);
+  const live = searchView.classList.contains('live-search-view');
+  const filtered = live ? rankSearchTitles(results, query) : applySearchFilters(results, query);
+  searchLead.replaceChildren();
+  searchLead.hidden = !live || !filtered.length;
+  if (!searchLead.hidden) renderCatalogLead(searchLead, filtered[0]);
   renderGameSearchGallery(_searchGalleryGames);
   titleSearchHeading?.classList.toggle('hidden', !_searchGalleryGames.length || !results.length);
   searchFiltersWrap?.classList.toggle('hidden', !results.length);
@@ -1123,65 +1188,22 @@ function renderSearchGallery(results, query, customTitle = null) {
     return;
   }
 
-  searchGrid.innerHTML = filtered.map(item => {
+  searchGrid.innerHTML = (live ? filtered.slice(1) : filtered).map(item => {
     const poster = item.poster_path ? `${IMG_BASE}w342${item.poster_path}` :
       item.backdrop_path ? `${IMG_BASE}w500${item.backdrop_path}` : '';
     const title = (item.media_type === 'movie' ? item.title : item.name) || 'Untitled';
-    const year = item.media_type === 'movie' ? item.release_date?.slice(0, 4) : item.first_air_date?.slice(0, 4);
-    const rating = item.omdbRating != null ? item.omdbRating.toFixed(1) : (item.vote_average != null ? item.vote_average.toFixed(1) : 'N/A');
-    const isInCollection = userCollection.some(c => c.id === item.id && c.media_type === item.media_type);
-
     return `
-      <div class="grid-item" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type)}" aria-label="${escapeAttribute(`Open ${title}`)}">
-        <div class="item-poster">
-          <div class="collection-art-fallback" aria-hidden="true"><i class="fas fa-film"></i></div>
+      <button type="button" class="grid-item" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type)}" aria-label="${escapeAttribute(`Open ${title}`)}">
+        <span class="item-poster">
+          <span class="collection-art-fallback" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
-          <span class="type-badge">${item.media_type === 'movie' ? 'Movie' : 'TV'}</span>
-          <div class="item-overlay">
-            <div class="item-actions">
-              <button class="item-action-btn watch-btn" data-id="${item.id}" data-type="${item.media_type}" title="Watch Now"><i class="fas fa-play"></i></button>
-              <button class="item-action-btn collection-btn" data-id="${item.id}" data-type="${item.media_type}" title="Save to Collection" ${isInCollection ? 'disabled' : ''}><i class="fas ${isInCollection ? 'fa-check' : 'fa-plus'}"></i></button>
-            </div>
-          </div>
-        </div>
-        <div class="item-info">
-          <div class="item-title">${escapeHtml(title)}</div>
-          <div class="item-meta">
-            <span class="item-rating"><i class="fas fa-star"></i> ${rating}</span>
-            <span class="item-year">${year || ''}</span>
-          </div>
-        </div>
-      </div>`;
+        </span>
+      </button>`;
   }).join('');
 
   searchGrid.querySelectorAll('.grid-item').forEach(card => {
-    card.addEventListener('click', (e) => {
-      if (e.target.closest('.item-actions')) return;
+    card.addEventListener('click', () => {
       openItemModal(parseInt(card.dataset.id), card.dataset.type);
-    });
-  });
-
-  searchGrid.querySelectorAll('.watch-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openPlayer(parseInt(btn.dataset.id), btn.dataset.type);
-    });
-  });
-
-  searchGrid.querySelectorAll('.collection-btn').forEach(btn => {
-    btn.addEventListener('click', async (e) => {
-      e.stopPropagation();
-      if (btn.disabled) return;
-      const id = parseInt(btn.dataset.id);
-      const type = btn.dataset.type;
-      try {
-        const data = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
-        addToUserCollection({ ...data, media_type: type });
-        btn.innerHTML = '<i class="fas fa-check"></i>';
-        btn.disabled = true;
-      } catch (err) {
-        showToast('Failed to add to collection', 'error');
-      }
     });
   });
 }
@@ -1209,13 +1231,10 @@ export async function loadHomeCategories() {
   const resumeReady = loadContinueWatching();
   loadPopularCollections();
 
-  // Add one editorial series alongside the editorial movies.
-  const editorialSeriesReady = fetchWithAuth(`${BASE_URL}/tv/popular?language=en-US&page=1`).then(data => {
-    const series = data.results?.find(item => item.backdrop_path);
-    if (series) {
-      setHeroSlides([...heroSlides.filter(item => item.media_type !== 'tv'), { ...series, media_type: 'tv' }]);
-      renderHeroSlides();
-    }
+  const duneReady = fetchWithAuth(`${BASE_URL}/movie/1170608?language=en-US`).then(item => {
+    if (item.id !== 1170608 || !item.backdrop_path) return;
+    setHeroSlides([{ ...item, media_type: 'movie' }, ...heroSlides.filter(slide => slide.id !== item.id)]);
+    renderHeroSlides();
   }).catch(() => {});
 
   await Promise.allSettled(endpoints.map(async (ep, index) => {
@@ -1226,7 +1245,7 @@ export async function loadHomeCategories() {
       if (index === 0 && data.results?.length > 0) {
         const featured = data.results.filter(item => item.backdrop_path).slice(0, 5)
           .map(item => ({ ...item, media_type: 'movie' }));
-        setHeroSlides([...featured, ...heroSlides.filter(item => item.media_type === 'tv')]);
+        setHeroSlides([...heroSlides.filter(item => item.id === 1170608), ...featured.filter(item => item.id !== 1170608)]);
         renderHeroSlides();
         getOMDBRatingsBatch(featured).then(omdbRatings => {
           featured.forEach(item => { if (omdbRatings[item.id]) item.omdbRating = omdbRatings[item.id]; });
@@ -1239,7 +1258,7 @@ export async function loadHomeCategories() {
     }
   }));
 
-  await Promise.allSettled([resumeReady, editorialSeriesReady]);
+  await Promise.allSettled([resumeReady, duneReady]);
   const activeSlide = document.querySelector('.hero-slide.is-active');
   const backdrop = activeSlide?.querySelector('.hero-slide-backdrop');
   const imageUrl = backdrop?.style.backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
@@ -1509,8 +1528,6 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
     const poster = item.poster_path ? `${IMG_BASE}w342${item.poster_path}` : '';
     const title = item.title || item.name || 'Untitled';
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
-    const score = Number(item.omdbRating ?? item.vote_average);
-    const rating = Number.isFinite(score) && score > 0 ? score.toFixed(1) : '';
     const progressBadge = (showProgress && item._savedProgress)
       ? `<span class="card-progress">S${item._savedProgress.season} E${item._savedProgress.episode}</span>`
       : '';
@@ -1533,13 +1550,6 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
           <span class="card-poster-placeholder" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
           ${progressBadge}
-          <span class="card-info">
-            <strong class="card-title">${escapeHtml(title)}</strong>
-            <span class="card-meta">
-              <span class="card-year">${escapeHtml(year)}</span>
-              ${rating ? `<span class="card-rating" aria-label="${rating} out of 10"><i class="fas fa-star" aria-hidden="true"></i> ${rating}</span>` : ''}
-            </span>
-          </span>
         </span>
         ${progressBar}
       </button>`;
@@ -1603,6 +1613,26 @@ export async function openItemModal(id, type) {
 
     const watchBtn = document.getElementById('modalWatchBtn');
     const colBtn = document.getElementById('modalCollectionBtn');
+    const removeBtn = document.getElementById('modalRemoveBtn');
+    removeBtn.classList.toggle('hidden', !isInCollection);
+    removeBtn.onclick = async () => {
+      removeBtn.disabled = true;
+      unlockScroll();
+      try {
+        await removeFromUserCollection(id, type);
+        const sameTitle = currentModalItem?.id === id && currentModalItem.media_type === type;
+        if (sameTitle && !itemModal.classList.contains('hidden') &&
+            !userCollection.some(item => item.id === id && item.media_type === type)) {
+          removeBtn.classList.add('hidden');
+          await openItemModal(id, type);
+        }
+      } catch {
+        showToast('Could not remove title from collection', 'error');
+      } finally {
+        if (!itemModal.classList.contains('hidden') && document.body.style.position !== 'fixed') lockScroll();
+        removeBtn.disabled = false;
+      }
+    };
 
     const savedProg = watchProgress[String(id)];
     const series = type === 'tv' ? selectEpisodeCheckpoint(savedProg) : null;
@@ -1626,11 +1656,14 @@ export async function openItemModal(id, type) {
         colBtn.className = 'btn btn-secondary';
         colBtn.removeAttribute('aria-expanded');
         colBtn.removeAttribute('aria-controls');
-        colBtn.onclick = () => {
+        colBtn.onclick = async () => {
           try {
             if (currentModalItem) {
-              addToUserCollection(currentModalItem, null);
-              renderModalFolderPicker(colBtn, id, type);
+              await addToUserCollection(currentModalItem, null);
+              if (currentModalItem?.id === id && currentModalItem.media_type === type) {
+                renderModalFolderPicker(colBtn, id, type);
+                removeBtn.classList.toggle('hidden', !userCollection.some(item => item.id === id && item.media_type === type));
+              }
             }
           } catch (err) {
             console.error('[Modal collection btn] Error:', err);
@@ -1686,27 +1719,15 @@ export function initModals() {
       [itemModal, addAccountModal, manageAccountsModal, settingsModal].forEach(modal => {
         closeModal(modal);
       });
-      closeMovePopover();
       closeModalFolderDropdown();
     }
   });
 
   itemModal?.querySelector('.modal-content')?.addEventListener('scroll', () => closeModalFolderDropdown());
   window.addEventListener('resize', () => closeModalFolderDropdown());
-
-  // Close move popover when clicking outside
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest('.modal-folder-picker, .modal-folder-dropdown')) closeModalFolderDropdown();
-    if (_movePopoverOpen && !e.target.closest('.move-popover') && !e.target.closest('.move-btn')) {
-      closeMovePopover();
-    }
+  document.addEventListener('click', event => {
+    if (!event.target.closest('.modal-folder-picker, .modal-folder-dropdown')) closeModalFolderDropdown();
   });
-}
-
-function closeMovePopover() {
-  const popover = document.getElementById('movePopover');
-  if (popover) popover.remove();
-  _movePopoverOpen = false;
 }
 
 function closeModalFolderDropdown(restoreFocus = false) {
@@ -1749,6 +1770,7 @@ function renderModalFolderPicker(btn, id, type) {
           item.folder_updated_at = new Date().toISOString();
           saveUserCollection([...userCollection]);
           setUserCollection([...userCollection]);
+          if (currentTab === 'collection') renderUserCollection();
           showToast(value ? `Moved to ${value}` : 'Moved to All', 'success');
         }
         closeModalFolderDropdown(true);
@@ -1916,7 +1938,7 @@ export function renderUserCollection() {
       <div class="empty-state">
         <i class="fas fa-layer-group"></i>
         <h3>${_collectionFolder ? `No titles in ${escapeHtml(_collectionFolder)}` : sorted.length ? 'No titles match this filter' : 'Your collection is empty'}</h3>
-        <p>${sorted.length ? 'Choose another folder or title type.' : 'Save movies and shows as you browse.'}</p>
+        <p>${sorted.length ? 'Choose another folder.' : 'Save movies and shows as you browse.'}</p>
       </div>`;
     return;
   }
@@ -1925,9 +1947,7 @@ export function renderUserCollection() {
     const isSpotlight = index === 0;
     const poster = item.poster_path ? `${IMG_BASE}${isSpotlight ? 'w500' : 'w300'}${item.poster_path}` : '';
     const title = item.title || 'Untitled';
-    const rating = item.vote_average != null ? item.vote_average.toFixed(1) : 'N/A';
     const prog = item.media_type === 'tv' ? watchProgress[String(item.id)] : null;
-    const progressBadge = prog ? `<span class="grid-progress">S${prog.season} E${prog.episode}</span>` : '';
 
     // Progress bar for items with watch progress (same as Continue Watching)
     let progressBar = '';
@@ -1936,35 +1956,19 @@ export function renderUserCollection() {
       const runtime = prog.episodeRuntime;
       const pct = Math.min(Math.round((elapsed / runtime) * 100), 100);
       progressBar = `
-        <div class="card-progress-bar-wrap">
-          <div class="card-progress-bar" style="width:${pct}%"></div>
-        </div>`;
+        <span class="card-progress-bar-wrap" aria-hidden="true">
+          <span class="card-progress-bar" style="width:${pct}%"></span>
+        </span>`;
     }
 
     return `
-      <div class="grid-item${isSpotlight ? ' collection-spotlight' : ''}" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type)}" aria-label="${escapeAttribute(`Open ${title}`)}">
-        <div class="item-poster">
-          <div class="collection-art-fallback" aria-hidden="true"><i class="fas fa-film"></i></div>
+      <button type="button" class="grid-item${isSpotlight ? ' collection-spotlight' : ''}" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type)}" aria-label="${escapeAttribute(`Open ${title}`)}">
+        <span class="item-poster">
+          <span class="collection-art-fallback" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="${isSpotlight ? 'eager' : 'lazy'}" onerror="this.remove()">` : ''}
-          <span class="type-badge">${item.media_type === 'movie' ? 'Movie' : 'TV'}</span>
-          ${progressBadge}
-          <div class="item-overlay">
-            <div class="item-actions">
-              <button class="item-action-btn watch-btn" data-id="${item.id}" data-type="${item.media_type}" title="Watch now" aria-label="Watch ${escapeAttribute(title)}"><i class="fas fa-play"></i></button>
-              <button class="item-action-btn move-btn" data-id="${item.id}" data-type="${item.media_type}" title="Move to folder" aria-label="Move ${escapeAttribute(title)} to a folder"><i class="fas fa-folder"></i></button>
-              <button class="item-action-btn delete-btn" data-id="${item.id}" data-type="${item.media_type}" aria-label="Remove ${escapeAttribute(title)} from collection"><i class="fas fa-trash"></i></button>
-            </div>
-          </div>
-        </div>
+        </span>
         ${progressBar}
-        <div class="item-info">
-          <div class="item-title">${escapeHtml(title)}</div>
-          <div class="item-meta">
-            <span class="item-rating"><i class="fas fa-star"></i> ${rating}</span>
-            <span class="item-year">${escapeHtml(item.year || '')}</span>
-          </div>
-        </div>
-      </div>`;
+      </button>`;
   }).join('');
 
   const spotlight = collectionGrid.querySelector('.collection-spotlight');
@@ -1987,34 +1991,8 @@ export function renderUserCollection() {
     }).catch(() => {});
   }
   collectionGrid.querySelectorAll('.grid-item').forEach(card => {
-    card.addEventListener('click', event => {
-      if (event.target.closest('.item-actions')) return;
+    card.addEventListener('click', () => {
       void openItemModal(Number(card.dataset.id), card.dataset.type);
-    });
-  });
-
-  collectionGrid.querySelectorAll('.watch-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      openPlayer(parseInt(btn.dataset.id), btn.dataset.type);
-    });
-  });
-
-  collectionGrid.querySelectorAll('.delete-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      removeFromUserCollection(parseInt(btn.dataset.id), btn.dataset.type);
-    });
-  });
-
-  collectionGrid.querySelectorAll('.move-btn').forEach(btn => {
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const id = parseInt(btn.dataset.id);
-      const type = btn.dataset.type;
-      const item = userCollection.find(c => c.id === id && c.media_type === type);
-      if (!item) return;
-      openMovePopover(btn, item);
     });
   });
 }
@@ -2045,69 +2023,6 @@ async function saveNewFolder(name) {
 function cancelNewFolder() {
   _creatingFolder = false;
   renderUserCollection();
-}
-
-function openMovePopover(button, item) {
-  closeMovePopover();
-  _movePopoverOpen = true;
-
-  const rect = button.getBoundingClientRect();
-  const popover = document.createElement('div');
-  popover.id = 'movePopover';
-  popover.className = 'move-popover';
-
-  const currentFolder = item.folder || null;
-  const availableFolders = userFolders.filter(f => f && f !== currentFolder);
-
-  let html = '<div class="move-popover-header"><span>Move to...</span><button id="closeMovePopover"><i class="fas fa-times"></i></button></div>';
-  html += '<div class="move-popover-list">';
-
-  if (currentFolder) {
-    html += `<button class="move-popover-item" data-folder=""><i class="fas fa-minus-circle"></i> Remove from folder</button>`;
-  }
-
-  availableFolders.forEach(folder => {
-    html += `<button class="move-popover-item" data-folder="${escapeAttribute(folder)}"><i class="fas fa-folder"></i> ${escapeHtml(folder)}</button>`;
-  });
-
-  if (availableFolders.length === 0 && !currentFolder) {
-    html += '<div class="move-popover-empty">No folders yet. Create one first.</div>';
-  }
-
-  html += '</div>';
-  popover.innerHTML = html;
-
-  document.body.appendChild(popover);
-
-  // Position popover
-  const popRect = popover.getBoundingClientRect();
-  let top = rect.bottom + 8;
-  let left = rect.left;
-  if (top + popRect.height > window.innerHeight) top = rect.top - popRect.height - 8;
-  if (left + popRect.width > window.innerWidth) left = window.innerWidth - popRect.width - 16;
-  popover.style.top = `${top}px`;
-  popover.style.left = `${left}px`;
-
-  // Close button
-  document.getElementById('closeMovePopover')?.addEventListener('click', closeMovePopover);
-
-  // Folder selection
-  popover.querySelectorAll('.move-popover-item[data-folder]').forEach(el => {
-    el.addEventListener('click', () => {
-      const targetFolder = el.dataset.folder || null;
-      if (targetFolder === currentFolder) {
-        closeMovePopover();
-        return;
-      }
-      item.folder = targetFolder;
-      item.folder_updated_at = new Date().toISOString();
-      saveUserCollection([...userCollection]);
-      setUserCollection([...userCollection]);
-      renderUserCollection();
-      closeMovePopover();
-      showToast(targetFolder ? `Moved to ${targetFolder}` : 'Removed from folder', 'success');
-    });
-  });
 }
 
 export async function addToUserHistory(item) {
@@ -2184,7 +2099,6 @@ export function renderUserHistory() {
     const rating = item.vote_average != null ? item.vote_average.toFixed(1) : 'N/A';
     const isInCollection = userCollection.some(c => c.id === item.id && c.media_type === item.media_type);
     const prog = item.media_type === 'tv' ? watchProgress[String(item.id)] : null;
-    const progressBadge = prog ? `<span class="grid-progress">S${prog.season} E${prog.episode}</span>` : '';
     return `
       <div class="grid-item" data-id="${item.id}" data-type="${item.media_type}">
         <div class="item-poster">
