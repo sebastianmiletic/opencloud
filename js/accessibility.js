@@ -1,3 +1,5 @@
+import { fireTV, fireRemoteAction } from './fire-tv.js';
+
 const INTERACTIVE_SELECTOR = [
   '.category-card', '.grid-item', '.collection-card',
   '.collection-tile', '.franchise-tile', '.provider-card', '.avatar-preset', '#logoHome',
@@ -118,15 +120,75 @@ function moveSpatially(current, key) {
     }
   }
   best?.focus({ preventScroll: true });
-  best?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  best?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: fireTV || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
   return Boolean(best);
+}
+
+function handleFireRemote(event) {
+  const action = fireRemoteAction(event.key, event.keyCode);
+  if (!action) return false;
+  if (action === 'back') {
+    const dismiss = [
+      document.querySelector('body.player-fullscreen #playerFullscreenBtn'),
+      document.querySelector('#playerCaptionsBtn[aria-expanded="true"]'),
+      document.querySelector('#playerHealth[aria-expanded="true"]'),
+      document.querySelector('#homeView.layout-editing'),
+      document.querySelector('#recommendationSeed[aria-expanded="true"]'),
+      document.querySelector('#searchToggle[aria-expanded="true"]'),
+      document.querySelector('#providerView:not(.hidden) #providerBack')
+    ].find(isVisible);
+    if (dismiss?.id === 'homeView') {
+      document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    } else if (dismiss && !activeDialog()) dismiss.click();
+    else if (dismiss && ['playerFullscreenBtn', 'playerCaptionsBtn', 'playerHealth'].includes(dismiss.id)) dismiss.click();
+    else if (!closeTopLayer()) {
+      if (activeDialog()) return false;
+      const home = document.querySelector('.nav-btn[data-tab="home"]');
+      if (!isVisible(home) || isVisible(document.getElementById('homeView'))) return false;
+      home.click();
+    }
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return true;
+  }
+  if (event.repeat && ['toggle', 'play', 'pause'].includes(action)) return false;
+  const dialog = activeDialog();
+  const video = dialog?.querySelector('video');
+  if (!isVisible(video) || !video.currentSrc) return false;
+  if (action === 'rewind' || action === 'forward') {
+    const ranges = video.seekable;
+    const index = ranges.length - 1;
+    if (index < 0) return false;
+    const position = video.currentTime + (action === 'forward' ? 10 : -10);
+    if (video.id === 'sportsVideo') {
+      const seek = document.getElementById('sportsSeek');
+      if (!seek || seek.disabled) return false;
+      seek.value = String(position);
+      seek.dispatchEvent(new Event('input', { bubbles: true }));
+      seek.dispatchEvent(new Event('change', { bubbles: true }));
+    } else video.currentTime = Math.min(ranges.end(index), Math.max(ranges.start(index), position));
+  } else {
+    const pause = action === 'pause' || (action === 'toggle' && !video.paused);
+    const playButton = document.getElementById('sportsPlay');
+    const sportsControl = video.id === 'sportsVideo' && (pause || !isVisible(playButton)
+      ? document.getElementById('sportsPause') : playButton);
+    if (sportsControl && !sportsControl.disabled) {
+      if ((pause && !video.paused) || (!pause && video.paused)) sportsControl.click();
+    } else if (pause) video.pause();
+    else void video.play().catch(() => {});
+  }
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  return true;
 }
 
 function handleKeydown(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (fireTV && handleFireRemote(event)) return;
+  if (fireTV && target.closest('#playerHealth, #playerProviderMenu') && ['ArrowUp', 'ArrowDown'].includes(event.key)) return;
   const tv = document.body.classList.contains('device-tv');
-  if (tv && (['BrowserBack', 'GoBack', 'Back', 'Return'].includes(event.key) || [461, 10009].includes(event.keyCode))) {
+  if (tv && !fireTV && (['BrowserBack', 'GoBack', 'Back', 'Return'].includes(event.key) || [461, 10009].includes(event.keyCode))) {
     event.preventDefault();
     if (isVisible(document.getElementById('playerProviderMenu'))) {
       document.getElementById('playerHealth')?.click();
@@ -138,7 +200,7 @@ function handleKeydown(event) {
     }
     return;
   }
-  if (tv && ['MediaPlayPause', 'MediaPlay', 'MediaPause'].includes(event.key)) {
+  if (tv && !fireTV && ['MediaPlayPause', 'MediaPlay', 'MediaPause'].includes(event.key)) {
     const video = [...document.querySelectorAll('video')].find(isVisible);
     if (!video) return;
     event.preventDefault();

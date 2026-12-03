@@ -3,7 +3,7 @@ import { authorizeSportsStream, sportsStreamName } from './sports-data.js';
 
 /** Independent live playback. Never writes movie history, accounts or progress. */
 export function createSportsPlayback({ video, onState, onSourceChange = () => {}, request = fetchSports,
-  loadHls = () => import('hls.js'), timers = globalThis, now = Date.now, monitorProgress = () => true }) {
+  loadHls = () => import('hls.js'), timers = globalThis, now = Date.now, monitorProgress = () => true, lowMemory = false }) {
   let generation = 0, attempt = 0, controller = null, hls = null, listeners = [];
   let startupTimer = null, refreshTimer = null, watchdog = null;
   let sources = [], selected = 0, attempted = new Set(), tokenRetries = new Set();
@@ -142,7 +142,8 @@ export function createSportsPlayback({ video, onState, onSourceChange = () => {}
           onState('error', 'This device does not support live HLS video.');
           return;
         }
-        hls = new Hls({ enableWorker: false, maxBufferLength: 30, backBufferLength: 180,
+        hls = new Hls({ enableWorker: false, maxBufferLength: lowMemory ? 15 : 30, backBufferLength: lowMemory ? 30 : 180,
+          ...(lowMemory ? { maxMaxBufferLength: 35, maxBufferSize: 18_000_000, capLevelToPlayerSize: true } : {}),
           manifestLoadingTimeOut: 10000, manifestLoadingMaxRetry: 1,
           levelLoadingTimeOut: 10000, levelLoadingMaxRetry: 2,
           fragLoadingTimeOut: 12000, fragLoadingMaxRetry: 2,

@@ -6038,3 +6038,33 @@ body.device-tv .layout-editing :is(.up-next-card, .watch-app-card):focus-visible
 .live-search-view .live-search-skeleton > span { aspect-ratio: 16 / 9; }
 @media (max-width: 900px) { .live-search-view .live-search-skeleton { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 620px) { .live-search-view .live-search-skeleton { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Silk can render a TV screen through a short mobile-width viewport. */
+body.device-fire-tv .app-container {
+  --page-gutter: clamp(1rem, 4vw, 3rem);
+  --header-height: clamp(3.5rem, 9vh, 5.5rem);
+  --page-top: 1rem;
+}
+body.device-fire-tv .home-view { --home-hero-height: clamp(26rem, 87vh, 49rem); }
+body.device-fire-tv .hero-info h1 { font-size: clamp(1.6rem, 5.2vw, 3.5rem); }
+body.device-fire-tv .hero-info p { font-size: clamp(.9rem, 1.9vw, 1.2rem); }
+body.device-fire-tv .up-next-card { width: clamp(13rem, 32vw, 24rem); }
+body.device-fire-tv .nav-btn { padding-inline: clamp(.45rem, 1.7vw, 1.25rem); }
+body.device-fire-tv .btn { padding-inline: clamp(.65rem, 2vw, 1.6rem); }
+body.device-fire-tv .player-header-bar { gap: .35rem; }
+body.device-fire-tv .player-header-right { gap: .2rem; }
+body.device-fire-tv .category-row { scroll-behavior: auto; }
+body.device-fire-tv .hero-reflection { filter: none; }
+body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
+.fire-provider-heading { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
+.fire-rail-controls { display: inline-flex; gap: .35rem; margin-inline-start: auto; }
+.fire-rail-controls button {
+  display: grid; place-items: center; width: 2.55rem; height: 2.55rem; padding: 0;
+  color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-hover);
+  border-radius: 50%; cursor: pointer;
+}
+.fire-rail-controls button:is(:hover, :focus-visible) { background: var(--bg-hover); }
+@media (max-height: 625px) {
+  body.device-fire-tv .hero-info p { -webkit-line-clamp: 2; }
+  body.device-fire-tv #playerUpNext { bottom: 2.8rem; }
+}

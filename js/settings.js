@@ -1,5 +1,6 @@
 /** Open Cloud Settings */
 
+import { fireTV } from './fire-tv.js';
 import { setAccountMenu } from './accessibility.js';
 import { getSettings, saveSettings, PROVIDERS, applyDeviceClass, applyAppearanceSettings, effectiveDeviceLayout, getActiveProvider } from './config.js';
 import { showToast } from './utils.js';
@@ -187,7 +188,10 @@ export function openSettingsModal() {
   const autoPlay = document.getElementById('settingsAutoPlay');
   const autoFailover = document.getElementById('settingsAutoFailover');
 
-  if (deviceSelect) deviceSelect.value = effectiveDeviceLayout(settings);
+  if (deviceSelect) {
+    deviceSelect.value = effectiveDeviceLayout(settings);
+    if (fireTV) deviceSelect.disabled = true;
+  }
   if (autoPlay) autoPlay.checked = settings.autoPlay !== false;
   if (autoFailover) autoFailover.checked = settings.autoProviderFailover === true;
 

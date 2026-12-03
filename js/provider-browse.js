@@ -1,3 +1,4 @@
+import { addFireRailControls, fireTV } from './fire-tv.js';
 import { fetchWithAuth } from './api.js';
 import { BASE_URL, IMG_BASE } from './config.js';
 import { userCollection, userHistory } from './state.js';
@@ -158,7 +159,8 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
 
   function makeRow(label, titles, portrait) {
     const shelf = element('section', 'provider-shelf');
-    shelf.append(element('h3', '', label));
+    const heading = element('h3', '', label);
+    shelf.append(heading);
     const strip = element('div', 'provider-strip');
     strip.dataset.art = portrait ? 'poster' : 'wide';
     for (const item of titles) {
@@ -186,6 +188,12 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     strip.setAttribute('role', 'region');
     strip.setAttribute('aria-label', label);
     shelf.append(strip);
+    if (fireTV) {
+      const bar = element('div', 'fire-provider-heading');
+      shelf.insertBefore(bar, heading);
+      bar.append(heading);
+      addFireRailControls(strip, bar);
+    }
     return shelf;
   }
 

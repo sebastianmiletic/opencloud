@@ -35,6 +35,10 @@ To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the pu
 }
 ```
 
+### Fire TV
+
+Open the **Internet** app (Amazon Silk) on the Fire TV Stick and go to **[OpenCloud](https://opencloud-web.onrender.com/)**. If Silk presents a desktop layout, use **[OpenCloud for Fire TV](https://opencloud-web.onrender.com/?firetv=1)**. Move the cursor with the directional pad and press Select. Use the arrows beside a shelf to browse it and use the on-screen Back button when leaving a video source.
+
 ## Screenshots
 
 ![OpenCloud Home with featured artwork and Continue Watching](screenshot.png)

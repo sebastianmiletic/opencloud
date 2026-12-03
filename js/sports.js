@@ -1,3 +1,4 @@
+import { fireTV } from './fire-tv.js';
 import { fetchSports } from './sports-api.js';
 import { filterSportsMatches, isMainFootballMatch, normalizeSportsMatches, sportsStreams, sportsStreamLabel, sportsCompetitionColors, crestVerticalOffset, selectFeaturedSportsMatches } from './sports-data.js';
 import { createSportsPlayback } from './sports-playback.js';
@@ -247,7 +248,7 @@ export function initLiveGames() {
   let featureTimer = null;
   bindSportsTimeline(video, document.getElementById('sportsSeek'), document.getElementById('sportsGoLive'));
 
-  const playback = createSportsPlayback({ video, monitorProgress: () => !document.hidden,
+  const playback = createSportsPlayback({ video, lowMemory: fireTV, monitorProgress: () => !document.hidden,
     onSourceChange(index) { source.value = String(index); },
     onState(state, message) {
       playbackStatus.textContent = message; playbackStatus.dataset.state = state;

@@ -1,4 +1,5 @@
 /** Player Overlay & Episode Picker */
+import { fireTV } from './fire-tv.js';
 import { getBlockerSettings } from './blocker.js';
 import { canAdvanceEpisode, resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
@@ -291,7 +292,7 @@ function openProviderMenu(focusTarget = null) {
 
 function toggleProviderMenu() {
   if (isProviderMenuOpen()) closeProviderMenu();
-  else openProviderMenu();
+  else openProviderMenu(fireTV ? 'selected' : null);
 }
 
 function handleProviderMenuKeydown(event) {

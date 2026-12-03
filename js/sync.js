@@ -336,17 +336,17 @@ export async function fetchWatchProgress(userId) {
 
 /* ─── Settings ─── */
 
-export async function saveUserSettings(userId, settings) {
+export async function saveUserSettings(userId, settings, { preserveDevice = false } = {}) {
   const sb = getClient();
   if (!sb || !userId) return false;
   try {
     const row = {
       user_id: userId,
-      device: settings.device || 'laptop',
       provider: settings.provider || 'vidsrccc',
       auto_play: settings.autoPlay !== false,
       updated_at: new Date().toISOString()
     };
+    if (!preserveDevice) row.device = settings.device || 'laptop';
     // General preference saves must not erase named collections.
     if (Array.isArray(settings.folders)) row.folders = settings.folders;
     const { error } = await sb.from('user_settings').upsert(row, { onConflict: 'user_id' });

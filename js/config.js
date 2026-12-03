@@ -1,3 +1,5 @@
+import { fireTV } from './fire-tv.js';
+
 /** API Configuration & Settings */
 // Read from env.js (injected by server from .env file), fallback to empty
 const ENV = (typeof window !== 'undefined' && window.ENV) ? window.ENV : {};
@@ -230,8 +232,8 @@ export const THEMES = Object.freeze(['noir', 'graphite', 'midnight', 'ember', 'p
 
 export const DEFAULT_PROVIDER = 'vsembed';
 const SETTINGS_VERSION = 8;
-const tvBrowser = typeof navigator !== 'undefined' &&
-  /smart[- ]?tv|hbbtv|tizen|webos|googletv|android tv|aft[a-z0-9]+/i.test(navigator.userAgent);
+const tvBrowser = fireTV || (typeof navigator !== 'undefined' &&
+  /smart[- ]?tv|hbbtv|tizen|webos|googletv|android tv|aft[a-z0-9]+/i.test(navigator.userAgent));
 const DEFAULT_SETTINGS = Object.freeze({
   provider: DEFAULT_PROVIDER,
   device: tvBrowser ? 'tv' : 'laptop',
@@ -301,7 +303,7 @@ async function syncSettingsToCloud() {
       const flags = { autoProviderFailover: settings.autoProviderFailover === true,
         theme: settings.theme, roundedUI: settings.roundedUI === true };
       await Promise.all([
-        saveUserSettings(user.id, settings),
+        saveUserSettings(user.id, settings, { preserveDevice: fireTV }),
         getSupabaseClient()?.auth.updateUser({ data: { opencloud_preferences: flags } })
       ]);
     }
@@ -373,5 +375,6 @@ export function applyDeviceClass() {
   const device = effectiveDeviceLayout();
   document.body.classList.remove('device-laptop', 'device-tv', 'device-phone');
   document.body.classList.add(DEVICES[device].class);
+  if (fireTV) document.body.classList.add('device-fire-tv');
   window.dispatchEvent(new CustomEvent('opencloud:device-layout', { detail: { device } }));
 }
