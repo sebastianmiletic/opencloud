@@ -81,3 +81,14 @@ test('legacy progress without a media type is still recoverable', () => {
   assert.equal(inferProgressMediaType({ id: 11, progress_seconds: 42 }), 'movie');
   assert.equal(inferProgressMediaType({ id: 12 }, [{ id: 12, media_type: 'tv' }]), 'tv');
 });
+
+test('sync preserves the exact position of a legacy TV checkpoint when a newer device changes episodes', () => {
+  const older = { season: 1, episode: 4, elapsedMinutes: 5.25, episodeRuntime: 28,
+    updated_at: '2026-08-01T00:00:00Z' };
+  const newer = { mediaType: 'tv', season: 1, episode: 5, playbackSeconds: 11.125,
+    durationSeconds: 1800, updated_at: '2026-08-02T00:00:00Z' };
+  const { 1: progress } = mergeProgressMaps({ 1: older }, { 1: newer });
+  assert.equal(progress.episodes.s1e4.playbackSeconds, 315);
+  assert.equal(progress.episodes.s1e4.durationSeconds, 1680);
+  assert.equal(progress.episodes.s1e5.playbackSeconds, 11.125);
+});

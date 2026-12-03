@@ -675,3 +675,23 @@ test('a legacy series cursor pointing at a later episode recovers an earlier unf
   const next = playback.selectEpisodeCheckpoint(progress);
   assert.deepEqual([next.season, next.episode], [2, 1]);
 });
+
+test('end reports tolerate a sparse last update while seeks and unwatched endings stay unfinished', () => {
+  const durationSeconds = 1800;
+  const previous = playback.mergePlaybackCheckpoint({}, tv, {
+    seconds: 1794.25, durationSeconds, watchedRanges: [[0, 1150], [1690, 1794.25]], eventName: 'timeupdate'
+  });
+  const finished = playback.mergePlaybackCheckpoint(previous, tv, {
+    seconds: 1800, durationSeconds, eventName: 'ended'
+  });
+  assert.equal(finished.episodes.s1e2.completed, true);
+  assert.equal(finished.episodes.s1e2.playbackSeconds, 1800);
+  const seek = playback.mergePlaybackCheckpoint({}, tv, {
+    seconds: 1700, durationSeconds, watchedRanges: [[0, 1700]], eventName: 'seeked'
+  });
+  assert.equal(playback.isEpisodeComplete(seek.episodes.s1e2), false);
+  const unwatched = playback.mergePlaybackCheckpoint({}, tv, {
+    seconds: 1800, durationSeconds, watchedRanges: [[1690, 1794.25]], eventName: 'ended'
+  });
+  assert.equal(playback.isEpisodeComplete(unwatched.episodes.s1e2), false);
+});

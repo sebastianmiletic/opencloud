@@ -24,6 +24,7 @@ import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
+import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 
 /* DOM refs */
@@ -40,6 +41,7 @@ const watchHistoryBtn = document.getElementById('watchHistoryBtn');
 const historyGrid = document.getElementById('historyGrid');
 const searchView = document.getElementById('searchView');
 const searchLead = document.getElementById('searchLead');
+const providerView = document.getElementById('providerView');
 const searchGrid = document.getElementById('searchGrid');
 const searchQueryTitle = document.getElementById('searchQueryTitle');
 const searchResultCount = document.getElementById('searchResultCount');
@@ -207,13 +209,14 @@ async function fetchFranchiseResults(franchise) {
 export function initNav() {
   initLiveGames();
   initShelfScrolling();
+  initProviderBrowse({ navigate: navigateToTab, renderLead: renderCatalogLead, renderRow: renderCategoryRow });
   const header = document.querySelector('.main-header');
   const nav = header.querySelector('.main-nav');
   requestAnimationFrame(updateActiveNav);
   const navObserver = new ResizeObserver(updateActiveNav);
   navObserver.observe(nav);
   for (const button of nav.querySelectorAll('.nav-btn')) navObserver.observe(button);
-  for (const link of document.querySelectorAll('#siteGithub, .watch-app-card')) {
+  for (const link of document.querySelectorAll('#siteGithub')) {
     link.addEventListener('click', event => {
       if (!isTauri() && !isElectron()) return;
       event.preventDefault();
@@ -325,6 +328,7 @@ function toggleView(tab) {
   collectionView?.classList.toggle('hidden', tab !== 'collection');
   historyView?.classList.toggle('hidden', tab !== 'history');
   sportsView?.classList.toggle('hidden', tab !== 'sports');
+  providerView?.classList.toggle('hidden', tab !== 'provider');
   searchView?.classList.add('hidden');
   document.getElementById('collectionsView')?.classList.add('hidden');
   if (tab === 'collection') renderUserCollection();
@@ -337,7 +341,7 @@ function toggleView(tab) {
 
 /* Search */
 const searchableViews = () => [
-  homeView, collectionView, historyView, sportsView,
+  homeView, collectionView, historyView, sportsView, providerView,
   document.getElementById('collectionsView'), document.getElementById('devView'), searchView
 ].filter(Boolean);
 
@@ -1361,7 +1365,7 @@ export async function loadContinueWatching() {
     const items = [];
     const series = selectEpisodeCheckpoint(row);
     const hidden = row.episodes?.hidden;
-    const hasSeriesProgress = series && ((series.playbackSeconds ?? series.progress_seconds) > 0 ||
+    const hasSeriesProgress = series && (getSavedPlaybackSeconds(row, 'tv', series.season, series.episode) > 0 ||
       isEpisodeComplete(series) || Object.keys(row.episodes || {}).some(key => /^s\d+e\d+$/.test(key)));
     if (hasSeriesProgress && !hidden?.tv) {
       const updatedAt = Object.entries(row.episodes || {}).reduce((latest, [key, entry]) =>
@@ -1393,12 +1397,8 @@ export async function loadContinueWatching() {
     }
     const next = series ? resolveUpNextEpisode(item, row) : {};
     if (series) {
-      const last = item.last_episode_to_air;
-      const afterLastAired = last && (next.season > last.season_number ||
-        (next.season === last.season_number && next.episode > last.episode_number));
       const nextCheckpoint = row.episodes?.[episodeProgressKey(next.season, next.episode)];
-      if ((afterLastAired && !nextCheckpoint && next.advanced) || isEpisodeComplete(nextCheckpoint) ||
-          (isEpisodeComplete(series) && !next.advanced)) return null;
+      if (isEpisodeComplete(nextCheckpoint) || (isEpisodeComplete(series) && !next.advanced)) return null;
     }
     const seasonData = series ? await fetchWithAuth(`${BASE_URL}/tv/${id}/season/${next.season}?language=en-US`).catch(() => null) : null;
     const ep = seasonData?.episodes?.find(episode => episode.episode_number === next.episode);

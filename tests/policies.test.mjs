@@ -455,3 +455,36 @@ test('native child-frame bridge forwards controls and resumes the content video'
   assert.equal(recoveryPlayCalls, 1);
   assert.ok(messages.some(message => message.type === 'playback-progress' && message.eventName === 'recovery-observed'));
 });
+
+test('Continue Watching needs real playback in the adjacent episode to move past uncertain credits', () => {
+  const show = { seasons: [{ season_number: 1, episode_count: 3 }] };
+  for (const duration of [900, 1800, 2700, 3600, 5400]) {
+    for (const prior of [0.5, 0.6, 2 / 3, 0.71, 0.82, 0.89]) {
+      for (const following of [0, 1, 30, 119, 120, 200].map(seconds => seconds + 0.001)) {
+        const row = { season: 1, episode: 1, episodes: {
+          s1e1: { playbackSeconds: duration * prior, durationSeconds: duration,
+            watchedRanges: [[0, duration * prior]], completed: false },
+          s1e2: { playbackSeconds: following, durationSeconds: duration,
+            watchedRanges: [[0, following]], completed: false }
+        }};
+        const shouldAdvance = prior >= 2 / 3 && following >= 120;
+        assert.deepEqual(resolveUpNextEpisode(show, row),
+          { season: 1, episode: shouldAdvance ? 2 : 1, advanced: shouldAdvance });
+        assert.equal(row.episodes.s1e1.completed, false);
+      }
+    }
+  }
+});
+
+test('a genuinely completed later episode supersedes a stale cursor across season boundaries', () => {
+  const show = { seasons: [{ season_number: 1, episode_count: 2 }, { season_number: 2, episode_count: 3 }] };
+  const progress = { season: 1, episode: 1, episodes: {
+    s1e1: { playbackSeconds: 303.5, completed: false },
+    s1e2: { playbackSeconds: 1800, durationSeconds: 1800, completed: true },
+    s2e1: { playbackSeconds: 195.125, durationSeconds: 1800, completed: false }
+  }};
+  assert.deepEqual(resolveUpNextEpisode(show, progress), { season: 2, episode: 1, advanced: true });
+  assert.deepEqual(resolveUpNextEpisode({ ...show, last_episode_to_air: { season_number: 1, episode_number: 2 } },
+    { ...progress, episodes: { s1e1: progress.episodes.s1e1, s1e2: progress.episodes.s1e2 } }),
+  { season: 1, episode: 2, advanced: false });
+});

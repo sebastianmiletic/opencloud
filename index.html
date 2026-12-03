@@ -158,14 +158,14 @@
         <section class="category-section watch-app-section" id="watchApps" aria-labelledby="watchAppsTitle">
           <div class="category-header"><h3 id="watchAppsTitle">Watch By App</h3></div>
           <div class="watch-apps-row">
-            <a class="watch-app-card" href="https://github.com/JosinJojy/Netflix-reactjs" rel="noreferrer" aria-label="Netflix demo repository on GitHub">
+            <button type="button" class="watch-app-card" data-watch-app="netflix" aria-controls="providerView">
               <img src="./assets/watch-apps/netflix.png" alt="" width="154" height="154" decoding="async">
               <span>Netflix</span>
-            </a>
-            <a class="watch-app-card" href="https://github.com/Rosten1805/Disney-Plus-Clone" rel="noreferrer" aria-label="Disney+ demo repository on GitHub">
+            </button>
+            <button type="button" class="watch-app-card" data-watch-app="disney" aria-controls="providerView">
               <img src="./assets/watch-apps/disney-plus.png" alt="" width="154" height="154" decoding="async">
               <span>Disney+</span>
-            </a>
+            </button>
           </div>
         </section>
 
@@ -341,6 +341,30 @@
             <p>Start watching to build your history</p>
           </div>
         </div>
+      </section>
+
+      <section class="provider-view hidden" id="providerView" aria-labelledby="providerTitle">
+        <header class="provider-view-header">
+          <button type="button" id="providerBack" class="header-icon-btn" aria-label="Back to Watch By App"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+          <h2 id="providerTitle" tabindex="-1"></h2>
+          <span id="providerRegion"></span>
+        </header>
+        <div class="provider-browse-types" role="group" aria-label="Title type">
+          <button type="button" data-provider-type="all" aria-pressed="true">All titles</button>
+          <button type="button" data-provider-type="movie" aria-pressed="false">Movies</button>
+          <button type="button" data-provider-type="tv" aria-pressed="false">TV shows</button>
+        </div>
+        <div id="providerSpotlight"></div>
+        <p id="providerStatus" role="status"></p>
+        <section class="category-section" id="providerMovies" hidden aria-labelledby="providerMovieTitle">
+          <div class="category-header"><h3 id="providerMovieTitle">Movies</h3></div>
+          <div class="category-row" id="providerMovieRow"></div>
+        </section>
+        <section class="category-section" id="providerSeries" hidden aria-labelledby="providerSeriesTitle">
+          <div class="category-header"><h3 id="providerSeriesTitle">TV shows</h3></div>
+          <div class="category-row" id="providerSeriesRow"></div>
+        </section>
+        <button type="button" class="btn btn-secondary" id="providerLoadMore" hidden>Load more</button>
       </section>
 
       <section id="searchView" class="search-view hidden">

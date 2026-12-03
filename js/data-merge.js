@@ -1,4 +1,4 @@
-import { episodeProgressKey, isEpisodeComplete, isMovieComplete, mergeWatchedRanges } from './playback-progress.js';
+import { episodeProgressKey, getSavedPlaybackDuration, getSavedPlaybackSeconds, isEpisodeComplete, isMovieComplete, mergeWatchedRanges } from './playback-progress.js';
 
 const PLACEHOLDER_TITLES = new Set(['', 'unknown', 'untitled']);
 
@@ -128,7 +128,16 @@ export function mergeProgressMaps(localProgress, remoteProgress) {
     for (const entry of [older, newer]) {
       const movie = entry.mediaType === 'movie' ? { playbackSeconds: entry.playbackSeconds ?? entry.progress_seconds,
         durationSeconds: entry.durationSeconds, updated_at: entry.updated_at } : null;
-      const entries = movie && !entry.episodes?.movie ? { ...entry.episodes, movie } : entry.episodes;
+      let entries = movie && !entry.episodes?.movie ? { ...entry.episodes, movie } : entry.episodes;
+      if (entry.season && entry.episode) {
+        const key = episodeProgressKey(entry.season, entry.episode);
+        const playbackSeconds = getSavedPlaybackSeconds(entry, 'tv', entry.season, entry.episode);
+        if (!entries?.[key] && (playbackSeconds > 0 || entry.completed === true)) {
+          entries = { ...entries, [key]: { playbackSeconds,
+            durationSeconds: getSavedPlaybackDuration(entry, 'tv', entry.season, entry.episode),
+            completed: entry.completed, updated_at: entry.updated_at } };
+        }
+      }
       for (const [key, candidate] of Object.entries(entries || {})) {
         const existing = episodes[key];
         const latest = !existing || timestamp(candidate.updated_at) >= timestamp(existing.updated_at)

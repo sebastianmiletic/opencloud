@@ -34,19 +34,6 @@ function youtubeAPI() {
   return apiRequest;
 }
 
-function previewButton(label, iconName) {
-  const button = document.createElement('button');
-  button.type = 'button';
-  button.className = 'header-icon-btn';
-  button.setAttribute('aria-label', label);
-  button.title = label;
-  const icon = document.createElement('i');
-  icon.className = `fas ${iconName}`;
-  icon.setAttribute('aria-hidden', 'true');
-  button.append(icon);
-  return button;
-}
-
 export function heroPreviewKey(item) {
   const episode = item?.resume?.next;
   return item ? `${item.media_type}:${item.id}:${episode?.season || ''}:${episode?.episode || ''}` : '';
@@ -91,7 +78,7 @@ export async function loadHeroVideo(item, excluded) {
   return trailer ? { key: trailer.key, label: trailer.type } : null;
 }
 
-export function createHeroPreview(section, getCurrentItem, onStop) {
+export function createHeroPreview(section, getCurrentItem, onPin, onStop) {
   const panel = document.createElement('aside');
   panel.className = 'hero-trailer';
   panel.hidden = true;
@@ -104,17 +91,21 @@ export function createHeroPreview(section, getCurrentItem, onStop) {
   let pinned = false;
   let mostlyVisible = false;
   let controller;
+  let autoplayBlocked = false;
+  const trailerButton = () => section.querySelector('.hero-slide.is-active .hero-trailer-btn');
 
   function stop() {
     clearTimeout(timer);
     run++;
     scheduled = false;
     pinned = false;
+    autoplayBlocked = false;
     const wasPlaying = !panel.hidden;
     controller?.destroy();
     controller = null;
     panel.hidden = true;
-    section.classList.remove('has-preview');
+    section.classList.remove('has-preview', 'has-pinned-preview');
+    trailerButton()?.setAttribute('aria-pressed', 'false');
     panel.replaceChildren();
     if (wasPlaying && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       section.querySelector('.hero-viewport')?.animate(
@@ -130,28 +121,15 @@ export function createHeroPreview(section, getCurrentItem, onStop) {
 
   function closeFromKeyboard() {
     dismissed = true;
-    const returnSelector = pinned ? '.hero-trailer-btn' : '.hero-watch-btn';
+    const wasPinned = pinned;
     stop();
-    section.querySelector(`.hero-slide.is-active ${returnSelector}`)?.focus({ preventScroll: true });
+    if (wasPinned) trailerButton()?.focus({ preventScroll: true });
   }
 
   function play(video, item, excluded) {
-    const top = document.createElement('div');
-    top.className = 'hero-trailer-toolbar';
-    const label = document.createElement('span');
-    label.textContent = video.label;
-    const sound = previewButton('Unmute trailer', 'fa-volume-xmark');
-    const playSound = previewButton('Play trailer with sound', 'fa-play');
-    const close = previewButton('Close hero preview', 'fa-times');
-    sound.hidden = true;
-    playSound.hidden = true;
-    close.addEventListener('click', closeFromKeyboard);
-    top.append(label, playSound, sound, close);
-
     const frame = document.createElement('iframe');
     const url = new URL(`/embed/${video.key}`, TRAILER_ORIGIN);
-    let muted = !pinned;
-    for (const [key, value] of Object.entries({ autoplay: '1', mute: muted ? '1' : '0', playsinline: '1',
+    for (const [key, value] of Object.entries({ autoplay: '1', mute: '0', playsinline: '1',
       controls: '0', fs: '0', iv_load_policy: '3', rel: '0', enablejsapi: '1' })) {
       url.searchParams.set(key, value);
     }
@@ -161,37 +139,12 @@ export function createHeroPreview(section, getCurrentItem, onStop) {
     frame.allow = 'autoplay; encrypted-media';
     frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-presentation');
 
-    function setSound(player, nextMuted) {
-      muted = nextMuted;
-      if (muted) player.mute();
-      else player.unMute();
-      const label = muted ? 'Unmute trailer' : 'Mute trailer';
-      sound.setAttribute('aria-label', label);
-      sound.title = label;
-      sound.firstChild.className = `fas ${muted ? 'fa-volume-xmark' : 'fa-volume-high'}`;
-    }
-    sound.addEventListener('click', () => {
-      if (!controller) return;
-      pinned = true;
-      const nextMuted = !muted;
-      setSound(controller, nextMuted);
-      if (!nextMuted) controller.playVideo();
-    });
-    playSound.addEventListener('click', () => {
-      if (!controller) return;
-      pinned = true;
-      setSound(controller, false);
-      controller.playVideo();
-    });
-
     frame.src = url.href;
-    panel.replaceChildren(frame, top);
+    panel.replaceChildren(frame);
     section.classList.add('has-preview');
     panel.hidden = false;
-    if (pinned) {
-      if (section.getBoundingClientRect().top < -4) window.scrollTo({ top: 0, behavior: 'instant' });
-      close.focus({ preventScroll: true });
-    }
+    trailerButton()?.setAttribute('aria-pressed', 'true');
+    if (pinned && section.getBoundingClientRect().top < -4) window.scrollTo({ top: 0, behavior: 'instant' });
 
     const request = run;
     void youtubeAPI().then(api => {
@@ -199,16 +152,20 @@ export function createHeroPreview(section, getCurrentItem, onStop) {
       controller = new api.Player(frame, { events: {
         onReady({ target }) {
           if (request !== run) return;
-          setSound(target, muted);
-          sound.hidden = false;
+          target.unMute();
           if (target.getPlayerState() === api.PlayerState.UNSTARTED) target.playVideo();
         },
         onAutoplayBlocked() {
-          if (request === run) playSound.hidden = false;
+          if (request !== run) return;
+          if (pinned) autoplayBlocked = true;
+          else {
+            dismissed = true;
+            stop();
+          }
         },
         onStateChange({ data }) {
           if (request !== run) return;
-          if (data === api.PlayerState.PLAYING) playSound.hidden = true;
+          if (data === api.PlayerState.PLAYING) autoplayBlocked = false;
           if (data === api.PlayerState.ENDED) {
             dismissed = true;
             stop();
@@ -246,11 +203,19 @@ export function createHeroPreview(section, getCurrentItem, onStop) {
   }
 
   section.addEventListener('click', event => {
-    if (!event.target.closest('.hero-slide.is-active .hero-trailer-btn') || !panel.hidden || pinned) return;
+    if (!event.target.closest('.hero-slide.is-active .hero-trailer-btn')) return;
+    if (!panel.hidden) {
+      if (autoplayBlocked) controller?.playVideo();
+      else closeFromKeyboard();
+      return;
+    }
+    if (pinned) return;
     const item = getCurrentItem();
     if (!item) return;
     clearTimeout(timer);
     pinned = true;
+    section.classList.add('has-pinned-preview');
+    onPin?.();
     void start(item);
   });
 

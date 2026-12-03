@@ -1402,13 +1402,11 @@ export async function openPlayer(id, type, season, episode) {
       if (selected) {
         startSeason = selected.season;
         startEpisode = selected.episode;
-        if (isEpisodeComplete(selected)) {
-          const catalog = await fetchWithAuth(`${BASE_URL}/tv/${id}?language=en-US`);
-          if (openToken !== _providerSwitchToken) return;
-          const next = resolveUpNextEpisode(catalog, saved);
-          startSeason = next.season;
-          startEpisode = next.episode;
-        }
+        const catalog = await fetchWithAuth(`${BASE_URL}/tv/${id}?language=en-US`);
+        if (openToken !== _providerSwitchToken) return;
+        const next = resolveUpNextEpisode(catalog, saved);
+        startSeason = next.season;
+        startEpisode = next.episode;
       }
     } catch (_) { /* Resume the saved episode if season metadata is unavailable. */ }
     if (openToken !== _providerSwitchToken) return;
@@ -1488,6 +1486,7 @@ async function initPlayerData() {
         poster_path: data.poster_path,
         vote_average: data.vote_average,
         year: data.first_air_date?.slice(0, 4),
+        lastAired: data.last_episode_to_air,
         seasons: []
       };
       for (const season of data.seasons) {
@@ -1519,12 +1518,14 @@ async function initPlayerData() {
 function getNextEp(currentSeason, currentEpisode, data) {
   const s = parseInt(currentSeason);
   const e = parseInt(currentEpisode);
-  const currentSeasonEps = data[s];
-  if (e < currentSeasonEps) return [s, e + 1];
-  const nextSeason = (data.seasons || []).map(Number)
+  const sameSeason = e < data[s];
+  const season = sameSeason ? s : (data.seasons || []).map(Number)
     .filter(candidate => candidate > s && data[candidate] > 0).sort((a, b) => a - b)[0];
-  if (nextSeason) return [nextSeason, 1];
-  return [null, null];
+  const episode = sameSeason ? e + 1 : 1;
+  const lastAired = data.lastAired;
+  if (!season || (lastAired && (season > lastAired.season_number ||
+      (season === lastAired.season_number && episode > lastAired.episode_number)))) return [null, null];
+  return [season, episode];
 }
 
 function configureNextButton(tmdbData = playerState.tmdbData) {

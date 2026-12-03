@@ -27,7 +27,7 @@ export function getSavedPlaybackSeconds(progressItem, type, season = 1, episode 
       && Number(progressItem.episode) === Number(episode);
     if (!sameEpisode) return 0;
   }
-  return Math.max(0, Number(progressItem.playbackSeconds ?? progressItem.progress_seconds) || 0);
+  return Math.max(0, Number(progressItem.playbackSeconds ?? progressItem.progress_seconds ?? (type === 'tv' ? Number(progressItem.elapsedMinutes) * 60 : 0)) || 0);
 }
 
 export function getSavedPlaybackDuration(progressItem, type, season = 1, episode = 1) {
@@ -43,7 +43,7 @@ export function getSavedPlaybackDuration(progressItem, type, season = 1, episode
       && Number(progressItem.episode) === Number(episode);
     if (!sameEpisode) return 0;
   }
-  return Math.max(0, Number(progressItem.durationSeconds) || 0);
+  return Math.max(0, Number(progressItem.durationSeconds ?? (type === 'tv' ? Number(progressItem.episodeRuntime) * 60 : 0)) || 0);
 }
 
 export function mergePlaybackCheckpoint(existing = {}, context, sample) {
@@ -67,10 +67,11 @@ export function mergePlaybackCheckpoint(existing = {}, context, sample) {
     .filter(([start, end]) => end > start);
   const creditsStartSeconds = validCreditsStart(sample.creditsStartSeconds, durationSeconds)
     ?? validCreditsStart(previous.creditsStartSeconds, durationSeconds);
-  const checkpoint = { playbackSeconds, durationSeconds, watchedRanges, creditsStartSeconds, updated_at: updatedAt };
+  const checkpoint = { playbackSeconds, durationSeconds, watchedRanges, creditsStartSeconds, eventName: sample.eventName, updated_at: updatedAt };
   const wasComplete = context.type === 'tv' ? isEpisodeComplete(previous) : isMovieComplete(previous);
   const completed = wasComplete || (!['seeked', 'checkpoint'].includes(sample.eventName) &&
     (reachedEnd(checkpoint, context.type, Boolean(sample.eventName)) ||
+      (context.type === 'tv' && endedAfterPlayback(checkpoint)) ||
       (context.type === 'movie' && sample.eventName === 'ended' &&
         durationSeconds > 60 && playbackSeconds >= durationSeconds - 2)));
 
@@ -133,7 +134,8 @@ export function mergeWatchedRanges(...groups) {
 export function observedPlaybackRanges(previous, current) {
   const { sample, eventName, observedAt } = current;
   if (Array.isArray(sample.playedRanges)) {
-    return mergeWatchedRanges(sample.playedRanges).filter(([, end]) => end <= sample.durationSeconds + 0.1);
+    const measured = mergeWatchedRanges(sample.playedRanges).filter(([, end]) => end <= sample.durationSeconds + 0.1);
+    if (measured.length) return measured;
   }
   if (!previous || previous.frameId !== current.frameId ||
       previous.sample.paused || ['pause', 'ended', 'seeking'].includes(previous.eventName) ||
@@ -151,12 +153,29 @@ function validCreditsStart(seconds, duration) {
     seconds < duration - 2 ? seconds : undefined;
 }
 
+export function watchedCoverage(ranges, duration) {
+  return mergeWatchedRanges(ranges).reduce((total, [start, end]) =>
+    total + Math.max(0, Math.min(end, duration) - start), 0);
+}
+
+export function hasWatchedTwoThirds(checkpoint) {
+  const duration = Number(checkpoint?.durationSeconds);
+  return duration >= MIN_CONTENT_DURATION_SECONDS &&
+    watchedCoverage(checkpoint.watchedRanges || [], duration) >= duration * MIN_EPISODE_WATCHED_FRACTION;
+}
+
+function endedAfterPlayback(checkpoint) {
+  const { durationSeconds: duration, playbackSeconds: seconds, eventName, watchedRanges } = checkpoint;
+  return eventName === 'ended' && seconds >= duration - 2 && seconds <= duration + 2 &&
+    hasWatchedTwoThirds(checkpoint) &&
+    mergeWatchedRanges(watchedRanges || []).some(([start, end]) => end > duration - 8 && end - start >= 2);
+}
+
 function endCue(sample, ranges, type, { prompt = false, requirePosition = true } = {}) {
   if (!isPlausiblePlaybackSample(sample)) return null;
   const { seconds, durationSeconds } = sample;
   const watched = mergeWatchedRanges(ranges);
-  const covered = watched.reduce((total, [start, end]) =>
-    total + Math.max(0, Math.min(end, durationSeconds) - start), 0);
+  const covered = watchedCoverage(watched, durationSeconds);
   if (covered < durationSeconds * MIN_EPISODE_WATCHED_FRACTION) return null;
 
   const credits = validCreditsStart(sample.creditsStartSeconds, durationSeconds);
@@ -177,7 +196,9 @@ function reachedEnd(checkpoint, type, requirePosition = true) {
 }
 
 export function isEpisodeComplete(checkpoint) {
-  return checkpoint?.completed === true || Boolean(checkpoint && reachedEnd(checkpoint, 'tv'));
+  if (checkpoint?.completed === true) return true;
+  if (!checkpoint || ['seeking', 'seeked', 'checkpoint'].includes(checkpoint.eventName)) return false;
+  return reachedEnd(checkpoint, 'tv') || endedAfterPlayback(checkpoint);
 }
 
 export function isMovieComplete(checkpoint, catalogDuration = 0) {
@@ -228,18 +249,28 @@ export function selectEpisodeCheckpoint(progress) {
     episode = resumeStart.episode;
   }
   let selected = progress.episodes?.[episodeProgressKey(season, episode)];
+  let laterFinished;
   for (const [key, checkpoint] of Object.entries(progress.episodes || {})) {
     const match = /^s(\d+)e(\d+)$/.exec(key);
-    if (!match || !((checkpoint?.playbackSeconds ?? checkpoint?.progress_seconds) > 0) ||
-      isEpisodeComplete(checkpoint)) continue;
+    if (!match || !checkpoint) continue;
     const [, candidateSeason, candidateEpisode] = match.map(Number);
     if (beforeResumeStart(candidateSeason, candidateEpisode)) continue;
+    if (isEpisodeComplete(checkpoint)) {
+      if (!laterFinished || candidateSeason > laterFinished.season ||
+          (candidateSeason === laterFinished.season && candidateEpisode > laterFinished.episode)) {
+        laterFinished = { ...checkpoint, season: candidateSeason, episode: candidateEpisode };
+      }
+      continue;
+    }
+    if (!((checkpoint.playbackSeconds ?? checkpoint.progress_seconds) > 0)) continue;
     if (candidateSeason < season || (candidateSeason === season && candidateEpisode < episode)) {
       season = candidateSeason;
       episode = candidateEpisode;
       selected = checkpoint;
     }
   }
+  if (laterFinished && (laterFinished.season > season ||
+      (laterFinished.season === season && laterFinished.episode > episode))) return laterFinished;
   return {
     ...(season === Number(progress.season) && episode === Number(progress.episode) ? progress : {}),
     ...selected, season, episode
@@ -265,5 +296,7 @@ export function nextEpisodeCue(detail, previousRanges = []) {
 
 export function playbackCompletionCue(detail, previousRanges, type) {
   if (!['timeupdate', 'playing', 'pause', 'ended', 'pagehide'].includes(detail.eventName)) return null;
+  if (type === 'tv' && endedAfterPlayback({ ...detail.sample, playbackSeconds: detail.sample?.seconds,
+    watchedRanges: previousRanges, eventName: detail.eventName })) return 'near-end';
   return endCue(detail.sample, previousRanges, type);
 }
