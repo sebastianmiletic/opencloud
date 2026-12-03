@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, session, shell, webFrameMain } = require('electron');
 const fs = require('fs/promises');
 const path = require('path');
 const { createOpenCloudServer } = require('./server');
@@ -200,6 +200,14 @@ async function createMainWindow(port) {
 
   /* 5️⃣  Inject JS-level protections on every dom-ready */
   mainWindow.webContents.on('dom-ready', () => injectBlocker(mainWindow));
+  mainWindow.webContents.on('did-frame-finish-load', (_event, isMainFrame, processId, routingId) => {
+    if (isMainFrame) return;
+    const frame = webFrameMain.fromId(processId, routingId);
+    if (!frame?.url.startsWith('https://cinesrc.st/embed/movie/')) return;
+    void fs.readFile(path.join(APP_DIR, 'js', 'native-movie-controls.js'), 'utf8')
+      .then(script => frame.executeJavaScript(script))
+      .catch(error => console.warn('[Player] Could not apply movie controls:', error.message));
+  });
 
   mainWindow.setMenu(null);
   mainWindow.removeMenu();
