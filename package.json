@@ -45,6 +45,7 @@
     "asar": true,
     "files": [
       "electron/**/*",
+      "assets/watch-apps/*.png",
       "js/**/*",
       "docs/**/*",
       "index.html",
