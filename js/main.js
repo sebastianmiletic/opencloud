@@ -81,20 +81,41 @@ function initAuthModal() {
   const forms = { signin: document.getElementById('signinForm'), signup: document.getElementById('signupForm') };
   const status = document.getElementById('authStatus');
   const tabs = [...modal.querySelectorAll('[data-auth-tab]')];
+  const card = modal.querySelector('.auth-card');
+  const formContainer = modal.querySelector('.auth-forms');
+  formContainer.dataset.mode = 'signin';
+  for (const [mode, form] of Object.entries(forms)) {
+    const inactive = mode !== 'signin';
+    form.inert = inactive;
+    form.setAttribute('aria-hidden', String(inactive));
+    form.hidden = false;
+  }
   let pending = false;
+  let cardTransition;
   for (const tab of tabs) {
     tab.onclick = () => {
       const target = tab.dataset.authTab;
+      const animate = target !== formContainer.dataset.mode && !modal.classList.contains('hidden') &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const previousTop = animate ? card.getBoundingClientRect().top : 0;
+      cardTransition?.cancel();
+      formContainer.dataset.mode = target;
       for (const item of tabs) {
         const active = item === tab;
         item.classList.toggle('active', active);
         item.setAttribute('aria-pressed', String(active));
         const form = forms[item.dataset.authTab];
         form.classList.toggle('active', active);
-        form.hidden = !active;
+        form.inert = !active;
+        form.setAttribute('aria-hidden', String(!active));
       }
       document.getElementById('authTitle').textContent = target === 'signin' ? 'Welcome back' : 'Create your account';
       status.textContent = '';
+      if (animate && card.animate) {
+        const offset = previousTop - card.getBoundingClientRect().top;
+        cardTransition = card.animate([{ translate: `0 ${offset}px` }, { translate: '0 0' }],
+          { duration: 210, easing: 'cubic-bezier(.22,.75,.25,1)' });
+      }
     };
   }
 

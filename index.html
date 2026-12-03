@@ -884,7 +884,7 @@
     <div class="modal-overlay"></div>
     <div class="auth-card">
       <header class="auth-header">
-        <div class="auth-brand"><i class="fas fa-cloud" aria-hidden="true"></i> Open Cloud</div>
+        <div class="auth-brand"><i class="fas fa-cloud" aria-hidden="true"></i><span>OpenCloud</span></div>
         <h1 id="authTitle">Welcome back</h1>
       </header>
       <div class="auth-tabs" role="group" aria-label="Account access">
@@ -924,14 +924,14 @@
   </div>
 
   <!-- Settings Modal -->
-  <div id="settingsModal" class="modal hidden">
+  <div id="settingsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="modal-overlay"></div>
-    <div class="modal-content edit-modal settings-modal-content" style="max-width:740px;">
-      <button class="modal-close" id="settingsClose">
-        <i class="fas fa-times"></i>
+    <div class="modal-content edit-modal settings-modal-content">
+      <button type="button" class="modal-close" id="settingsClose" aria-label="Close Settings">
+        <i class="fas fa-times" aria-hidden="true"></i>
       </button>
       <div class="edit-modal-body">
-        <h2><i class="fas fa-sliders"></i> Settings</h2>
+        <h2 id="settingsTitle"><i class="fas fa-sliders" aria-hidden="true"></i> Settings</h2>
         <div class="settings-tabs">
           <button type="button" class="settings-tab-btn active" data-tab="general">General</button>
           <button type="button" class="settings-tab-btn" data-tab="sources">Video Sources</button>

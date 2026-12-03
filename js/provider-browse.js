@@ -60,6 +60,13 @@ export function watchRegion(locale = navigator.language, zone = Intl.DateTimeFor
 
 const titleTypes = ['movie', 'tv'];
 const scopedModes = ['search', 'list', 'history'];
+const hboShelves = [
+  ['Action', [28, 10759], true],
+  ['Science Fiction', [878, 10765], false],
+  ['Animation', [16], true],
+  ['Horror', [27], true],
+  ['Romance', [10749], true]
+];
 
 async function availableTitles(results, type, providerIds, region, isCurrent) {
   const candidates = results.filter(item => Number.isSafeInteger(item.id));
@@ -208,7 +215,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     info.append(icon('circle-info'), element('span', '', 'More Info'));
     info.onclick = () => void preview(item.id, item.media_type);
     actions.append(watch, info);
-    if (current === 'disney') {
+    if (current === 'disney' || current === 'hbo') {
       const add = element('button', 'provider-action provider-save');
       add.type = 'button';
       const sync = () => {
@@ -285,7 +292,15 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const add = (label, list, portrait = ['disney', 'hbo'].includes(current)) => {
       if (list.length) groups.push(makeRow(label, list, portrait));
     };
-    if (mode === 'all' && !brand && current === 'netflix') {
+    if (mode === 'all' && current === 'hbo') {
+      add('Popular Movies', items.movie, true);
+      const newest = [...items.tv].sort((a, b) => (b.first_air_date || '').localeCompare(a.first_air_date || ''));
+      add('New Series', newest, false);
+      for (const [label, genres, portrait] of hboShelves) {
+        const titles = all.filter(item => item.genre_ids?.some(id => genres.includes(id)));
+        if (titles.length >= 3) add(label, titles.slice(0, 12), portrait);
+      }
+    } else if (mode === 'all' && !brand && current === 'netflix') {
       const genres = [[16, 'Animated'], [878, 'Science Fiction'], [35, 'Comedy'], [12, 'Adventure'], [27, 'Horror'], [10752, 'War']];
       add(catalog.featured, items.movie);
       add(catalog.series, items.tv);

@@ -4201,21 +4201,40 @@ body.device-phone .player-header-btn span {
   width: min(100%, 27rem); max-height: calc(100vh - 1.6rem); max-height: calc(100dvh - 1.6rem);
   position: relative; overflow: auto; scrollbar-width: thin;
   padding: clamp(1.15rem, 5vw, 2.2rem); margin: auto;
-  color: var(--auth-text); background: #171c27cf;
+  color: var(--auth-text); background: rgb(18 23 35 / .63);
   border: 1px solid #cbd7f037; border-radius: 1.4rem;
   backdrop-filter: blur(24px) saturate(125%); -webkit-backdrop-filter: blur(24px) saturate(125%);
   box-shadow: 0 1rem 4.8rem #070910b3;
   animation: modalSlideIn .28s ease-out both;
 }
-.auth-header { margin: 0 0 1.3rem; }
-.auth-brand { display: flex; align-items: center; gap: .55rem; font-size: .91rem; font-weight: 750; color: #dbe4f8; }
+.auth-header { margin: 0 0 1.3rem; text-align: center; }
+.auth-brand { display: flex; align-items: center; justify-content: center; gap: .55rem; font-size: 1.26rem; font-weight: 780; color: #ebf0fb; }
+.auth-brand i { font-size: 1.5rem; }
 .auth-header h1 { margin: .65rem 0 0; font-size: clamp(1.55rem, 5vw, 2.05rem); letter-spacing: -.045em; }
 .auth-tabs { display: flex; gap: .25rem; margin-bottom: 1.2rem; }
-.auth-tabs .auth-tab { flex: 1; border: 0; padding: .62rem .55rem; color: #c0cde5; background: transparent; cursor: pointer; font: inherit; font-size: .88rem; }
+.auth-tabs .auth-tab { flex: 1; border: 0; padding: .62rem .55rem; color: #c0cde5; background: transparent; cursor: pointer; font: inherit; font-size: .88rem; transition: color .2s ease, background-color .2s ease; }
 .auth-tabs .auth-tab.active { background: #d3e3ff1c; color: #f6f7fb; }
 .auth-tab:disabled, .auth-submit:disabled { opacity: .65; cursor: wait; }
 .auth-form[hidden] { display: none; }
-.auth-form.active { animation: search-result-in .18s ease-out both; }
+.auth-forms[data-mode] { position: relative; }
+.auth-forms[data-mode] .auth-form {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transform: translateX(.6rem);
+  transition: opacity .18s ease, transform .22s cubic-bezier(.22,.75,.25,1), visibility 0s linear .18s;
+}
+.auth-forms[data-mode="signup"] #signinForm { transform: translateX(-.6rem); }
+.auth-forms[data-mode] .auth-form.active {
+  position: relative;
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(0);
+  transition-delay: 0s;
+}
 .auth-field { display: grid; gap: .35rem; margin-bottom: .85rem; }
 .auth-label { display: flex; gap: .45rem; justify-content: space-between; align-items: baseline; font-size: .85rem; font-weight: 600; }
 .auth-label span { color: #b6c2d9; font-size: .73rem; font-weight: 400; }
@@ -4235,7 +4254,8 @@ body.device-phone .player-header-btn span {
 #authStatus { color: #f0d0ca; line-height: 1.35; font-size: .85rem; margin: .85rem 0 0; }
 #authStatus:empty { display: none; }
 @media (prefers-reduced-motion: reduce) {
-  #authModal .auth-card, .auth-form.active { animation: none; }
+  #authModal .auth-card { animation: none; }
+  #authModal :is(.auth-form, .auth-tab) { transition: none; }
 }
 
 
@@ -4883,6 +4903,32 @@ input[type="checkbox"] { accent-color: var(--accent); }
   border-color: transparent;
   background: var(--text-primary);
   color: var(--bg-primary);
+}
+
+#authModal .auth-tabs,
+#settingsModal .settings-tabs { background: rgb(12 17 29 / .45); }
+#settingsModal .modal-overlay {
+  background: rgb(9 13 22 / .46);
+  -webkit-backdrop-filter: blur(5px);
+  backdrop-filter: blur(5px);
+}
+#settingsModal .settings-modal-content {
+  max-width: 740px;
+  border: 1px solid rgb(199 212 240 / .22);
+  border-radius: var(--panel-corner);
+  background: rgb(23 29 43 / .77);
+  -webkit-backdrop-filter: blur(20px) saturate(120%);
+  backdrop-filter: blur(20px) saturate(120%);
+}
+#settingsModal .settings-tab-btn {
+  flex: 1 0 auto;
+  margin: 0;
+  border: 0;
+}
+#settingsModal .settings-tab-btn.active { background: rgb(224 235 255 / .14); color: #ecf2fd; }
+#settingsModal .form-group :is(select, input:not([type="checkbox"])) { background: rgb(12 17 29 / .53); }
+@media (max-width: 560px) {
+  #settingsModal .edit-modal-body { padding: 1.15rem; }
 }
 
 .auth-input, .search-filter-group select, .dev-search input, .dev-filter select {
@@ -5976,41 +6022,61 @@ body.device-tv .live-search-view .search-grid { grid-template-columns: repeat(4,
 
 #providerSports[hidden], #providerSportsPanel[hidden] { display: none; }
 .provider-view[data-watch-app="hbo"]:not(.hidden) {
-  --max-surface: #151827;
-  --max-accent: #d2d9fc;
-  background: var(--max-surface);
+  --max-surface: #151526;
+  --max-accent: #ddd6f8;
+  display: grid;
+  grid-template-columns: 10.5rem minmax(0, 1fr);
+  background: radial-gradient(ellipse at 40% 0%, #292540, var(--max-surface) 50rem);
 }
 [data-watch-app="hbo"] .provider-navigation {
-  flex-wrap: wrap;
-  background: #1c2032;
-  box-shadow: 0 1px 0 #33384f;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  align-self: start;
+  min-height: 100vh;
+  max-height: 100vh;
+  overflow: auto;
+  padding: 1rem .75rem;
+  gap: .55rem;
+  background: #1a192c;
+  border-inline-end: 1px solid #343047;
 }
+[data-watch-app="hbo"] .provider-nav-links { flex-direction: column; align-items: stretch; gap: .25rem; }
 [data-watch-app="hbo"] [data-provider-wordmark="hbo"] {
   display: inline;
   width: auto;
   height: auto;
   font-weight: 800;
-  font-size: 1.1rem;
+  font-size: 1.25rem;
 }
 [data-watch-app="hbo"] .provider-navigation button {
-  padding-inline: .62rem;
+  justify-content: flex-start;
+  padding-inline: .75rem;
   border-radius: .55rem;
 }
+[data-watch-app="hbo"] #providerBack { align-self: flex-start; }
 [data-watch-app="hbo"] .provider-navigation button[aria-pressed="true"] {
-  background: #343a55;
+  background: #393250;
   color: var(--max-accent);
 }
 [data-watch-app="hbo"] .provider-navigation button:hover { color: var(--max-accent); }
-[data-watch-app="hbo"] .provider-hero { min-height: clamp(22rem, 60vh, 39rem); }
-[data-watch-app="hbo"] .provider-hero::before {
-  background: linear-gradient(90deg, #151827f7, #151827bf 30%, transparent 76%),
-    linear-gradient(0deg, var(--max-surface), transparent 58%);
+[data-watch-app="hbo"] .provider-hero {
+  min-height: clamp(24rem, 69vh, 45rem);
+  background-position: center 32%;
 }
+[data-watch-app="hbo"] .provider-hero::before {
+  background: linear-gradient(90deg, #151526ed, #1515269c 34%, transparent 78%),
+    linear-gradient(0deg, var(--max-surface), transparent 66%);
+}
+[data-watch-app="hbo"] .provider-hero-copy { padding-bottom: clamp(2.75rem, 9vh, 6rem); }
 [data-watch-app="hbo"] .provider-action,
 [data-watch-app="hbo"] .provider-title-card { border-radius: .65rem; }
 [data-watch-app="hbo"] .provider-play,
 .provider-sports-panel .provider-action:first-child { background: var(--max-accent); color: #161d34; }
 [data-watch-app="hbo"] .provider-strip { gap: .75rem; }
+[data-watch-app="hbo"] .provider-shelf { margin-block: 1.8rem; }
+[data-watch-app="hbo"] [data-art="wide"] .provider-title-card { flex-basis: clamp(12rem, 24vw, 22rem); }
+[data-watch-app="hbo"] .provider-title-card:is(:hover, :focus-visible) { border-color: var(--max-accent); }
 .provider-sports-panel { max-width: 50rem; padding-block: clamp(2rem, 10vh, 5rem); }
 .provider-sports-panel h3 { margin: 0 0 .65rem; font-size: clamp(1.8rem, 4vw, 3rem); }
 .provider-sports-panel p { max-width: 55ch; color: var(--max-accent); }
@@ -6025,10 +6091,21 @@ body.device-tv .live-search-view .search-grid { grid-template-columns: repeat(4,
 }
 .provider-sports-leagues li { padding: .4rem .7rem; border: 1px solid #434963; border-radius: .45rem; }
 @media (max-width: 775px) {
+  .provider-view[data-watch-app="hbo"]:not(.hidden) { display: block; }
+  [data-watch-app="hbo"] .provider-navigation {
+    flex-flow: row wrap;
+    align-items: center;
+    min-height: auto;
+    max-height: none;
+    border-inline-end: 0;
+    padding-block: .4rem;
+  }
   [data-watch-app="hbo"] .provider-nav-links {
     order: 1;
     width: 100%;
-    flex-wrap: wrap;
+    flex-direction: row;
+    overflow-x: auto;
+    padding: .15rem .2rem .4rem;
   }
   [data-watch-app="hbo"] #providerSearch { margin-left: auto; }
 }

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { recommendationProfile, crossMediaGenres, curateRecommendations } from '../js/recommendations.js';
+import { recommendationProfile, crossMediaGenres, curateRecommendations, recommendationsForSeed } from '../js/recommendations.js';
 
 const date = '2026-12-02T01:00:00Z';
 
@@ -17,6 +17,29 @@ test('viewing seeds combine session time and checkpoints without counting seeks 
   assert.deepEqual(seeds.map(item => [item.type, item.id, item.seconds]), [['tv',34,960],['movie',15,420]]);
   assert.deepEqual([...excluded], ['movie:15','tv:34']);
   assert.deepEqual(recommendationProfile([], {}).seeds, []);
+});
+
+test('a relevant story outranks genre-only popularity with three catalog requests', async () => {
+  const paths = [];
+  const title = (id, overview, genre_ids = [878, 12]) => ({
+    id, title: `Title ${id}`, overview, genre_ids, poster_path: '/art.jpg', vote_average: 8, vote_count: 100
+  });
+  const fetch = async path => {
+    paths.push(path);
+    if (path.includes('append_to_response')) return {
+      title: 'Space Mission', overview: 'An astronaut is stranded aboard a spaceship.',
+      genres: [{id:878},{id:12}], keywords: { keywords: [{id: 10, name: 'space mission'},{id: 11, name: 'alien'}] },
+      recommendations: { results: [title(9, 'A superhero travels to distant cities.'), title(3, 'An astronaut stranded in deep space.')] },
+      similar: { results: [title(1, 'The watched seed.'), title(4, 'A watched sequel aboard a spaceship.')] }
+    };
+    return { results: path.includes('/discover/tv') ? [title(8, 'A young hero battles demons.', [16, 10759])] : [] };
+  };
+  const result = await recommendationsForSeed(fetch, 'https://test.invalid', {type:'movie', id:1}, new Set(['movie:4']));
+  assert.equal(paths.length, 3);
+  assert.ok(paths.slice(1).every(path => new URL(path).searchParams.get('with_keywords') === '10'));
+  assert.equal(result.title, 'Space Mission');
+  assert.equal(result.items[0].id, 3);
+  assert.ok(!result.items.some(item => [1, 4, 8].includes(item.id)));
 });
 
 test('recommendations curate both formats and exclude repeats, unreliable ratings, and unreleased titles', () => {

@@ -26,7 +26,7 @@ import { rankSearchTitles } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getCurrentAuthUser } from './auth.js';
-import { recommendationProfile, crossMediaGenres, curateRecommendations } from './recommendations.js';
+import { recommendationProfile, recommendationKey, recommendationsForSeed } from './recommendations.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
 import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads, updateDownloadTrigger } from './movie-downloads.js';
@@ -231,6 +231,7 @@ export function initNav() {
     if (!seedOptions.hidden) { closeSeeds(); return; }
     seedOptions.hidden = false;
     seedButton.setAttribute('aria-expanded', 'true');
+    void nameRecommendationOptions();
     (seedOptions.querySelector('[aria-pressed="true"]') || seedOptions.querySelector('button'))?.focus();
   };
   seedOptions.addEventListener('click', event => {
@@ -1575,7 +1576,39 @@ export async function loadContinueWatching() {
 
 let recommendationsRun = 0;
 let recommendationsAccount;
+let recommendationSeeds = [];
 let chosenSeed;
+
+const seedKey = ({ type, id }) => recommendationKey(type, id);
+
+function drawRecommendationOptions(active, options) {
+  options.replaceChildren(...recommendationSeeds.filter(seed => seed.title).map(seed => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.seed = seedKey(seed);
+    button.textContent = seed.title;
+    button.setAttribute('aria-pressed', String(seedKey(seed) === active));
+    return button;
+  }));
+}
+
+async function nameRecommendationOptions() {
+  const run = recommendationsRun;
+  const options = document.getElementById('recommendationOptions');
+  const missing = recommendationSeeds.filter(seed => !seed.title);
+  for (let index = 0; index < missing.length && !options.hidden; index += 4) {
+    const batch = missing.slice(index, index + 4);
+    await Promise.all(batch.map(async seed => {
+      const detail = await fetchWithAuth(`${BASE_URL}/${seed.type}/${seed.id}?language=en-US`).catch(() => null);
+      seed.title = detail?.title || detail?.name;
+    }));
+    if (run !== recommendationsRun || options.hidden) return;
+    const focus = document.activeElement?.dataset.seed;
+    const active = options.querySelector('[aria-pressed="true"]')?.dataset.seed;
+    drawRecommendationOptions(active, options);
+    if (focus) options.querySelector(`[data-seed="${focus}"]`)?.focus({ preventScroll: true });
+  }
+}
 
 export async function loadRecommendations() {
   const section = document.getElementById('recommendationsSection');
@@ -1589,80 +1622,51 @@ export async function loadRecommendations() {
     recommendationsAccount = account;
     section.classList.add('hidden');
     row.replaceChildren();
+    recommendationSeeds = [];
     chosenSeed = null;
     picker.hidden = true;
+    picker.setAttribute('aria-expanded', 'false');
     options.hidden = true;
   }
   if (!account) return;
   const profile = recommendationProfile(await currentWatchSessions(), getWatchProgress());
   if (!current()) return;
 
-  const seeds = profile.seeds.slice(0, 12);
-  const seedKey = seed => `${seed.type}:${seed.id}`;
-  const selected = seeds.find(seed => seedKey(seed) === chosenSeed);
+  const previousNames = new Map(recommendationSeeds.map(seed => [seedKey(seed), seed.title]));
+  const historyNames = new Map(userHistory.map(item => [recommendationKey(item.media_type, item.id), item.title]));
+  recommendationSeeds = profile.seeds.slice(0, 12).map(seed => ({
+    ...seed,
+    title: seed.title || previousNames.get(seedKey(seed)) || historyNames.get(seedKey(seed))
+  }));
+  const selected = recommendationSeeds.find(seed => seedKey(seed) === chosenSeed);
   if (!selected) chosenSeed = null;
-  void Promise.all(seeds.map(async seed => {
-    const known = userHistory.find(item => item.media_type === seed.type && Number(item.id) === seed.id)?.title;
-    const detail = seed.title || known ? null : await fetchWithAuth(`${BASE_URL}/${seed.type}/${seed.id}?language=en-US`).catch(() => null);
-    return { seed, title: seed.title || known || detail?.title || detail?.name };
-  })).then(named => {
-    if (!current()) return;
-    const active = options.querySelector('[aria-pressed="true"]')?.dataset.seed || chosenSeed;
-    options.replaceChildren(...named.filter(item => item.title).map(({ seed, title }) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.dataset.seed = seedKey(seed);
-      button.textContent = title;
-      button.setAttribute('aria-pressed', String(seedKey(seed) === (chosenSeed || active || seedKey(seeds[0]))));
-      return button;
-    }));
-  });
+  const label = picker.querySelector('span');
+  if (selected?.title && label.textContent !== selected.title) {
+    label.textContent = selected.title;
+    row.innerHTML = '<p class="row-loading" role="status">Finding related titles…</p>';
+  }
 
-  for (const seed of selected ? [selected] : seeds.slice(0, 2)) {
-    const base = `${BASE_URL}/${seed.type}/${seed.id}`;
-    const [detail, related, similar] = await Promise.all([
-      fetchWithAuth(`${base}?language=en-US&append_to_response=keywords`).catch(() => null),
-      fetchWithAuth(`${base}/recommendations?language=en-US`).catch(() => null),
-      fetchWithAuth(`${base}/similar?language=en-US`).catch(() => null)
-    ]);
+  for (const seed of selected ? [selected] : recommendationSeeds.slice(0, 3)) {
+    const { title, items } = await recommendationsForSeed(fetchWithAuth, BASE_URL, seed, profile.excluded, current);
     if (!current()) return;
-    const title = detail?.title || detail?.name || seed.title;
-    if (!title) continue;
-    const genres = detail?.genres?.map(genre => genre.id).filter(Number.isInteger) || [];
-    const otherType = seed.type === 'movie' ? 'tv' : 'movie';
-    const crossGenres = crossMediaGenres(genres, otherType);
-    const keywords = (detail?.keywords?.keywords || detail?.keywords?.results || [])
-      .filter(keyword => Number.isSafeInteger(keyword.id) &&
-        !/^(based on (novel or book|true story|a true story)|sequel|remake|saving the world)$/i.test(keyword.name))
-      .slice(0, 12).map(keyword => keyword.id);
-    const discovery = new URLSearchParams({
-      with_genres: crossGenres.join('|'), 'vote_count.gte': '50', 'vote_average.gte': '6.4',
-      sort_by: 'popularity.desc', include_adult: 'false', language: 'en-US'
-    });
-    if (keywords.length) discovery.set('with_keywords', keywords.join('|'));
-    const cross = crossGenres.length
-      ? await fetchWithAuth(`${BASE_URL}/discover/${otherType}?${discovery}`).catch(() => null) : null;
-    if (!current()) return;
-    const titles = curateRecommendations([
-      { items: related?.results || [], type: seed.type, genres, strength: 5 },
-      { items: similar?.results || [], type: seed.type, genres, strength: 3 },
-      { items: cross?.results || [], type: otherType, genres: crossGenres, strength: 0 }
-    ], profile.excluded, seed.type);
-    if (!titles.length && !selected) continue;
+    if (!title || (!items.length && !selected)) continue;
+    seed.title = title;
     picker.hidden = false;
-    const label = picker.querySelector('span');
-    label.textContent = title;
-    label.classList.remove('seed-reveal');
-    requestAnimationFrame(() => label.classList.add('seed-reveal'));
-    for (const option of options.querySelectorAll('button')) option.setAttribute('aria-pressed', String(option.dataset.seed === seedKey(seed)));
-    if (titles.length) renderCategoryRow(row.id, titles, seed.type);
-    else row.innerHTML = '<p class="row-loading">No recommendations are available for this title.</p>';
+    if (label.textContent !== title || !label.classList.contains('seed-reveal')) {
+      label.textContent = title;
+      label.classList.remove('seed-reveal');
+      requestAnimationFrame(() => { if (current()) label.classList.add('seed-reveal'); });
+    }
+    drawRecommendationOptions(seedKey(seed), options);
+    if (items.length) renderCategoryRow(row.id, items, seed.type);
+    else row.innerHTML = '<p class="row-loading" role="status">No close matches for this title. Choose another title you’ve watched.</p>';
     section.classList.remove('hidden');
     return;
   }
   section.classList.add('hidden');
   row.replaceChildren();
   picker.hidden = true;
+  picker.setAttribute('aria-expanded', 'false');
   options.hidden = true;
 }
 
