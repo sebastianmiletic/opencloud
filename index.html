@@ -307,7 +307,7 @@
         <section class="downloads-section" aria-labelledby="downloadsTitle">
           <div class="downloads-section-header">
             <h3 id="downloadsTitle">Downloaded Movies</h3>
-            <button id="downloadImport" type="button" class="btn btn-secondary">Add movie</button>
+            <button id="downloadImport" type="button" class="btn btn-secondary" aria-expanded="false" aria-controls="downloadDialog">Add movie</button>
           </div>
           <p class="downloads-empty" id="downloadsStatus" role="status"></p>
           <div class="downloads-grid" id="downloadsGrid"></div>
@@ -595,7 +595,7 @@
                 <i class="fas fa-play"></i>
                 Watch Now
               </button>
-              <button type="button" class="btn btn-secondary download-icon-button hidden" id="modalDownloadBtn" aria-haspopup="dialog" aria-label="Download" title="Download"><i class="fas fa-download" aria-hidden="true"></i></button>
+              <button type="button" class="btn btn-secondary download-icon-button hidden" id="modalDownloadBtn" aria-expanded="false" aria-controls="downloadDialog" aria-label="Download" title="Download"><i class="fas fa-download" aria-hidden="true"></i></button>
               <button type="button" id="modalRemoveBtn" class="btn btn-secondary hidden">Remove from collection</button>
               <button id="modalCollectionBtn" class="btn btn-secondary">
                 <i class="fas fa-plus"></i>
@@ -609,7 +609,7 @@
     <div id="modalFolderDropdown" class="modal-folder-dropdown hidden"></div>
   </div>
 
-  <dialog class="download-dialog" id="downloadDialog" aria-labelledby="downloadTitle" aria-describedby="downloadLocation">
+  <section class="download-dialog download-dropdown" id="downloadDialog" hidden aria-labelledby="downloadTitle" aria-describedby="downloadLocation">
     <header class="download-dialog-heading">
       <div>
         <h2 id="downloadTitle">Download movie</h2>
@@ -618,22 +618,31 @@
       <button type="button" class="header-icon-btn" id="downloadClose" aria-label="Close downloads"><i class="fas fa-times" aria-hidden="true"></i></button>
     </header>
     <div id="downloadSources">
-      <div class="download-modes" role="group" aria-label="Video source">
-        <button type="button" data-download-mode="link" aria-controls="downloadForm" aria-pressed="true">Video link</button>
-        <button type="button" data-download-mode="file" aria-controls="downloadLocalPanel" aria-pressed="false">Local file</button>
+      <div id="downloadVersions" hidden>
+        <h3>Available files</h3>
+        <div id="downloadVersionList"></div>
+        <a id="downloadCredit" href="https://commons.wikimedia.org/">Source and license</a>
       </div>
-      <form id="downloadForm">
-        <label for="downloadLink">Direct video URL</label>
-        <div class="download-link-row">
-          <input id="downloadLink" type="url" placeholder="https://…" inputmode="url" autocomplete="off" required>
-          <button type="submit" class="btn btn-primary">Download</button>
+      <p id="downloadUnavailable" hidden>No direct download is listed for this title.</p>
+      <details id="downloadOtherSources">
+        <summary>Use your own link or file</summary>
+        <div class="download-modes" role="group" aria-label="Video source">
+          <button type="button" data-download-mode="link" aria-controls="downloadForm" aria-pressed="true">Video link</button>
+          <button type="button" data-download-mode="file" aria-controls="downloadLocalPanel" aria-pressed="false">Local file</button>
         </div>
-      </form>
-      <div id="downloadLocalPanel" hidden>
-        <button type="button" class="btn btn-primary" id="downloadBrowse"><i class="fas fa-folder-open" aria-hidden="true"></i> Choose video file</button>
-        <p>MP4, WebM, MOV, MKV or OGV</p>
-        <input id="downloadFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.ogv" hidden>
-      </div>
+        <form id="downloadForm">
+          <label for="downloadLink">Direct video URL</label>
+          <div class="download-link-row">
+            <input id="downloadLink" type="url" placeholder="https://…" inputmode="url" autocomplete="off" required>
+            <button type="submit" class="btn btn-primary">Download</button>
+          </div>
+        </form>
+        <div id="downloadLocalPanel" hidden>
+          <button type="button" class="btn btn-primary" id="downloadBrowse"><i class="fas fa-folder-open" aria-hidden="true"></i> Choose video file</button>
+          <p>MP4, WebM, MOV, MKV or OGV</p>
+          <input id="downloadFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.ogv" hidden>
+        </div>
+      </details>
     </div>
     <div class="download-feedback">
       <p id="downloadStatus" role="status" aria-atomic="true"></p>
@@ -641,7 +650,7 @@
       <button type="button" class="btn btn-secondary" id="downloadCancel" hidden>Cancel download</button>
     </div>
     <p id="downloadLocation"><i class="fas fa-circle-down" aria-hidden="true"></i> Saved on this device</p>
-  </dialog>
+  </section>
 
   <dialog class="download-dialog download-player" id="downloadPlayer" aria-labelledby="downloadPlayerTitle">
     <div class="download-dialog-heading">

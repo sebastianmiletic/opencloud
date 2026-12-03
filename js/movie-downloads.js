@@ -2,10 +2,12 @@ import { getCurrentAuthUser } from './auth.js';
 import { IMG_BASE } from './config.js';
 import { deleteMovieDownload, listMovieDownloads, movieDownloadFile, saveMovieDownload } from './download-storage.js';
 import { showConfirm, showToast } from './utils.js';
+import { getMovieDownloadSources } from './movie-download-sources.js';
 
 const byId = id => document.getElementById(id);
 const accountId = () => getCurrentAuthUser()?.id;
 let selected;
+let anchor;
 let active;
 let playerURL;
 let renderRun = 0;
@@ -29,28 +31,92 @@ function selectSource(mode) {
   delete status.dataset.state;
 }
 
-export function openMovieDownload(movie = null) {
-  const dialog = byId('downloadDialog');
-  if (active) {
-    if (!dialog.open) dialog.showModal();
+export function closeMovieDownload(restoreFocus = false) {
+  const panel = byId('downloadDialog');
+  if (!panel || panel.hidden) return false;
+  panel.hidden = true;
+  anchor?.setAttribute('aria-expanded', 'false');
+  if (restoreFocus && anchor?.getClientRects().length) anchor.focus({ preventScroll: true });
+  anchor = null;
+  return true;
+}
+
+function placeDropdown() {
+  const panel = byId('downloadDialog');
+  if (!anchor || panel.hidden) return;
+  if (!anchor.getClientRects().length) {
+    closeMovieDownload();
     return;
   }
-  selected = movie;
-  byId('downloadTitle').textContent = movie ? 'Download movie' : 'Add a movie';
-  const name = byId('downloadMovieName');
-  name.hidden = !movie?.title;
-  name.textContent = movie?.title || '';
-  byId('downloadLink').value = '';
-  byId('downloadFile').value = '';
-  byId('downloadProgress').hidden = true;
-  selectSource('link');
-  if (!dialog.open) dialog.showModal();
+  const rect = anchor.getBoundingClientRect();
+  const gutter = 12;
+  const gap = 8;
+  const below = window.innerHeight - rect.bottom - gap - gutter;
+  const above = rect.top - gap - gutter;
+  const openAbove = panel.scrollHeight > below && above > below;
+  panel.style.maxHeight = `${Math.max(0, openAbove ? above : below)}px`;
+  const left = Math.max(gutter, Math.min(rect.left, document.documentElement.clientWidth - panel.offsetWidth - gutter));
+  panel.style.left = `${left}px`;
+  panel.style.top = `${openAbove ? rect.top - gap - panel.offsetHeight : rect.bottom + gap}px`;
+}
+
+function renderVersions(movie) {
+  const sources = getMovieDownloadSources(movie?.id);
+  byId('downloadVersions').hidden = !sources;
+  byId('downloadUnavailable').hidden = !movie || Boolean(sources);
+  byId('downloadOtherSources').open = !sources;
+  const list = byId('downloadVersionList');
+  list.replaceChildren();
+  if (!sources) return;
+  const credit = byId('downloadCredit');
+  credit.href = sources.creditURL;
+  credit.textContent = sources.credit;
+  for (const file of sources.files) {
+    const button = makeButton(`${file.height}p`, () => void store(file.url));
+    button.classList.add('download-version');
+    button.setAttribute('aria-label', `Download ${file.height}p ${file.format}`);
+    const details = document.createElement('span');
+    details.textContent = `${file.format} · ${formatSize(file.bytes)}`;
+    const icon = document.createElement('i');
+    icon.className = 'fas fa-download';
+    icon.setAttribute('aria-hidden', 'true');
+    button.append(details, icon);
+    list.append(button);
+  }
+}
+
+export function openMovieDownload(movie, trigger) {
+  const panel = byId('downloadDialog');
+  if (anchor === trigger && !panel.hidden) {
+    closeMovieDownload(true);
+    return;
+  }
+  closeMovieDownload();
+  anchor = trigger;
+  (trigger.closest('.modal') || document.body).append(panel);
+  if (!active) {
+    selected = movie;
+    byId('downloadTitle').textContent = movie ? 'Download movie' : 'Add a movie';
+    const name = byId('downloadMovieName');
+    name.hidden = !movie?.title;
+    name.textContent = movie?.title || '';
+    byId('downloadLink').value = '';
+    byId('downloadFile').value = '';
+    byId('downloadProgress').hidden = true;
+    selectSource('link');
+    renderVersions(movie);
+  }
+  panel.hidden = false;
+  anchor.setAttribute('aria-expanded', 'true');
+  placeDropdown();
+  (active ? byId('downloadCancel') : panel.querySelector('.download-version') || byId('downloadLink'))
+    .focus({ preventScroll: true });
 }
 
 async function store(input) {
   const account = accountId();
   if (!input || active || !account) return;
-  const dialog = byId('downloadDialog');
+  const panel = byId('downloadDialog');
   const progressBar = byId('downloadProgress');
   const status = byId('downloadStatus');
   const sources = byId('downloadSources');
@@ -85,22 +151,25 @@ async function store(input) {
       }
     });
     if (account === accountId()) showToast('Saved to Downloaded Movies', 'success');
-    if (dialog.open) dialog.close();
+    closeMovieDownload(true);
   } catch (error) {
     status.textContent = controller.signal.aborted ? 'Download canceled.' : error.name === 'QuotaExceededError'
       ? 'There is not enough space on this device for this movie.'
       : error.message || 'Could not save this movie.';
     if (!controller.signal.aborted) status.dataset.state = 'error';
-    if (!dialog.open && account === accountId()) showToast(status.textContent, 'info');
+    if (panel.hidden && account === accountId()) showToast(status.textContent, 'info');
   } finally {
     active = null;
     cancel.hidden = true;
     progressBar.hidden = true;
     if (account === accountId()) void renderMovieDownloads();
     sources.hidden = false;
-    if (dialog.open) {
-      const input = byId('downloadForm').hidden ? byId('downloadBrowse') : byId('downloadLink');
-      input.focus({ preventScroll: true });
+    if (!panel.hidden) {
+      placeDropdown();
+      const input = byId('downloadOtherSources').open
+        ? (byId('downloadForm').hidden ? byId('downloadBrowse') : byId('downloadLink'))
+        : panel.querySelector('.download-version');
+      input?.focus({ preventScroll: true });
     }
   }
 }
@@ -199,8 +268,21 @@ export function initMovieDownloads() {
   initialized = true;
   const dialog = byId('downloadDialog');
   const picker = byId('downloadFile');
-  byId('downloadImport').addEventListener('click', () => openMovieDownload());
-  byId('downloadClose').addEventListener('click', () => dialog.close());
+  byId('downloadImport').addEventListener('click', event => openMovieDownload(null, event.currentTarget));
+  byId('downloadClose').addEventListener('click', () => closeMovieDownload(true));
+  document.addEventListener('pointerdown', event => {
+    if (!dialog.hidden && !dialog.contains(event.target) && !anchor?.contains(event.target)) closeMovieDownload();
+  });
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && closeMovieDownload(true)) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  }, true);
+  window.addEventListener('resize', placeDropdown);
+  window.addEventListener('scroll', placeDropdown, { capture: true, passive: true });
+  new ResizeObserver(placeDropdown).observe(dialog);
+  byId('downloadOtherSources').addEventListener('toggle', placeDropdown);
   byId('downloadBrowse').addEventListener('click', () => {
     picker.value = '';
     picker.click();

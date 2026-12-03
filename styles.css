@@ -6130,3 +6130,18 @@ input[type="checkbox"] { accent-color: var(--accent); }
 }
 
 [data-watch-app="disney"] .provider-navigation #providerHistory { display: none; }
+
+.download-dropdown {
+  position: fixed;
+  z-index: 540;
+  width: min(27rem, calc(100vw - 1.5rem));
+  overscroll-behavior: contain;
+}
+.download-dropdown[hidden] { display: none; }
+#downloadVersions h3 { margin: 0 0 0.5rem; font-size: 0.88rem; }
+#downloadVersionList { display: grid; gap: 0.32rem; }
+.download-version { justify-content: space-between; width: 100%; }
+.download-version span { margin-left: auto; color: var(--text-secondary); font-size: 0.75rem; font-weight: 500; }
+#downloadCredit { display: inline-block; margin-top: 0.55rem; font-size: 0.73rem; color: var(--text-secondary); }
+#downloadUnavailable { margin: 0 0 0.65rem; font-size: 0.83rem; color: var(--text-secondary); }
+#downloadOtherSources summary { margin: 0.65rem 0; font-size: 0.82rem; font-weight: 650; cursor: pointer; }

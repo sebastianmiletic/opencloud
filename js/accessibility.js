@@ -121,7 +121,8 @@ function moveSpatially(current, key) {
 
 function handleKeydown(event) {
   const target = event.target;
-  if (!(target instanceof HTMLElement) || target.closest('dialog[open]')) return;
+  if (!(target instanceof HTMLElement) || target.closest('dialog[open]') ||
+      (event.key === 'Escape' && document.querySelector('#downloadDialog:not([hidden])'))) return;
 
   if (target.closest('[data-sports-picker][data-open]') &&
       ['Escape', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(event.key)) return;

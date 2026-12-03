@@ -18,3 +18,17 @@ test('direct downloads require a video MIME or file extension and reject HTML an
   assert.equal(videoFileType('movie.m3u8', 'application/vnd.apple.mpegurl'), '');
   assert.equal(videoFileType('unknown.zip', 'application/octet-stream'), '');
 });
+
+test('verified movie sources use exact catalog IDs and descending quality', async () => {
+  const { getMovieDownloadSources } = await import('../js/movie-download-sources.js');
+  for (const id of [10378, 45745, 133701]) {
+    const { files } = getMovieDownloadSources(id);
+    assert.ok(files.length >= 2);
+    assert.deepEqual(files.map(file => file.height), files.map(file => file.height).sort((a,b) => b-a));
+    for (const file of files) {
+      assert.equal(new URL(file.url).origin, 'https://upload.wikimedia.org');
+      assert.ok(file.bytes > 0);
+    }
+  }
+  for (const id of [157336, null, '__proto__']) assert.equal(getMovieDownloadSources(id), null);
+});

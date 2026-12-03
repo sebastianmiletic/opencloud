@@ -24,7 +24,7 @@ import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
-import { initMovieDownloads, openMovieDownload, renderMovieDownloads } from './movie-downloads.js';
+import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads } from './movie-downloads.js';
 import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 
@@ -1516,6 +1516,7 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
 export async function openItemModal(id, type) {
   if (!itemModal) return;
   closeModalFolderDropdown();
+  closeMovieDownload();
   try {
     const data = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
     setCurrentModalItem({ ...data, media_type: type });
@@ -1563,7 +1564,7 @@ export async function openItemModal(id, type) {
 
     const download = document.getElementById('modalDownloadBtn');
     download.classList.toggle('hidden', type !== 'movie');
-    download.onclick = type === 'movie' ? () => openMovieDownload({ id, title, poster: data.poster_path }) : null;
+    download.onclick = type === 'movie' ? event => openMovieDownload({ id, title, poster: data.poster_path }, event.currentTarget) : null;
     const watchBtn = document.getElementById('modalWatchBtn');
     const colBtn = document.getElementById('modalCollectionBtn');
     const removeBtn = document.getElementById('modalRemoveBtn');
@@ -1641,6 +1642,7 @@ export function initModals() {
   function closeModal(modal) {
     if (!modal) return;
     modal.classList.add('hidden');
+    if (modal === itemModal) closeMovieDownload();
     // Close any open folder dropdown
     closeModalFolderDropdown();
     // Only unlock scroll if no other modals are open
