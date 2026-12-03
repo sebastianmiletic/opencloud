@@ -1413,7 +1413,8 @@ async function loadSeasonalPicks() {
   for (let index = 0; index < shelf.picks.length; index += 4) {
     const batch = await Promise.allSettled(shelf.picks.slice(index, index + 4).map(async ([media_type, id]) => {
       const data = await fetchWithAuth(`${BASE_URL}/${media_type}/${id}?language=en-US`);
-      return data?.id === id && data.poster_path ? { ...data, media_type } : null;
+      const poster_path = shelf.posterOverrides?.[id] || data?.poster_path;
+      return data?.id === id && poster_path ? { ...data, media_type, poster_path } : null;
     }));
     if (run !== seasonalRun) return;
     items.push(...batch.filter(result => result.status === 'fulfilled' && result.value).map(result => result.value));

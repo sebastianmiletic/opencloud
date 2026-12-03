@@ -6310,7 +6310,33 @@ body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
     radial-gradient(ellipse at 10% 44%, var(--season-tint), transparent 68%),
     linear-gradient(108deg, var(--hero-page-wash), var(--hero-side-wash));
 }
-[data-holiday] #seasonalRow .card-poster { box-shadow: none; }
+#seasonalRow .card-poster {
+  background: transparent;
+  box-shadow: none;
+}
+#seasonalRow .card-poster-placeholder { background: var(--bg-card); }
+#seasonalRow .category-card:focus-visible { outline: none; }
+#seasonalRow .category-card:focus-visible .card-poster::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 .85rem;
+  width: 2.5rem;
+  height: .3rem;
+  margin-inline: auto;
+  border-radius: 1rem;
+  background: var(--text-primary);
+  box-shadow: 0 0 0 .2rem var(--bg-primary);
+}
+@supports selector(:has(*)) {
+  #seasonalRow:focus-visible { outline: none; }
+  #seasonalSection:has(> #seasonalRow:focus-visible) h3 {
+    text-decoration: underline;
+    text-underline-offset: .3em;
+  }
+}
+@media (forced-colors: active) {
+  #seasonalRow .category-card:focus-visible .card-poster::after { background: Highlight; forced-color-adjust: none; }
+}
 [data-holiday] #seasonalSection h3 {
   display: inline-flex;
   align-items: center;

@@ -2,9 +2,11 @@ const movie = (...ids) => ids.map(id => ['movie', id]);
 const tv = (...ids) => ids.map(id => ['tv', id]);
 
 export const seasonalShelves = {
-  christmas: { title: 'Christmas Movies & Shows', picks: [
-    ...movie(771, 10719, 508965, 10437), ...tv(111625), ...movie(5255, 772, 17979), ...tv(155631)
-  ] },
+  christmas: {
+    title: 'Christmas Movies & Shows',
+    picks: [...movie(771, 10719, 508965, 10437), ...tv(111625), ...movie(5255, 772, 17979), ...tv(155631)],
+    posterOverrides: { 771: '/if5MdSJoIowSZPXPBHWUo2Tk0CK.jpg' }
+  },
   halloween: { title: 'Halloween Movies & Shows', picks: [
     ...movie(10439, 14836, 9479, 948), ...tv(119051, 61617), ...movie(77174, 8839)
   ] },
