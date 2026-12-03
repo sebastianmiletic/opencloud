@@ -564,7 +564,7 @@
                 <i class="fas fa-play"></i>
                 Watch Now
               </button>
-              <button type="button" class="btn btn-secondary hidden" id="modalDownloadBtn" aria-haspopup="dialog"><i class="fas fa-download" aria-hidden="true"></i> Download</button>
+              <button type="button" class="btn btn-secondary download-icon-button hidden" id="modalDownloadBtn" aria-haspopup="dialog" aria-label="Download" title="Download"><i class="fas fa-download" aria-hidden="true"></i></button>
               <button type="button" id="modalRemoveBtn" class="btn btn-secondary hidden">Remove from collection</button>
               <button id="modalCollectionBtn" class="btn btn-secondary">
                 <i class="fas fa-plus"></i>
@@ -578,23 +578,38 @@
     <div id="modalFolderDropdown" class="modal-folder-dropdown hidden"></div>
   </div>
 
-  <dialog class="download-dialog" id="downloadDialog" aria-labelledby="downloadTitle">
-    <div class="download-dialog-heading">
-      <h2 id="downloadTitle">Download movie</h2>
-      <button type="button" class="header-icon-btn" id="downloadClose" aria-label="Close downloads"><i class="fas fa-times" aria-hidden="true"></i></button>
-    </div>
-    <form id="downloadForm">
-      <label for="downloadLink">Direct video link</label>
-      <div class="download-link-row">
-        <input id="downloadLink" type="url" placeholder="https://…" inputmode="url" autocomplete="off" required>
-        <button type="submit" class="btn btn-primary">Download</button>
+  <dialog class="download-dialog" id="downloadDialog" aria-labelledby="downloadTitle" aria-describedby="downloadLocation">
+    <header class="download-dialog-heading">
+      <div>
+        <h2 id="downloadTitle">Download movie</h2>
+        <p id="downloadMovieName" hidden></p>
       </div>
-    </form>
-    <button type="button" class="btn btn-secondary" id="downloadBrowse">Choose video file</button>
-    <input id="downloadFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.ogv" hidden>
-    <button type="button" class="btn btn-secondary" id="downloadCancel" hidden>Cancel download</button>
-    <progress id="downloadProgress" hidden aria-label="Saving movie"></progress>
-    <p id="downloadStatus" role="status">Use a direct video link or choose a file. Movies are saved on this device.</p>
+      <button type="button" class="header-icon-btn" id="downloadClose" aria-label="Close downloads"><i class="fas fa-times" aria-hidden="true"></i></button>
+    </header>
+    <div id="downloadSources">
+      <div class="download-modes" role="group" aria-label="Video source">
+        <button type="button" data-download-mode="link" aria-controls="downloadForm" aria-pressed="true">Video link</button>
+        <button type="button" data-download-mode="file" aria-controls="downloadLocalPanel" aria-pressed="false">Local file</button>
+      </div>
+      <form id="downloadForm">
+        <label for="downloadLink">Direct video URL</label>
+        <div class="download-link-row">
+          <input id="downloadLink" type="url" placeholder="https://…" inputmode="url" autocomplete="off" required>
+          <button type="submit" class="btn btn-primary">Download</button>
+        </div>
+      </form>
+      <div id="downloadLocalPanel" hidden>
+        <button type="button" class="btn btn-primary" id="downloadBrowse"><i class="fas fa-folder-open" aria-hidden="true"></i> Choose video file</button>
+        <p>MP4, WebM, MOV, MKV or OGV</p>
+        <input id="downloadFile" type="file" accept="video/*,.mp4,.m4v,.webm,.mov,.mkv,.ogv" hidden>
+      </div>
+    </div>
+    <div class="download-feedback">
+      <p id="downloadStatus" role="status" aria-atomic="true"></p>
+      <progress id="downloadProgress" hidden aria-label="Saving movie"></progress>
+      <button type="button" class="btn btn-secondary" id="downloadCancel" hidden>Cancel download</button>
+    </div>
+    <p id="downloadLocation"><i class="fas fa-circle-down" aria-hidden="true"></i> Saved on this device</p>
   </dialog>
 
   <dialog class="download-dialog download-player" id="downloadPlayer" aria-labelledby="downloadPlayerTitle">

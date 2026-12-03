@@ -17,6 +17,18 @@ function formatSize(size) {
   return `${(size / 1024 ** 2).toFixed(1)} MB`;
 }
 
+function selectSource(mode) {
+  const link = mode === 'link';
+  byId('downloadForm').hidden = !link;
+  byId('downloadLocalPanel').hidden = link;
+  for (const button of byId('downloadSources').querySelectorAll('[data-download-mode]')) {
+    button.setAttribute('aria-pressed', String(button.dataset.downloadMode === mode));
+  }
+  const status = byId('downloadStatus');
+  status.textContent = '';
+  delete status.dataset.state;
+}
+
 export function openMovieDownload(movie = null) {
   const dialog = byId('downloadDialog');
   if (active) {
@@ -24,11 +36,14 @@ export function openMovieDownload(movie = null) {
     return;
   }
   selected = movie;
-  byId('downloadTitle').textContent = movie ? `Download ${movie.title}` : 'Add a movie';
+  byId('downloadTitle').textContent = movie ? 'Download movie' : 'Add a movie';
+  const name = byId('downloadMovieName');
+  name.hidden = !movie?.title;
+  name.textContent = movie?.title || '';
   byId('downloadLink').value = '';
   byId('downloadFile').value = '';
   byId('downloadProgress').hidden = true;
-  byId('downloadStatus').textContent = 'Use a direct video link or choose a file. Movies are saved on this device.';
+  selectSource('link');
   if (!dialog.open) dialog.showModal();
 }
 
@@ -38,8 +53,7 @@ async function store(input) {
   const dialog = byId('downloadDialog');
   const progressBar = byId('downloadProgress');
   const status = byId('downloadStatus');
-  const form = byId('downloadForm');
-  const browse = byId('downloadBrowse');
+  const sources = byId('downloadSources');
   const controller = new AbortController();
   const movie = selected || { title: input instanceof File ? input.name.replace(/\.[^.]+$/, '') : '' };
   const cancel = byId('downloadCancel');
@@ -50,9 +64,10 @@ async function store(input) {
   let lastPainted = 0;
   progressBar.removeAttribute('value');
   progressBar.hidden = false;
-  status.textContent = 'Saving to this device…';
-  browse.disabled = true;
-  form.querySelector('button').disabled = true;
+  status.textContent = 'Saving movie…';
+  delete status.dataset.state;
+  sources.hidden = true;
+  cancel.focus({ preventScroll: true });
   try {
     await saveMovieDownload(account, movie, input, {
       signal: controller.signal,
@@ -75,14 +90,18 @@ async function store(input) {
     status.textContent = controller.signal.aborted ? 'Download canceled.' : error.name === 'QuotaExceededError'
       ? 'There is not enough space on this device for this movie.'
       : error.message || 'Could not save this movie.';
+    if (!controller.signal.aborted) status.dataset.state = 'error';
     if (!dialog.open && account === accountId()) showToast(status.textContent, 'info');
   } finally {
     active = null;
     cancel.hidden = true;
     progressBar.hidden = true;
     if (account === accountId()) void renderMovieDownloads();
-    browse.disabled = false;
-    form.querySelector('button').disabled = false;
+    sources.hidden = false;
+    if (dialog.open) {
+      const input = byId('downloadForm').hidden ? byId('downloadBrowse') : byId('downloadLink');
+      input.focus({ preventScroll: true });
+    }
   }
 }
 
@@ -182,7 +201,13 @@ export function initMovieDownloads() {
   const picker = byId('downloadFile');
   byId('downloadImport').addEventListener('click', () => openMovieDownload());
   byId('downloadClose').addEventListener('click', () => dialog.close());
-  byId('downloadBrowse').addEventListener('click', () => picker.click());
+  byId('downloadBrowse').addEventListener('click', () => {
+    picker.value = '';
+    picker.click();
+  });
+  for (const button of byId('downloadSources').querySelectorAll('[data-download-mode]')) {
+    button.addEventListener('click', () => selectSource(button.dataset.downloadMode));
+  }
   byId('downloadCancel').addEventListener('click', () => active?.controller.abort());
   picker.addEventListener('change', () => void store(picker.files[0]));
   byId('downloadForm').addEventListener('submit', event => {

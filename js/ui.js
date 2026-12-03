@@ -1365,24 +1365,30 @@ export async function loadContinueWatching() {
   if (generation !== continueWatchingGeneration) return;
   section.classList.toggle('hidden', !items.length);
   container.innerHTML = items.slice(0, 12).map(({ id, type, title, backdrop, next, episodeName, seconds, duration }) => {
-    const label = next.advanced && !seconds ? 'Next episode' : 'Resume';
+    const isNext = next.advanced && !seconds;
     const episode = type === 'tv' ? `Season ${next.season} · Episode ${next.episode}` : 'Movie';
-    const timeLabel = seconds > 0 ? ` at ${formatPlaybackTime(seconds)}` : '';
+    const shortEpisode = type === 'tv' ? `S${next.season} E${next.episode}` : 'Movie';
+    const detail = [shortEpisode, episodeName].filter(Boolean).join(' · ');
+    const time = seconds > 0 ? formatPlaybackTime(seconds) : '';
     const minutesLeft = duration ? Math.max(1, Math.ceil((duration - seconds) / 60)) : 0;
-    const progress = duration ? Math.min(100, Math.floor(seconds / duration * 100)) : 0;
-    const subtitle = [episode, episodeName, minutesLeft && seconds ? `${minutesLeft} min left` : ''].filter(Boolean).join(' · ');
+    const progress = duration ? Math.min(100, seconds / duration * 100) : 0;
+    const state = isNext ? 'Up next' : time && (minutesLeft ? `${minutesLeft} min left` : `At ${time}`);
+    const action = isNext ? 'Play next episode' : 'Resume';
+    const access = [`${action} ${title}`, episode, episodeName, time && `at ${time}`, time && state]
+      .filter(Boolean).join(', ');
     return `<button class="up-next-card" type="button" data-id="${escapeAttribute(id)}" data-type="${type}"
       data-season="${next.season || ''}" data-episode="${next.episode || ''}"
-      aria-label="${escapeAttribute(`${label} ${title}, ${subtitle}${timeLabel}`)}">
+      aria-label="${escapeAttribute(access)}">
       <span class="up-next-art"${backdrop ? ` style="background-image:url('${escapeAttribute(IMG_BASE + 'w780' + backdrop)}')"` : ''}>
         <span class="up-next-play" aria-hidden="true"><i class="fas fa-play"></i></span>
-        <span class="up-next-label">${label}${timeLabel}</span>
         ${progress ? `<span class="up-next-progress" aria-hidden="true" style="--watched:${progress}%"></span>` : ''}
       </span>
       <span class="up-next-copy">
         <strong>${escapeHtml(title)}</strong>
-        <span class="up-next-episode">${escapeHtml(episode)}${minutesLeft && seconds ? ` · ${minutesLeft} min left` : ''}</span>
-        ${episodeName ? `<span class="up-next-episode-name">${escapeHtml(episodeName)}</span>` : ''}
+        <span class="up-next-meta">
+          <span class="up-next-episode">${escapeHtml(detail)}</span>
+          ${state ? `<span class="up-next-state">${escapeHtml(state)}</span>` : ''}
+        </span>
       </span>
     </button>`;
   }).join('');
