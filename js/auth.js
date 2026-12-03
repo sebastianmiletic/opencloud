@@ -105,12 +105,10 @@ export async function checkSession() {
 
 export async function signUp(email, password, username) {
   if (!supabaseClient) {
-    showToast('Auth not configured', 'error');
     return { error: new Error('Auth not configured') };
   }
   if (!username || username.trim().length < 2) {
-    showToast('Username must be at least 2 characters', 'error');
-    return { error: new Error('Invalid username') };
+    return { error: new Error('Username must be at least 2 characters') };
   }
   try {
     // Sign up first — don't let username check block account creation
@@ -135,6 +133,7 @@ export async function signUp(email, password, username) {
       }
       throw error;
     }
+    if (data.user && !data.session) return { user: null, error: null, confirmEmail: true };
     currentUser = data.user;
     selectOfflineAccount(data.user);
     // Create profile in profiles table (best effort — don't block if this fails)
@@ -153,18 +152,15 @@ export async function signUp(email, password, username) {
         console.warn('[Auth] Profile creation failed (non-critical):', profileErr);
       }
     }
-    showToast('Account created successfully', 'success');
     return { user: data.user, error: null };
   } catch (err) {
     console.error('[Auth] Signup failed:', err);
-    showToast(err.message || 'Signup failed', 'error');
     return { user: null, error: err };
   }
 }
 
 export async function signIn(email, password) {
   if (!supabaseClient) {
-    showToast('Auth not configured', 'error');
     return { error: new Error('Auth not configured') };
   }
   try {
@@ -180,8 +176,7 @@ export async function signIn(email, password) {
         await supabaseClient.auth.signOut({ scope: 'global' });
         currentUser = null;
         clearOfflineAccount();
-        showToast(`Account suspended: ${access.reason || 'Contact support'}`, 'error');
-        return { user: null, error: new Error('Account suspended') };
+        return { user: null, error: new Error(`Account suspended: ${access.reason || 'Contact support'}`) };
       }
       // Ensure profile exists (creates row if missing)
       try {
@@ -193,11 +188,9 @@ export async function signIn(email, password) {
       await supabaseClient.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', data.user.id);
     }
     selectOfflineAccount(data.user);
-    showToast('Signed in successfully', 'success');
     return { user: data.user, error: null };
   } catch (err) {
     console.error('[Auth] Signin failed:', err);
-    showToast(err.message || 'Invalid email or password', 'error');
     return { user: null, error: err };
   }
 }

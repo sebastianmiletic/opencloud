@@ -1300,8 +1300,9 @@ function renderSearchGallery(results, query, customTitle = null) {
   }
 
   searchGrid.innerHTML = filtered.map(item => {
-    const poster = item.poster_path ? `${IMG_BASE}w342${item.poster_path}` :
-      item.backdrop_path ? `${IMG_BASE}w500${item.backdrop_path}` : '';
+    const poster = live && item.backdrop_path ? `${IMG_BASE}w780${item.backdrop_path}`
+      : item.poster_path ? `${IMG_BASE}w342${item.poster_path}` :
+        item.backdrop_path ? `${IMG_BASE}w500${item.backdrop_path}` : '';
     const title = (item.media_type === 'movie' ? item.title : item.name) || 'Untitled';
     return `
       <button type="button" class="grid-item" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type)}" aria-label="${escapeAttribute(`Open ${title}`)}">

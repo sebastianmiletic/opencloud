@@ -10,7 +10,7 @@ OpenCloud brings movie and TV discovery, a personal collection, playback progres
 ## What’s in OpenCloud
 
 - **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Continue Watching shows the season and episode and restores your saved position.
-- **Search** updates the page as you type, with compact results for movies, shows, people, and games.
+- **Search** updates the page as you type, with large artwork tiles for titles and separate people and game results.
 - **Home editing** starts when you press and hold an empty spot on Home. Drag tiles to reorder them or tap × on a Continue Watching tile to hide it. Your layout follows your OpenCloud account.
 - **Watch by App** browses Netflix, Disney+, and Prime Video availability for your region, including service-specific search and saved titles. The Prime Video view takes inspiration from [Konseptt’s Prime-inspired catalog demo](https://github.com/Konseptt/amazon-prime-clone).
 - **Because you watched** suggests movies and shows based on your viewing. Select the underlined title to choose another starting point.
@@ -47,7 +47,9 @@ To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the pu
 
 ![Prime Video catalog in Watch By App](docs/screenshots/prime.png)
 
-![Compact search results with an artwork-based background](docs/screenshots/search.png)
+![Large search result tiles with an artwork-based background](docs/screenshots/search.png)
+
+![Sign-in card over a gallery of movie posters](docs/screenshots/signin.png)
 
 These screenshots use a demo account and sample fixtures.
 

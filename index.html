@@ -169,7 +169,7 @@
               <span>Disney+</span>
             </button>
             <button type="button" class="watch-app-card watch-app-prime" data-watch-app="prime" aria-controls="providerView">
-              <strong class="prime-app-icon" aria-hidden="true">prime<span>video</span></strong>
+              <img src="./assets/watch-apps/prime-video.svg" class="prime-app-icon" alt="" width="154" height="154" decoding="async">
               <span>Prime Video</span>
             </button>
           </div>
@@ -355,7 +355,7 @@
           <button type="button" class="provider-wordmark" data-provider-type="all" aria-label="Catalog Home">
             <img data-provider-wordmark="netflix" src="./assets/watch-apps/netflix-wordmark.svg" alt="Netflix">
             <img data-provider-wordmark="disney" src="./assets/watch-apps/disney/disney-plus-logo.png" alt="Disney+">
-            <span data-provider-wordmark="prime" class="prime-wordmark">Prime Video</span>
+            <img data-provider-wordmark="prime" src="./assets/watch-apps/prime-video.svg" alt="Prime Video">
           </button>
           <div class="provider-nav-links">
             <button type="button" data-provider-type="all" aria-pressed="true"><i class="fas fa-house" aria-hidden="true"></i><span>Home</span></button>
@@ -430,17 +430,6 @@
           <button type="button" data-search-scope="games" aria-pressed="false">Games</button>
         </div>
         <p id="searchScopeEmpty" class="search-scope-empty" hidden>No matches in this category.</p>
-        <section id="peopleResults" class="category-section" hidden>
-          <div class="category-header"><h3>People</h3></div>
-          <div class="category-row"></div>
-        </section>
-        <section id="gameSearchSection" class="game-search-section hidden" aria-labelledby="gameSearchTitle">
-          <div class="game-search-header">
-            <h3 id="gameSearchTitle">Games</h3>
-            <span id="gameSearchCount"></span>
-          </div>
-          <div id="gameSearchGrid" class="game-search-grid"></div>
-        </section>
         <div class="search-results-subheading hidden" id="titleSearchHeading">Movies &amp; TV</div>
         <div class="search-filters-dropdown-wrap">
           <button class="search-filters-toggle" id="searchFiltersToggle" type="button" aria-expanded="false" aria-controls="searchFiltersDropdown">
@@ -485,6 +474,17 @@
             <p>Results will appear here</p>
           </div>
         </div>
+        <section id="peopleResults" class="category-section" hidden>
+          <div class="category-header"><h3>People</h3></div>
+          <div class="category-row"></div>
+        </section>
+        <section id="gameSearchSection" class="game-search-section hidden" aria-labelledby="gameSearchTitle">
+          <div class="game-search-header">
+            <h3 id="gameSearchTitle">Games</h3>
+            <span id="gameSearchCount"></span>
+          </div>
+          <div id="gameSearchGrid" class="game-search-grid"></div>
+        </section>
       </section>
 
       <section id="devView" class="dev-view hidden" aria-labelledby="devTitle">
@@ -872,54 +872,46 @@
   </div>
 
   <!-- Auth Modal -->
-  <div id="authModal" class="modal hidden auth-forced">
+  <div id="authModal" class="modal hidden auth-forced" aria-labelledby="authTitle">
+    <div class="auth-poster-wall" aria-hidden="true"></div>
     <div class="modal-overlay"></div>
     <div class="auth-card">
-      <div class="auth-header">
-        <div class="auth-brand"><i class="fas fa-cloud"></i> Open Cloud</div>
-        <p class="auth-subtitle">Sign in to start watching</p>
+      <header class="auth-header">
+        <div class="auth-brand"><i class="fas fa-cloud" aria-hidden="true"></i> Open Cloud</div>
+        <h1 id="authTitle">Welcome back</h1>
+      </header>
+      <div class="auth-tabs" role="group" aria-label="Account access">
+        <button type="button" class="auth-tab active" data-auth-tab="signin" aria-pressed="true" aria-controls="signinForm">Sign in</button>
+        <button type="button" class="auth-tab" data-auth-tab="signup" aria-pressed="false" aria-controls="signupForm">Create account</button>
       </div>
-      
-      <p class="auth-intro" style="margin-top:0.75rem;"></p>
-      <div class="auth-tabs">
-        <button class="auth-tab active" data-auth-tab="signin">Sign In</button>
-        <button class="auth-tab" data-auth-tab="signup">Create Account</button>
-        <div class="auth-tab-indicator"></div>
-      </div>
-      
       <div class="auth-forms">
-        <form id="signinForm" class="auth-form active" autocomplete="off" novalidate>
+        <form id="signinForm" class="auth-form active">
           <div class="auth-field">
-            <input type="text" inputmode="email" id="signinEmail" required readonly class="auth-input">
             <label for="signinEmail" class="auth-label">Email</label>
-            <div class="auth-field-line"></div>
+            <input type="email" id="signinEmail" autocomplete="username" required class="auth-input">
           </div>
           <div class="auth-field">
-            <input type="text" id="signinPassword" required readonly class="auth-input auth-pw">
             <label for="signinPassword" class="auth-label">Password</label>
-            <div class="auth-field-line"></div>
+            <input type="password" id="signinPassword" autocomplete="current-password" required class="auth-input">
           </div>
-          <button type="submit" class="auth-submit">Sign In</button>
+          <button type="submit" class="auth-submit">Sign in</button>
         </form>
-        
-        <form id="signupForm" class="auth-form" autocomplete="off" novalidate>
+        <form id="signupForm" class="auth-form" hidden>
           <div class="auth-field">
-            <input type="text" id="signupUsername" required readonly class="auth-input">
             <label for="signupUsername" class="auth-label">Username</label>
-            <div class="auth-field-line"></div>
+            <input type="text" id="signupUsername" autocomplete="nickname" minlength="2" required class="auth-input">
           </div>
           <div class="auth-field">
-            <input type="text" inputmode="email" id="signupEmail" required readonly class="auth-input">
             <label for="signupEmail" class="auth-label">Email</label>
-            <div class="auth-field-line"></div>
+            <input type="email" id="signupEmail" autocomplete="email" required class="auth-input">
           </div>
           <div class="auth-field">
-            <input type="text" id="signupPassword" required readonly class="auth-input auth-pw">
-            <label for="signupPassword" class="auth-label">Password</label>
-            <div class="auth-field-line"></div>
+            <label for="signupPassword" class="auth-label">Password <span>10 characters minimum</span></label>
+            <input type="password" id="signupPassword" autocomplete="new-password" minlength="10" required class="auth-input">
           </div>
-          <button type="submit" class="auth-submit">Create Account</button>
+          <button type="submit" class="auth-submit">Create account</button>
         </form>
+        <p id="authStatus" role="status"></p>
       </div>
     </div>
   </div>

@@ -10,7 +10,7 @@ import {
   initNav, initSearch, initModals, loadHomeCategories, openItemModal,
   addToUserCollection
 } from './ui.js';
-import { showToast, lockScroll, unlockScroll } from './utils.js';
+import { lockScroll, unlockScroll } from './utils.js';
 import { applyAppearanceSettings, hydrateSettingsFromCloud } from './config.js';
 import { initSupabase, isSupabaseReachable, checkSession, signIn, signUp, getUserDisplayName, signOut } from './auth.js';
 import { initUpdater } from './updater.js';
@@ -77,87 +77,71 @@ initAccessibility();
 
 /* Auth Modal Helpers */
 function initAuthModal() {
-  const authModal   = document.getElementById('authModal');
-  const signinForm  = document.getElementById('signinForm');
-  const signupForm  = document.getElementById('signupForm');
-  const signinEmail = document.getElementById('signinEmail');
-  const signinPw    = document.getElementById('signinPassword');
-  const signupEmail = document.getElementById('signupEmail');
-  const signupPw    = document.getElementById('signupPassword');
-  const signinTab   = document.querySelector('.auth-tab[data-auth-tab="signin"]');
-  const signupTab   = document.querySelector('.auth-tab[data-auth-tab="signup"]');
-
-  if (!authModal) return;
-
-  /* Activate field helpers */
-  function activateField(el, isPw = false) {
-    if (el && el.readOnly) { el.readOnly = false; if (isPw) el.type = 'password'; }
-  }
-  [signinEmail, signupEmail].forEach(el => {
-    if (!el) return;
-    el.addEventListener('focus', () => activateField(el));
-    el.addEventListener('input', () => { activateField(el); el.classList.toggle('has-value', !!el.value); });
-  });
-  [signinPw, signupPw].forEach(el => {
-    if (!el) return;
-    el.addEventListener('focus', () => activateField(el, true));
-    el.addEventListener('input', () => { activateField(el, true); el.classList.toggle('has-value', !!el.value); });
-  });
-  const signupUsername = document.getElementById('signupUsername');
-  if (signupUsername) { signupUsername.addEventListener('focus', () => activateField(signupUsername)); signupUsername.addEventListener('input', () => { activateField(signupUsername); signupUsername.classList.toggle('has-value', !!signupUsername.value); }); }
-
-  /* Tab switching */
-  function setActiveTab(target) {
-    [signinTab, signupTab].forEach(t => { if (t) t.classList.toggle('active', t.dataset.authTab === target); });
-    if (target === 'signin') {
-      signupForm?.classList.remove('active');
-      setTimeout(() => { signinForm?.classList.add('active'); if (signupForm) signupForm.style.display = 'none'; if (signinForm) signinForm.style.display = 'block'; }, 50);
-    } else {
-      signinForm?.classList.remove('active');
-      setTimeout(() => { signupForm?.classList.add('active'); if (signinForm) signinForm.style.display = 'none'; if (signupForm) signupForm.style.display = 'block'; }, 50);
-    }
+  const modal = document.getElementById('authModal');
+  const forms = { signin: document.getElementById('signinForm'), signup: document.getElementById('signupForm') };
+  const status = document.getElementById('authStatus');
+  const tabs = [...modal.querySelectorAll('[data-auth-tab]')];
+  let pending = false;
+  for (const tab of tabs) {
+    tab.onclick = () => {
+      const target = tab.dataset.authTab;
+      for (const item of tabs) {
+        const active = item === tab;
+        item.classList.toggle('active', active);
+        item.setAttribute('aria-pressed', String(active));
+        const form = forms[item.dataset.authTab];
+        form.classList.toggle('active', active);
+        form.hidden = !active;
+      }
+      document.getElementById('authTitle').textContent = target === 'signin' ? 'Welcome back' : 'Create your account';
+      status.textContent = '';
+    };
   }
 
-  [signinTab, signupTab].forEach(tab => { tab?.addEventListener('click', () => setActiveTab(tab.dataset.authTab)); });
-  setTimeout(() => setActiveTab('signin'), 0);
-
-  // Sign In
-  signinForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const email    = signinEmail?.value?.trim() || '';
-    const password = signinPw?.value || '';
-    if (!email || !password) return;
-    const { user, error } = await signIn(email, password);
-    if (user && !error) {
-      const authorized = await initializeSignedInRuntime();
-      if (!authorized) return;
-      authModal.classList.add('hidden');
-      unlockScroll();
-      updateAuthUI(user);
-      showToast(`Welcome back, ${getUserDisplayName()}!`, 'success');
-      await enterSignedInApp();
-    }
-  });
-
-  // Sign Up
-  signupForm?.addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const username = signupUsername?.value?.trim() || '';
-    const email    = signupEmail?.value?.trim() || '';
-    const password = signupPw?.value || '';
-    if (!username || !email || !password) return;
-    if (password.length < 10) { showToast('Password must be at least 10 characters', 'error'); return; }
-    const { user, error } = await signUp(email, password, username);
-    if (user && !error) {
-      const authorized = await initializeSignedInRuntime();
-      if (!authorized) return;
-      authModal.classList.add('hidden');
-      unlockScroll();
-      updateAuthUI(user);
-      showToast(`Welcome, ${getUserDisplayName()}!`, 'success');
-      await enterSignedInApp();
-    }
-  });
+  for (const [mode, form] of Object.entries(forms)) {
+    form.onsubmit = async event => {
+      event.preventDefault();
+      if (pending) return;
+      const signup = mode === 'signup';
+      const email = document.getElementById(mode + 'Email').value.trim();
+      const password = document.getElementById(mode + 'Password').value;
+      const submit = form.querySelector('button[type="submit"]');
+      const idle = submit.textContent;
+      pending = true;
+      submit.disabled = true;
+      tabs.forEach(tab => { tab.disabled = true; });
+      submit.textContent = signup ? 'Creating account…' : 'Signing in…';
+      status.textContent = '';
+      try {
+        const result = signup ? await signUp(email, password, document.getElementById('signupUsername').value.trim())
+          : await signIn(email, password);
+        if (result.confirmEmail) {
+          tabs[0].onclick();
+          document.getElementById('signinEmail').value = email;
+          status.textContent = 'Check your email to confirm your account, then sign in.';
+          document.getElementById('signinPassword').focus();
+          return;
+        }
+        if (result.error || !result.user) {
+          status.textContent = result.error?.message || 'Access could not be verified.';
+          return;
+        }
+        if (!await initializeSignedInRuntime()) return;
+        modal.classList.add('hidden');
+        unlockScroll();
+        updateAuthUI(result.user);
+        await enterSignedInApp();
+      } catch {
+        status.textContent = 'Could not connect. Try again.';
+      } finally {
+        form.querySelector('input[type="password"]').value = '';
+        submit.textContent = idle;
+        submit.disabled = false;
+        pending = false;
+        tabs.forEach(tab => { tab.disabled = false; });
+      }
+    };
+  }
 }
 
 async function enterSignedInApp() {
@@ -255,35 +239,9 @@ function showAuthModal() {
   authModal.classList.remove('hidden');
   lockScroll();
 
-  // Show first-time welcome text if the user has no account
-  const intro = authModal.querySelector('.auth-intro');
-  if (intro) {
-    const hasAccounts = localStorage.getItem('oc_session_restored');
-    const hasLoggedInBefore = localStorage.getItem('openccloud_settings');
-    if (hasAccounts && !hasLoggedInBefore) {
-      intro.innerHTML = 'Welcome to Open Cloud! Create an account or sign in with an existing one to start watching movies and shows.';
-    } else if (!hasAccounts) {
-      intro.innerHTML = 'Welcome to Open Cloud! Create a free account to start watching movies and shows instantly.';
-    } else {
-      intro.innerHTML = 'Welcome back to Open Cloud!';
-    }
-  }
+  for (const form of authModal.querySelectorAll('form')) form.reset();
+  authModal.querySelector('[data-auth-tab="signin"]').onclick?.();
 
-  // Clear all fields
-  const ids = [ ['signinEmail', false], ['signinPassword', true], ['signupUsername', false], ['signupEmail', false], ['signupPassword', true] ];
-  ids.forEach(([id, isPw]) => { const el = document.getElementById(id); if (el) { el.value = ''; el.readOnly = true; el.classList.remove('has-value'); if (isPw) el.type = 'text'; } });
-
-  // Reset tab indicator and set sign-in active
-  requestAnimationFrame(() => {
-    const indicator = document.querySelector('.auth-tab-indicator');
-    const signinTab = document.querySelector('.auth-tab[data-auth-tab="signin"]');
-    document.querySelectorAll('.auth-tab').forEach(t => t.classList.toggle('active', t.dataset.authTab === 'signin'));
-    if (indicator && signinTab) { indicator.style.transform = `translateX(${signinTab.offsetLeft}px)`; indicator.style.width = `${signinTab.offsetWidth}px`; }
-    const signinForm = document.getElementById('signinForm');
-    const signupForm = document.getElementById('signupForm');
-    signupForm?.classList.remove('active'); if (signupForm) signupForm.style.display = 'none';
-    signinForm?.classList.add('active');   if (signinForm) signinForm.style.display = 'block';
-  });
 }
 
 function showEnvErrorModal(missing) {

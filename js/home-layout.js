@@ -54,6 +54,7 @@ export function initHomeLayout(navigateHome) {
   }
 
   function apply() {
+    if (drag?.started) return;
     const state = settings();
     for (const group of ['shelves', 'apps', 'resume']) {
       const order = state.order[group] || [];
@@ -86,15 +87,79 @@ export function initHomeLayout(navigateHome) {
     return null;
   }
 
-  function move(group, node, target) {
-    const nodes = [...parent[group].children].filter(child => entries(group).some(entry => entry.node === child));
-    const from = nodes.indexOf(node);
-    const to = nodes.indexOf(target);
-    if (from < 0 || to < 0 || from === to) return;
-    const lookup = new Map(entries(group).map(entry => [entry.node, entry.id]));
-    nodes.splice(to, 0, ...nodes.splice(from, 1));
+  const shifts = new WeakMap();
+
+  function persistOrder(group) {
+    const lookup = new Map(entries(group).map(item => [item.node, item.id]));
+    const order = [...parent[group].children].filter(node => lookup.has(node)).map(node => lookup.get(node));
     const state = settings();
-    save({ ...state, order: { ...state.order, [group]: nodes.map(child => lookup.get(child)) } });
+    save({ ...state, order: { ...state.order, [group]: order } });
+  }
+
+  function reorder(group, node, before) {
+    if (node.nextElementSibling === before || before === node) return false;
+    const peers = entries(group).map(item => item.node).filter(item => item !== node && item.getClientRects().length);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const bounds = reduced ? [] : peers.map(item => item.getBoundingClientRect());
+    parent[group].insertBefore(node, before);
+    if (!reduced) peers.forEach((item, index) => {
+      shifts.get(item)?.cancel();
+      const rect = item.getBoundingClientRect();
+      const dx = bounds[index].left - rect.left;
+      const dy = bounds[index].top - rect.top;
+      if (Math.abs(dx) < 1 && Math.abs(dy) < 1) return;
+      shifts.set(item, item.animate([
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: 'translate(0, 0)' }
+      ], { duration: 180, easing: 'cubic-bezier(.22,1,.36,1)' }));
+    });
+    return true;
+  }
+
+  function clearDrag(commit = false) {
+    if (!drag) return;
+    const { node, group, started, changed } = drag;
+    node.classList.remove('layout-dragging');
+    node.style.removeProperty('--edit-x');
+    node.style.removeProperty('--edit-y');
+    drag = null;
+    if (!started) return;
+    ignoreClick = true;
+    if (changed && commit && node.parentElement === parent[group]) persistOrder(group);
+    else apply();
+  }
+
+  function moveDuringDrag(x, y) {
+    const { node, group, origin } = drag;
+    if (!node.isConnected || node.parentElement !== parent[group]) { clearDrag(); return; }
+    const peers = [...parent[group].children]
+      .filter(item => item !== node && item.getClientRects().length &&
+        (group !== 'shelves' || shelves.includes(item)));
+    // The hovered row or tile keeps its slot until the pointer moves past it.
+    const beneath = document.elementFromPoint(x, y);
+    const target = beneath && (group === 'shelves'
+      ? beneath.closest('#homeView > .category-section') : locate(beneath)?.node);
+    if (target && target !== node && target.parentElement === parent[group] &&
+        target !== drag.lastTarget && peers.includes(target)) {
+      const following = Boolean(node.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
+      const bounds = target.getBoundingClientRect();
+      const passedMidpoint = group === 'shelves'
+        ? (y > bounds.top + bounds.height / 2) === following
+        : (x > bounds.left + bounds.width / 2) === following;
+      if (passedMidpoint && reorder(group, node, following ? target.nextElementSibling : target)) {
+        drag.lastTarget = target;
+        drag.changed = true;
+      }
+    } else if (!target) drag.lastTarget = null;
+    if (group !== 'shelves') {
+      const rect = node.getBoundingClientRect();
+      const left = rect.left - drag.offsetX;
+      const top = rect.top - drag.offsetY;
+      drag.offsetX = x - drag.x + origin.left - left;
+      drag.offsetY = y - drag.y + origin.top - top;
+      node.style.setProperty('--edit-x', `${drag.offsetX}px`);
+      node.style.setProperty('--edit-y', `${drag.offsetY}px`);
+    }
   }
 
   function edit() {
@@ -105,8 +170,7 @@ export function initHomeLayout(navigateHome) {
 
   function stop() {
     home.classList.remove('layout-editing');
-    drag?.node.classList.remove('layout-dragging');
-    drag = null;
+    clearDrag();
   }
 
   document.getElementById('editHomeLayout').onclick = edit;
@@ -122,7 +186,9 @@ export function initHomeLayout(navigateHome) {
     if (editing()) {
       const item = locate(event.target);
       if (item && !event.target.closest('.resume-remove, .see-all-btn')) {
-        drag = { ...item, id: event.pointerId, x: event.clientX, y: event.clientY, target: null };
+        drag = { ...item, id: event.pointerId, x: event.clientX, y: event.clientY,
+          origin: item.node.getBoundingClientRect(), offsetX: 0, offsetY: 0 };
+        if (event.pointerType === 'mouse') event.preventDefault();
       }
       return;
     }
@@ -134,34 +200,19 @@ export function initHomeLayout(navigateHome) {
 
   window.addEventListener('pointermove', event => {
     if (pointer?.id === event.pointerId && Math.hypot(event.clientX - pointer.x, event.clientY - pointer.y) > 10) clearTimeout(hold);
-    if (drag?.id !== event.pointerId || Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
-    drag.node.classList.add('layout-dragging');
-    if (drag.group !== 'shelves') {
-      drag.node.style.setProperty('--edit-x', `${event.clientX - drag.x}px`);
-      drag.node.style.setProperty('--edit-y', `${event.clientY - drag.y}px`);
+    if (drag?.id !== event.pointerId) return;
+    if (!drag.started) {
+      if (Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 5) return;
+      drag.started = true;
+      drag.node.classList.add('layout-dragging');
     }
-    const target = document.elementFromPoint(event.clientX, event.clientY);
-    const item = target && (drag.group === 'shelves'
-      ? { group: 'shelves', node: target.closest('#homeView > .category-section') }
-      : locate(target));
-    drag.target?.classList.remove('layout-target');
-    drag.target = item?.group === drag.group && item.node !== drag.node ? item.node : null;
-    drag.target?.classList.add('layout-target');
+    moveDuringDrag(event.clientX, event.clientY);
   }, { passive: true });
 
   function finish(event) {
     clearTimeout(hold);
     pointer = null;
-    if (!drag || drag.id !== event.pointerId) return;
-    const { node, target, group } = drag;
-    const moved = node.classList.contains('layout-dragging');
-    node.classList.remove('layout-dragging');
-    node.style.removeProperty('--edit-x');
-    node.style.removeProperty('--edit-y');
-    target?.classList.remove('layout-target');
-    if (target && event.type === 'pointerup') move(group, node, target);
-    ignoreClick = moved;
-    drag = null;
+    if (drag?.id === event.pointerId) clearDrag(event.type === 'pointerup');
   }
 
   window.addEventListener('pointerup', finish, { passive: true });
@@ -192,7 +243,9 @@ export function initHomeLayout(navigateHome) {
     const item = locate(event.target);
     if (item && event.altKey && /^Arrow(Left|Right|Up|Down)$/.test(event.key)) {
       const direction = /Left|Up/.test(event.key) ? 'previousElementSibling' : 'nextElementSibling';
-      move(item.group, item.node, item.node[direction]);
+      const target = item.node[direction];
+      if (target && entries(item.group).some(entry => entry.node === target) &&
+          reorder(item.group, item.node, direction === 'nextElementSibling' ? target.nextElementSibling : target)) persistOrder(item.group);
       event.target.focus({ preventScroll: true });
       event.preventDefault();
     }
