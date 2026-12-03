@@ -24,6 +24,8 @@ import { initHomeLayout } from './home-layout.js';
 import { rankSearchTitles } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
+import { getCurrentAuthUser } from './auth.js';
+import { recommendationProfile, crossMediaGenres, curateRecommendations } from './recommendations.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
 import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads, updateDownloadTrigger } from './movie-downloads.js';
@@ -238,7 +240,11 @@ export function initNav() {
     });
   }
   window.addEventListener('opencloud:player-closed', () => {
-    if (currentTab === 'home') void loadContinueWatching();
+    sessionCache = null;
+    if (currentTab === 'home') {
+      void loadContinueWatching();
+      void loadRecommendations();
+    }
   });
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => navigateToTab(btn.dataset.tab));
@@ -1365,14 +1371,18 @@ export async function loadStarWarsSaga() {
 }
 
 let continueWatchingGeneration = 0;
-let heroSessionsRequest = null;
-let heroSessionsAt = 0;
+let sessionCache;
+
+function currentWatchSessions() {
+  const account = getCurrentAuthUser()?.id;
+  const now = Date.now();
+  if (!sessionCache || sessionCache.account !== account || now - sessionCache.at > 30_000) {
+    sessionCache = { account, at: now, request: getWatchSessions(null).catch(() => []) };
+  }
+  return sessionCache.request;
+}
 
 async function updatePersonalHero(progress, getCandidate, entries, generation) {
-  if (!heroSessionsRequest || Date.now() - heroSessionsAt > 30_000) {
-    heroSessionsAt = Date.now();
-    heroSessionsRequest = getWatchSessions(null).catch(() => []);
-  }
 
   const movieTask = (async () => {
     for (const entry of entries) {
@@ -1383,7 +1393,7 @@ async function updatePersonalHero(progress, getCandidate, entries, generation) {
     }
     return null;
   })();
-  const seriesTask = heroSessionsRequest.then(async sessions => {
+  const seriesTask = currentWatchSessions().then(async sessions => {
     for (const { id } of rankWatchedSeries(sessions, progress)) {
       if (generation !== continueWatchingGeneration) return null;
       const row = progress[id];
@@ -1504,51 +1514,58 @@ export async function loadContinueWatching() {
   });
 }
 
+let recommendationsRun = 0;
+let recommendationsAccount;
+
 export async function loadRecommendations() {
   const section = document.getElementById('recommendationsSection');
-  const container = document.getElementById('recommendationsRow');
-  if (!section || !container) return;
-
-  // Recommendations based on collection (no history)
-  if (userCollection.length < 3) {
+  const row = document.getElementById('recommendationsRow');
+  const heading = document.getElementById('recommendationsTitle');
+  const run = ++recommendationsRun;
+  const account = getCurrentAuthUser()?.id;
+  const current = () => run === recommendationsRun && account === getCurrentAuthUser()?.id;
+  if (recommendationsAccount !== account) {
+    recommendationsAccount = account;
     section.classList.add('hidden');
+    row.replaceChildren();
+    heading.textContent = 'Because you watched';
+  }
+  if (!account) return;
+  const profile = recommendationProfile(await currentWatchSessions(), getWatchProgress());
+  if (!current()) return;
+
+  for (const seed of profile.seeds.slice(0, 2)) {
+    const base = `${BASE_URL}/${seed.type}/${seed.id}`;
+    const [detail, related, similar] = await Promise.all([
+      fetchWithAuth(`${base}?language=en-US`).catch(() => null),
+      fetchWithAuth(`${base}/recommendations?language=en-US`).catch(() => null),
+      fetchWithAuth(`${base}/similar?language=en-US`).catch(() => null)
+    ]);
+    if (!current()) return;
+    const title = detail?.title || detail?.name || seed.title;
+    if (!title) continue;
+    const genres = detail?.genres?.map(genre => genre.id).filter(Number.isInteger) || [];
+    const otherType = seed.type === 'movie' ? 'tv' : 'movie';
+    const crossGenres = crossMediaGenres(genres, otherType);
+    const cross = crossGenres.length ? await fetchWithAuth(`${BASE_URL}/discover/${otherType}?` + new URLSearchParams({
+      with_genres: crossGenres.join('|'), 'vote_count.gte': '50', 'vote_average.gte': '6.4',
+      sort_by: 'popularity.desc', include_adult: 'false', language: 'en-US'
+    })).catch(() => null) : null;
+    if (!current()) return;
+    const titles = curateRecommendations([
+      { items: related?.results || [], type: seed.type, genres, strength: 5 },
+      { items: similar?.results || [], type: seed.type, genres, strength: 3 },
+      { items: cross?.results || [], type: otherType, genres: crossGenres, strength: 0 }
+    ], profile.excluded, seed.type);
+    if (!titles.length) continue;
+    heading.textContent = `Because you watched ${title}`;
+    renderCategoryRow(row.id, titles, seed.type);
+    section.classList.remove('hidden');
     return;
   }
-  section.classList.remove('hidden');
-  container.innerHTML = '<div class="row-loading"><i class="fas fa-spinner"></i></div>';
-
-  try {
-    const genreCounts = {};
-    userCollection.forEach(item => {
-      if (item.genre_ids) {
-        item.genre_ids.forEach(gid => {
-          genreCounts[gid] = (genreCounts[gid] || 0) + 1;
-        });
-      }
-    });
-    const topGenres = Object.entries(genreCounts)
-      .sort((a, b) => b[1] - a[1])
-      .slice(0, 3)
-      .map(([id]) => id)
-      .join(',');
-
-    if (!topGenres) {
-      section.classList.add('hidden');
-      return;
-    }
-
-    const data = await fetchWithAuth(`${BASE_URL}/discover/movie?with_genres=${topGenres}&language=en-US&page=1&sort_by=popularity.desc`);
-    const existingIds = new Set(userCollection.map(c => c.id));
-    const filtered = data.results.filter(item => !existingIds.has(item.id)).slice(0, 12);
-
-    if (filtered.length === 0) {
-      section.classList.add('hidden');
-      return;
-    }
-    renderCategoryRow('recommendationsRow', filtered, 'movie');
-  } catch (err) {
-    section.classList.add('hidden');
-  }
+  section.classList.add('hidden');
+  row.replaceChildren();
+  heading.textContent = 'Because you watched';
 }
 
 function sortStarWarsSaga(items) {
@@ -1595,7 +1612,7 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
     }
 
     return `
-      <button type="button" class="category-card" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(type)}" aria-label="${escapeAttribute(`Open ${title}${year ? ', ' + year : ''}`)}">
+      <button type="button" class="category-card" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type || type)}" aria-label="${escapeAttribute(`Open ${title}${year ? ', ' + year : ''}`)}">
         <span class="card-poster">
           <span class="card-poster-placeholder" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
