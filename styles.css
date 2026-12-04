@@ -6258,6 +6258,9 @@ body.device-fire-tv .app-container {
   --header-height: clamp(3.25rem, 8vh, 5rem);
   --page-top: 1rem;
 }
+body.device-fire-tv .main-header { position: relative; top: auto; }
+body.device-fire-tv .header-content { padding-block-start: .8rem; }
+body.device-fire-tv :is(.skip-link, .hero-badge) { display: none; }
 body.device-fire-tv .home-view { --home-hero-height: clamp(24rem, 77vh, 45rem); }
 body.device-fire-tv .hero-info h1 { font-size: clamp(1.6rem, 5.2vw, 3.5rem); }
 body.device-fire-tv .hero-info p { font-size: clamp(.9rem, 1.9vw, 1.2rem); }
@@ -6285,6 +6288,15 @@ body.device-fire-tv :is(.category-row, .provider-strip, .watch-apps-row) {
   padding-inline: .7rem;
   scroll-padding-inline: .7rem;
   scroll-behavior: auto;
+}
+body.device-tv.device-fire-tv :is(.category-card, .up-next-card, .watch-app-card, .provider-title-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .match-tile, .game-search-card):focus-visible {
+  outline: 1.5px solid var(--text-primary);
+  outline-offset: 3px;
+}
+@media (prefers-reduced-motion: no-preference) {
+  body.device-fire-tv .category-row:not(.is-dragging) .category-card:is(:hover, :focus-visible) {
+    transform: translateY(-.18rem) scale(1.025);
+  }
 }
 body.device-tv .main-content :is(.category-row, .watch-apps-row, .provider-strip) {
   scroll-margin-block: calc(var(--header-height) + .5rem) 1rem;

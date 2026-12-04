@@ -91,15 +91,40 @@ function closeTopLayer() {
 const tvRail = '.category-row, .watch-apps-row, .provider-strip, .sports-sport-row';
 const tvNavigation = '.main-header, .provider-navigation';
 const tvScrollControl = '.fire-rail-controls';
+const tvTiles = '.category-card, .up-next-card, .watch-app-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .provider-title-card, .match-tile, .game-search-card';
 
-function focusSpatialTarget(element, tv) {
+function scrollFireTile(element, previous, behavior) {
+  const rail = element.closest(tvRail);
+  const rect = element.getBoundingClientRect();
+  if (rail) {
+    const bounds = rail.getBoundingClientRect();
+    const gutter = 10;
+    const left = Math.min(0, rect.left - bounds.left - gutter);
+    const right = Math.max(0, rect.right - bounds.right + gutter);
+    if (left || right) rail.scrollBy({ left: left || right, behavior });
+  }
+  const sameRow = previous?.matches(tvTiles) && (rail
+    ? previous.closest(tvRail) === rail
+    : Math.abs(previous.getBoundingClientRect().top - rect.top) < 12);
+  if (!sameRow || rect.top < 0 || rect.bottom > window.innerHeight) {
+    const target = rail?.getBoundingClientRect() || rect;
+    window.scrollTo({ top: window.scrollY + (target.top + target.bottom - window.innerHeight) / 2, behavior });
+  }
+}
+
+function focusSpatialTarget(element, tv, previous) {
+  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
   element.focus({ preventScroll: true });
   if (tv && element.closest(tvNavigation)) return;
+  if (fireTV && element.matches(tvTiles) && element.closest('main')) {
+    scrollFireTile(element, previous, behavior);
+    return;
+  }
   element.scrollIntoView({
     block: 'nearest', inline: 'nearest',
-    behavior: tv || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+    behavior: tv && !fireTV ? 'instant' : behavior
   });
-  if (tv && element.closest('main')) {
+  if (tv && !fireTV && element.closest('main')) {
     const header = document.querySelector('.main-header');
     if (isVisible(header)) {
       const clearance = header.getBoundingClientRect().bottom + 16;
@@ -134,12 +159,12 @@ function moveSpatially(current, key, tv) {
        !element.parentElement?.closest('.grid-item[role="button"]'))));
 
   if (tv && !layer && (current === document.body || current.id === 'mainContent')) {
+    const contentTop = Math.max(0, document.querySelector('.main-header')?.getBoundingClientRect().bottom || 0);
     const next = candidates.find(element => {
       const rect = element.getBoundingClientRect();
-      return element.closest('main') && rect.top >= (document.querySelector('.main-header')?.getBoundingClientRect().bottom || 0)
-        && rect.top < window.innerHeight;
+      return element.closest('main') && rect.top >= contentTop && rect.top < window.innerHeight;
     });
-    if (next) focusSpatialTarget(next, tv);
+    if (next) focusSpatialTarget(next, tv, current);
     return;
   }
 
@@ -176,8 +201,11 @@ function moveSpatially(current, key, tv) {
       bestScore = score;
     }
   }
-  if (best) focusSpatialTarget(best, tv);
-  else if (tv && !layer && !top && key === 'ArrowUp') window.scrollTo({ top: 0, behavior: 'instant' });
+  if (best) focusSpatialTarget(best, tv, current);
+  else if (tv && !layer && !top && key === 'ArrowUp') {
+    const behavior = fireTV && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant';
+    window.scrollTo({ top: 0, behavior });
+  }
   return Boolean(best);
 }
 
