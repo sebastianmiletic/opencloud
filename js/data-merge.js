@@ -1,4 +1,4 @@
-import { episodeProgressKey, getSavedPlaybackDuration, getSavedPlaybackSeconds, isEpisodeComplete, isMovieComplete, mergeWatchedRanges } from './playback-progress.js';
+import { comparablePlaybackDurations, episodeProgressKey, getSavedPlaybackDuration, getSavedPlaybackSeconds, isEpisodeComplete, isMovieComplete, mergeWatchedRanges, selectEpisodeCheckpoint } from './playback-progress.js';
 
 const PLACEHOLDER_TITLES = new Set(['', 'unknown', 'untitled']);
 
@@ -114,6 +114,18 @@ export function newerThanTombstone(item, timestampField, tombstone) {
   return timestamp(item?.[timestampField]) > timestamp(tombstone?.deleted_at);
 }
 
+function orderedJson(value) {
+  return JSON.stringify(value, (key, entry) => entry && typeof entry === 'object' && !Array.isArray(entry)
+    ? Object.fromEntries(Object.keys(entry).sort().map(name => [name, entry[name]])) : entry);
+}
+
+export function matchingProgressRecords(a, b) {
+  return Boolean(a && b && a.mediaType === b.mediaType &&
+    (a.season || null) === (b.season || null) && (a.episode || null) === (b.episode || null) &&
+    (a.playbackSeconds || 0) === (b.playbackSeconds || 0) && (a.durationSeconds || 0) === (b.durationSeconds || 0) &&
+    orderedJson(a.episodes || {}) === orderedJson(b.episodes || {}));
+}
+
 export function mergeProgressMaps(localProgress, remoteProgress) {
   const merged = {};
   const ids = new Set([...Object.keys(localProgress || {}), ...Object.keys(remoteProgress || {})]);
@@ -143,11 +155,17 @@ export function mergeProgressMaps(localProgress, remoteProgress) {
         const latest = !existing || timestamp(candidate.updated_at) >= timestamp(existing.updated_at)
           ? { ...existing, ...candidate } : { ...candidate, ...existing };
         if (existing && (key === 'movie' || /^s\d+e\d+$/.test(key))) {
-          if (candidate.watchedRanges || existing.watchedRanges) {
+          if (!comparablePlaybackDurations(existing.durationSeconds, candidate.durationSeconds)) {
+            const current = timestamp(candidate.updated_at) >= timestamp(existing.updated_at) ? candidate : existing;
+            latest.watchedRanges = current.watchedRanges;
+            latest.creditsStartSeconds = current.creditsStartSeconds;
+          } else if (candidate.watchedRanges || existing.watchedRanges) {
             latest.watchedRanges = mergeWatchedRanges(existing.watchedRanges || [], candidate.watchedRanges || []);
           }
           const isComplete = key === 'movie' ? isMovieComplete : isEpisodeComplete;
           if (isComplete(existing) || isComplete(candidate)) latest.completed = true;
+          if (timestamp(existing.chosenAt) > timestamp(candidate.chosenAt)) latest.chosenAt = existing.chosenAt;
+          else if (candidate.chosenAt) latest.chosenAt = candidate.chosenAt;
         }
         episodes[key] = latest;
       }
@@ -162,6 +180,13 @@ export function mergeProgressMaps(localProgress, remoteProgress) {
       if ((!newer.season && newer.mediaType === 'movie') ||
           (earlier && !isEpisodeComplete(oldEpisode) && (oldEpisode.playbackSeconds ?? oldEpisode.progress_seconds) > 0)) {
         resume = older;
+      }
+    }
+    if (resume.season && resume.episode) {
+      const selected = selectEpisodeCheckpoint({ ...resume, episodes });
+      if (selected.season !== resume.season || selected.episode !== resume.episode) {
+        resume = { ...resume, ...selected, playbackSeconds: selected.playbackSeconds ?? selected.progress_seconds ?? 0,
+          durationSeconds: selected.durationSeconds ?? 0 };
       }
     }
     const cursor = resume.season && resume.episode ? episodes[episodeProgressKey(resume.season, resume.episode)] : episodes.movie;

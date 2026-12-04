@@ -12,7 +12,7 @@ import { getCurrentAuthUser } from './auth.js';
 import {
   setUserCollection, setUserHistory, setWatchProgress, setUserFolders
 } from './state.js';
-import { inferProgressMediaType, mergeDataItems, mergeProgressMaps, mergeTombstones, newerThanTombstone } from './data-merge.js';
+import { inferProgressMediaType, matchingProgressRecords, mergeDataItems, mergeProgressMaps, mergeTombstones, newerThanTombstone } from './data-merge.js';
 
 /* Lazy imports to avoid circular deps */
 let _api = null;
@@ -41,6 +41,7 @@ let _cache = {
 const LOCAL_PREFIX = 'oc_local_';
 const ACCOUNT_PREFIX = 'oc_user_';
 const _progressSyncChains = new Map();
+const _pendingProgress = new Map();
 let _activeLocalPrefix = null;
 let _pendingLegacyMigrationKey = null;
 
@@ -126,18 +127,50 @@ function mergeFolderNames(...groups) {
   return [...new Set(groups.flat().map(name => String(name || '').trim()).filter(Boolean))];
 }
 
-async function syncProgressInOrder(userId, item) {
+async function syncProgressInOrder(userId, item, replace = false) {
   const key = `${userId}:${item.id}`;
+  const pending = { userId, item, replace };
+  _pendingProgress.set(key, pending);
   const previous = _progressSyncChains.get(key) || Promise.resolve();
   const current = previous
     .catch(() => {})
-    .then(() => syncSaveProgress(userId, item));
+    .then(async () => {
+      if (getUserId() !== userId || _pendingProgress.get(key) !== pending) return false;
+      const saved = await syncSaveProgress(userId, item, { replace });
+      if (saved && _pendingProgress.get(key) === pending) _pendingProgress.delete(key);
+      return saved;
+    });
   _progressSyncChains.set(key, current);
   try {
     return await current;
   } finally {
     if (_progressSyncChains.get(key) === current) _progressSyncChains.delete(key);
   }
+}
+
+export function retryPendingWatchProgress() {
+  const userId = getUserId();
+  for (const [key, pending] of _pendingProgress) {
+    if (pending.userId === userId && !_progressSyncChains.has(key)) {
+      void syncProgressInOrder(userId, pending.item, pending.replace);
+    }
+  }
+}
+
+let lastProgressRefresh = 0;
+export async function refreshWatchProgress() {
+  const userId = getUserId();
+  if (!userId || _activeLocalPrefix !== `${ACCOUNT_PREFIX}${userId}_` ||
+      Date.now() - lastProgressRefresh < 45000) return;
+  lastProgressRefresh = Date.now();
+  const remote = await fetchWatchProgress(userId);
+  if (getUserId() !== userId) return;
+  const combined = mergeProgressMaps(_cache.progress, remote);
+  if (Object.entries(combined).every(([id, item]) => matchingProgressRecords(item, _cache.progress[id]))) return;
+  _cache.progress = combined;
+  setWatchProgress(combined);
+  persistLocalProgress();
+  window.dispatchEvent(new Event('opencloud:progress-refreshed'));
 }
 
 /* ─── Init ─── */
@@ -163,6 +196,7 @@ export async function initStorage() {
     backupMyUserData(),
     fetchProfile(userId)
   ]);
+  if (getUserId() !== userId) return;
 
   const [collectionRes, historyRes, progressRes, settingsRes, foldersRes, tombstonesRes, , profileRes] = results;
   if (profileRes?.status === 'fulfilled' && profileRes.value) _cache.profile = profileRes.value;
@@ -215,12 +249,14 @@ export async function initStorage() {
     _cache.tombstones = _cache.tombstones.filter(t => !staleKeys.has(`${t.data_type}:${t.tmdb_id}:${t.media_type}`));
   }
 
+  if (getUserId() !== userId) return;
   _cache.progress = mergeProgressMaps(_cache.progress, progress);
-  await Promise.allSettled(Object.entries(_cache.progress).map(([id, item]) => {
+  lastProgressRefresh = Date.now();
+  const changedProgress = Object.entries(_cache.progress).filter(([id, item]) => !matchingProgressRecords(item, progress[id]));
+  for (const [id, item] of changedProgress) {
     const mediaType = inferProgressMediaType({ ...item, id }, _cache.history, _cache.collection);
     item.mediaType = mediaType;
-    return syncWatchProgressCheckpoint(id, item);
-  }));
+  }
   if (settings) {
     _cache.settings = { ...(_cache.settings || {}), ...settings, folders: _cache.folders };
   }
@@ -231,6 +267,15 @@ export async function initStorage() {
   setUserHistory(_cache.history);
   setWatchProgress(_cache.progress);
   setUserFolders(_cache.folders);
+
+  // Local progress is already available. Reconcile long libraries in small
+  // batches without holding up startup or overwriting newer local playback.
+  void (async () => {
+    for (let offset = 0; offset < changedProgress.length && getUserId() === userId; offset += 6) {
+      await Promise.allSettled(changedProgress.slice(offset, offset + 6).map(([id]) =>
+        _cache.progress[id] && syncWatchProgressCheckpoint(id, _cache.progress[id])));
+    }
+  })();
 }
 
 /* ─── Collections ─── */
@@ -375,8 +420,8 @@ export async function removeFromUserHistory(tmdbId, mediaType) {
   try {
     await syncRemoveHistory(userId, tmdbId, mediaType);
     const remaining = _cache.progress[tmdbId];
-    if (remaining) await syncWatchProgressCheckpoint(tmdbId, remaining);
-    else await syncProgressInOrder(userId, { id: tmdbId, media_type: mediaType, progress_seconds: 0 });
+    if (remaining) await syncWatchProgressCheckpoint(tmdbId, remaining, true);
+    else await syncProgressInOrder(userId, { id: tmdbId, media_type: mediaType, progress_seconds: 0, updated_at: deletedAt }, true);
   } catch (err) {
     console.error('[Storage] removeFromUserHistory Supabase failed:', err);
   }
@@ -453,7 +498,7 @@ export async function saveWatchProgress(data) {
   return true;
 }
 
-export async function syncWatchProgressCheckpoint(tmdbId, checkpoint) {
+export async function syncWatchProgressCheckpoint(tmdbId, checkpoint, replace = false) {
   const userId = getUserId();
   if (!userId) return true;
   return syncProgressInOrder(userId, {
@@ -470,7 +515,7 @@ export async function syncWatchProgressCheckpoint(tmdbId, checkpoint) {
       updated_at: checkpoint.updated_at
     } : undefined,
     updated_at: checkpoint.updated_at
-  });
+  }, replace);
 }
 
 /* ─── Folders ─── */

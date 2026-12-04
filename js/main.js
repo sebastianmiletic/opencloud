@@ -1,5 +1,5 @@
 /** Main App Entry Point */
-import { initStorage, hydrateHistoryMetadata, hydrateCollectionMetadata } from './storage.js';
+import { initStorage, hydrateHistoryMetadata, hydrateCollectionMetadata, refreshWatchProgress, retryPendingWatchProgress } from './storage.js';
 import { initUser } from './accounts.js';
 import { initSettings } from './settings.js';
 import { initPlayer } from './player.js';
@@ -24,6 +24,15 @@ window.onerror = (msg, url, line) => {
 };
 window.addEventListener('unhandledrejection', (e) => {
   console.error('[Open Cloud Unhandled Promise]', e.reason);
+});
+function reconnectWatchProgress() {
+  retryPendingWatchProgress();
+  if (!document.body.classList.contains('player-active')) void refreshWatchProgress();
+}
+
+window.addEventListener('online', reconnectWatchProgress);
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && navigator.onLine) reconnectWatchProgress();
 });
 
 /* Splash */

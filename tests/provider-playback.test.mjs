@@ -170,7 +170,8 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
     _browserProgress: {}, _currentProviderKey: key, _playerFrameSessionToken: 1, _providerSwitchToken: 1,
     _metadataRequestId: 1, _isPlayerFullscreen: false, _activePlaybackFrameId: null,
     _activePlaybackDuration: 0, _activePlaybackFrameSeenAt: 0, _sessionResumePoint: null,
-    _lastPlaybackCheckpoint: null, _seriesResumeAnchor: null, _lastLocalCheckpointAt: 0, _lastCloudCheckpointAt: 0,
+    _lastPlaybackCheckpoint: null, _seriesResumeAnchor: null, _episodeExplicitlySelected: false,
+    _lastLocalCheckpointAt: 0, _lastCloudCheckpointAt: 0,
     _checkpointResolvers: [], _resumeConfirmationKey: null, _autoplayNextEpisode: false,
     _mediaStarted: false, _mediaStartupTimer: null, _playbackSignalsActive: false,
     _nextEpisodeTarget: null, _nextEpisodePhase: null, _nextEpisodeTimer: null, _dismissedNextEpisodeKey: null,
@@ -468,6 +469,7 @@ test('seeks, pause gaps and a changed iframe do not add browser watch time', () 
   assert.deepEqual(playback.observedPlaybackRanges(before, observation(132, 5000, { frameId: 'b' })), []);
   assert.deepEqual(playback.observedPlaybackRanges(observation(130, 0, { eventName: 'pause' }), observation(132, 5000)), []);
   assert.deepEqual(playback.observedPlaybackRanges(before, observation(132, 90000)), []);
+  assert.deepEqual(playback.observedPlaybackRanges(before, observation(220, 90000, { eventName: 'pause' })), [[130, 220]]);
 });
 
 test('movie and series checkpoints sharing a TMDB number retain separate exact positions', () => {
@@ -491,14 +493,16 @@ test('movie and series checkpoints sharing a TMDB number retain separate exact p
 
 test('account reload prefers exact cloud JSON over legacy integer episode columns', async () => {
   const syncSource = readFileSync(new URL('../js/sync.js', import.meta.url), 'utf8');
-  const raw = syncSource.slice(syncSource.indexOf('export async function fetchWatchProgress'),
+  const raw = syncSource.slice(syncSource.indexOf('function progressFromRow'),
     syncSource.indexOf('/* ─── Settings ─── */')).replace('export ', '');
   const data = [{ tmdb_id: 1399, media_type: 'tv', season: 1, episode: 2, progress_seconds: 601,
     duration_seconds: 1800, updated_at: '2026-12-02T01:00:00Z',
     episode_progress: { s1e2: { playbackSeconds: 600.625, durationSeconds: 1799.625,
       watchedRanges: [[0, 600.625]], completed: false } } }];
-  const context = { console, getClient: () => ({ from: () => ({ select: () => ({ eq: async () => ({ data }) }) }) }) };
-  runInNewContext(raw, context);
+  const context = { console, getClient: () => ({ from: () => ({ select: () => ({
+    eq: () => ({ order: () => ({ range: async () => ({ data }) }) })
+  }) }) }) };
+  runInNewContext(raw.replaceAll('export ', ''), context);
   const progress = await context.fetchWatchProgress('fixture');
   assert.equal(progress[1399].playbackSeconds, 600.625);
   assert.equal(progress[1399].durationSeconds, 1799.625);
@@ -664,6 +668,57 @@ test('a confirmed series resume correction retains old episodes without letting 
   assert.deepEqual(row.episodes.s1e1, old);
 });
 
+test('a brief Season 1 visit cannot displace a real Season 3 bookmark', () => {
+  const row = { season: 1, episode: 1, episodes: {
+    s1e1: { playbackSeconds: 21, watchedRanges: [[17, 21]], updated_at: '2026-12-04T11:52:00Z' },
+    s3e3: { playbackSeconds: 261.5, updated_at: '2026-11-28T05:12:00Z' },
+    s3e4: { playbackSeconds: 6, watchedRanges: [], updated_at: '2026-12-04T11:52:00Z' },
+    s3e5: { playbackSeconds: 8.125, watchedRanges: [[0, 8.125]], updated_at: '2026-12-04T11:52:01Z' }
+  } };
+  const recovered = playback.selectEpisodeCheckpoint(row);
+  assert.deepEqual([recovered.season, recovered.episode, recovered.playbackSeconds], [3, 3, 261.5]);
+  row.episodes.resumeStart = { season: 3, episode: 5, updated_at: '2026-12-04T11:53:00Z' };
+  const corrected = playback.selectEpisodeCheckpoint(row);
+  assert.deepEqual([corrected.season, corrected.episode, corrected.playbackSeconds], [3, 5, 8.125]);
+});
+
+test('an intentionally selected episode earns a resume bookmark through playback without completing the prior episode', () => {
+  const sample = (seconds, updatedAt, extra = {}) => ({
+    seconds, durationSeconds: 1800, watchedRanges: [[0, seconds]], updatedAt, ...extra
+  });
+  const prior = playback.mergePlaybackCheckpoint({}, tv, sample(575, '2026-12-04T11:00:00Z'));
+  const next = { ...tv, episode: 5 };
+  const opened = playback.mergePlaybackCheckpoint(prior, next, sample(8, '2026-12-04T11:01:00Z', { explicitEpisode: true }));
+  assert.equal(playback.selectEpisodeCheckpoint(opened).episode, 2);
+  const played = playback.mergePlaybackCheckpoint(opened, next, sample(125.125, '2026-12-04T11:05:00Z', { explicitEpisode: true }));
+  const resume = playback.selectEpisodeCheckpoint(played);
+  assert.deepEqual([resume.episode, resume.playbackSeconds], [5, 125.125]);
+  assert.equal(played.episodes.s1e2.completed, false);
+});
+
+test('a movie too short for the shelf still restores its exact checkpoint after reload', async () => {
+  const local = localHarness();
+  const account = await storageHarness(local, 'fixture');
+  const h = playerHarness(account);
+  h.send({ type: 'cinesrc:pause', currentTime: 73.125, duration: 7200 });
+  const reopened = await storageHarness(local, 'fixture');
+  const saved = reopened.getWatchProgress()[movie.id];
+  assert.equal(playback.hasWatchedMovieMinimum(saved.episodes.movie), false);
+  assert.equal(playback.getSavedPlaybackSeconds(saved, 'movie'), 73.125);
+});
+
+test('a different source cut cannot combine its viewing coverage with the previous cut', () => {
+  const previous = playback.mergePlaybackCheckpoint({}, tv, {
+    seconds: 915, durationSeconds: 2400, watchedRanges: [[0, 915]], eventName: 'pause'
+  });
+  const current = playback.mergePlaybackCheckpoint(previous, tv, {
+    seconds: 1740, durationSeconds: 1800, watchedRanges: [[1000, 1740]], eventName: 'pause'
+  });
+  assert.equal(current.episodes.s1e2.completed, false);
+  assert.deepEqual(current.episodes.s1e2.watchedRanges, [[1000, 1740]]);
+  assert.equal(playback.getSavedPlaybackSeconds(current, 'tv', 1, 2), 1740);
+});
+
 test('a legacy series cursor pointing at a later episode recovers an earlier unfinished episode', () => {
   const progress = {
     season: 2, episode: 1,
@@ -708,4 +763,47 @@ test('movies need two minutes of actual playback to appear in Continue Watching'
   assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 120, watchedRanges: [[0, 120]] }), true);
   assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 500, eventName: 'seeked' }), false);
   assert.equal(playback.hasWatchedMovieMinimum({ playbackSeconds: 120 }), true);
+});
+
+test('concurrent device writes retry and retain exact movie and episode checkpoints in the same row', async () => {
+  const source = readFileSync(new URL('../js/sync.js', import.meta.url), 'utf8');
+  const raw = source.slice(source.indexOf('function progressFromRow'), source.indexOf('/* ─── Settings ─── */'))
+    .replaceAll('export ', '');
+  const at = second => `2026-12-04T11:00:${String(second).padStart(2, '0')}Z`;
+  const movieEntry = { playbackSeconds: 945.375, durationSeconds: 6000, updated_at: at(4) };
+  let row = { tmdb_id: 1399, media_type: 'tv', season: 3, episode: 5, progress_seconds: 8, duration_seconds: 2800,
+    updated_at: at(1), episode_progress: {
+      resumeStart: { season: 3, episode: 5, updated_at: at(1) },
+      s3e5: { playbackSeconds: 8.125, durationSeconds: 2800, updated_at: at(1) }
+    } };
+  let writes = 0;
+  const query = change => {
+    let matchedVersion;
+    const builder = {
+      eq(field, value) { if (field === 'updated_at') matchedVersion = value; return this; },
+      select() { return this; },
+      async maybeSingle() {
+        if (!change) return { data: structuredClone(row) };
+        writes++;
+        if (writes === 1) row = { ...row, updated_at: at(4), episode_progress: { ...row.episode_progress, movie: movieEntry } };
+        if (matchedVersion !== row.updated_at) return { data: null };
+        row = { ...row, ...change };
+        return { data: { tmdb_id: row.tmdb_id } };
+      }
+    };
+    return builder;
+  };
+  const sb = { from: () => ({ select: () => query(), update: change => query(change) }) };
+  const context = { console, ...merge, getClient: () => sb };
+  runInNewContext(raw, context);
+  assert.equal(await context.saveWatchProgress('fixture', {
+    id: 1399, media_type: 'tv', season: 3, episode: 5, progress_seconds: 101,
+    duration_seconds: 2800, updated_at: at(2), episodes: {
+      s3e5: { playbackSeconds: 101.125, durationSeconds: 2800, watchedRanges: [[0, 101.125]], updated_at: at(2) }
+    }
+  }), true);
+  assert.equal(writes, 2);
+  assert.equal(row.episode_progress.movie.playbackSeconds, 945.375);
+  assert.equal(row.episode_progress.s3e5.playbackSeconds, 101.125);
+  assert.equal(row.episode_progress.resumeStart.episode, 5);
 });

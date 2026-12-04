@@ -1,6 +1,7 @@
 /** Supabase Database Sync Module */
 import { showToast } from './utils.js';
 import { getSupabaseClient } from './auth.js';
+import { mergeProgressMaps, matchingProgressRecords } from './data-merge.js';
 
 const SUPABASE_URL = (typeof window !== 'undefined' && window.ENV?.SUPABASE_URL) ? window.ENV.SUPABASE_URL : '';
 const SUPABASE_ANON_KEY = (typeof window !== 'undefined' && window.ENV?.SUPABASE_ANON_KEY) ? window.ENV.SUPABASE_ANON_KEY : '';
@@ -266,68 +267,88 @@ export async function backupMyUserData() {
 
 /* ─── Watch Progress ─── */
 
-export async function saveWatchProgress(userId, item) {
+function progressFromRow(row) {
+  const episodes = row.episode_progress || {};
+  const selectedKey = row.media_type === 'tv' && row.season != null && row.episode != null
+    ? `s${Number(row.season) || 1}e${Number(row.episode) || 1}` : null;
+  const selected = selectedKey ? episodes[selectedKey] : episodes.movie;
+  const seconds = selected?.playbackSeconds ?? row.progress_seconds;
+  const duration = selected?.durationSeconds ?? row.duration_seconds ?? 0;
+  return {
+    mediaType: row.media_type, season: row.season, episode: row.episode,
+    playbackSeconds: seconds, progress_seconds: row.progress_seconds,
+    durationSeconds: duration, elapsedMinutes: selectedKey ? (Number(seconds) || 0) / 60 : undefined,
+    updated_at: row.updated_at,
+    episodes: selectedKey && !selected && seconds > 0 ? { ...episodes, [selectedKey]: {
+      playbackSeconds: seconds, progress_seconds: row.progress_seconds,
+      durationSeconds: duration, updated_at: row.updated_at
+    } } : episodes
+  };
+}
+
+export async function saveWatchProgress(userId, item, { replace = false } = {}) {
   const sb = getClient();
   if (!sb || !userId) return false;
+  const title = query => query.eq('user_id', userId).eq('tmdb_id', item.id);
+  const incoming = {
+    user_id: userId, tmdb_id: item.id, media_type: item.media_type,
+    season: item.season || null, episode: item.episode || null,
+    progress_seconds: item.progress_seconds || 0, duration_seconds: item.duration_seconds || 0,
+    episode_progress: item.exactMovie ? { ...item.episodes, movie: item.exactMovie } : item.episodes || {},
+    updated_at: item.updated_at || new Date().toISOString()
+  };
   try {
-    const { error } = await sb.from('watch_progress').upsert({
-      user_id: userId,
-      tmdb_id: item.id,
-      media_type: item.media_type,
-      season: item.season || null,
-      episode: item.episode || null,
-      progress_seconds: item.progress_seconds || 0,
-      duration_seconds: item.duration_seconds || 0,
-      episode_progress: item.exactMovie ? { ...item.episodes, movie: item.exactMovie } : item.episodes || {},
-      updated_at: item.updated_at || new Date().toISOString()
-    }, { onConflict: 'user_id,tmdb_id' });
-    if (error) throw error;
-    return true;
+    if (replace) {
+      const { error } = await sb.from('watch_progress').upsert(incoming, { onConflict: 'user_id,tmdb_id' });
+      if (error) throw error;
+      return true;
+    }
+    const local = progressFromRow(incoming);
+    // Merge at write time. If another device changed the row since we read it,
+    // retry from its new snapshot instead of replacing that device's episodes.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const { data: row, error } = await title(sb.from('watch_progress').select('*')).maybeSingle();
+      if (error) throw error;
+      if (!row) {
+        const { error: insertError } = await sb.from('watch_progress').insert(incoming);
+        if (!insertError) return true;
+        if (insertError.code !== '23505') throw insertError;
+        continue;
+      }
+      const remote = progressFromRow(row);
+      const merged = mergeProgressMaps({ [item.id]: local }, { [item.id]: remote })[item.id];
+      if (matchingProgressRecords(merged, remote)) return true;
+      const value = {
+        media_type: merged.mediaType, season: merged.season || null, episode: merged.episode || null,
+        progress_seconds: Math.round(merged.playbackSeconds || 0), duration_seconds: Math.round(merged.durationSeconds || 0),
+        episode_progress: merged.episodes,
+        updated_at: new Date(Math.max(Date.now(), (Date.parse(row.updated_at) || 0) + 1)).toISOString()
+      };
+      const change = title(sb.from('watch_progress').update(value));
+      const current = row.updated_at == null ? change.is('updated_at', null) : change.eq('updated_at', row.updated_at);
+      const { data: updated, error: updateError } = await current.select('tmdb_id').maybeSingle();
+      if (updateError) throw updateError;
+      if (updated) return true;
+    }
   } catch (err) {
     console.error('[Sync] save progress failed:', err);
-    return false;
   }
+  return false;
 }
 
 export async function fetchWatchProgress(userId) {
   const sb = getClient();
   if (!sb || !userId) return {};
   try {
-    const { data, error } = await sb
-      .from('watch_progress')
-      .select('*')
-      .eq('user_id', userId);
-    if (error) throw error;
     const map = {};
-    (data || []).forEach(row => {
-      const episodes = row.episode_progress || {};
-      const selectedKey = row.media_type === 'tv' && row.season != null && row.episode != null
-        ? `s${Number(row.season) || 1}e${Number(row.episode) || 1}` : null;
-      const selected = selectedKey ? episodes[selectedKey] : episodes.movie;
-      const seconds = selected?.playbackSeconds ?? row.progress_seconds;
-      const duration = selected?.durationSeconds ?? row.duration_seconds ?? 0;
-      const progress = {
-        mediaType: row.media_type,
-        season: row.season,
-        episode: row.episode,
-        playbackSeconds: seconds,
-        progress_seconds: row.progress_seconds,
-        durationSeconds: duration,
-        elapsedMinutes: row.media_type === 'tv' ? (Number(seconds) || 0) / 60 : undefined,
-        updated_at: row.updated_at,
-        episodes
-      };
-      if (selectedKey && !selected) {
-        progress.episodes = { ...episodes, [selectedKey]: {
-          playbackSeconds: seconds,
-          progress_seconds: row.progress_seconds,
-          durationSeconds: duration,
-          updated_at: row.updated_at
-        } };
-      }
-      map[row.tmdb_id] = progress;
-    });
-    return map;
+    const pageSize = 500;
+    for (let offset = 0; ; offset += pageSize) {
+      const { data, error } = await sb.from('watch_progress').select('*').eq('user_id', userId)
+        .order('tmdb_id').range(offset, offset + pageSize - 1);
+      if (error) throw error;
+      for (const row of data || []) map[row.tmdb_id] = progressFromRow(row);
+      if (!data || data.length < pageSize) return map;
+    }
   } catch (err) {
     console.error('[Sync] fetch progress failed:', err);
     return {};

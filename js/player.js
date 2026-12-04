@@ -1,7 +1,7 @@
 /** Player Overlay & Episode Picker */
 import { fireTV, fireRemoteAction, nativeFireTV } from './fire-tv.js';
 import { getBlockerSettings } from './blocker.js';
-import { canAdvanceEpisode, resolveUpNextEpisode } from './series.js';
+import { resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
 import { getProviderCandidates, getProviderUrlFor, getSettings, PROVIDERS } from './config.js';
@@ -76,6 +76,7 @@ let _activePlaybackDuration = 0;
 let _activePlaybackFrameSeenAt = 0;
 let _lastPlaybackCheckpoint = null;
 let _seriesResumeAnchor = null;
+let _episodeExplicitlySelected = false;
 let _lastCloudCheckpointAt = 0;
 let _lastLocalCheckpointAt = 0;
 let _resumeConfirmationKey = null;
@@ -715,7 +716,9 @@ function isActivePlaybackSample(detail) {
   if (detail?.sessionKey !== playbackContextKey()) return false;
   if (!isPlausiblePlaybackSample(detail?.sample)) return false;
   if (_sessionResumePoint?.active && _sessionResumePoint.contextKey === detail.sessionKey) {
-    if (Number(detail.sample.seconds) < _sessionResumePoint.seconds - Math.min(2, _sessionResumePoint.seconds * 0.08)) return false;
+    const target = _sessionResumePoint.seconds;
+    if (target > Number(detail.sample.durationSeconds) + 2) _sessionResumePoint.active = false;
+    else if (Number(detail.sample.seconds) < target - Math.min(2, target * 0.08)) return false;
   }
   const now = Date.now();
   const frameId = String(detail.frameId || 'provider-frame');
@@ -731,7 +734,7 @@ function isActivePlaybackSample(detail) {
   const expectedDuration = context
     ? getSavedPlaybackDuration(progressItem, context.type, context.season, context.episode)
     : 0;
-  if (expectedDuration >= 180) {
+  if (isTauri() && expectedDuration >= 180) {
     const allowedDifference = Math.max(30, expectedDuration * 0.08);
     if (Math.abs(duration - expectedDuration) > allowedDifference) return false;
   }
@@ -787,13 +790,16 @@ function persistPlaybackSample(detail, forceCloud = false, forceLocal = forceClo
     watchedRanges,
     eventName: detail.eventName,
     creditsStartSeconds: observation.sample.creditsStartSeconds,
+    explicitEpisode: _episodeExplicitlySelected,
     resumeAnchor: _seriesResumeAnchor,
-    updatedAt: new Date(now).toISOString()
+    updatedAt: new Date(observation.observedAt).toISOString()
   });
   progress[context.id] = merged;
   setCurrentProgress(progress);
 
-  const shouldSyncCloud = completion || forceCloud || now - _lastCloudCheckpointAt >= CLOUD_CHECKPOINT_INTERVAL_MS;
+  const selectionChanged = context.type === 'tv' && _episodeExplicitlySelected &&
+    merged.episodes?.[episodeProgressKey(context.season, context.episode)]?.chosenAt && !entry?.chosenAt;
+  const shouldSyncCloud = completion || selectionChanged || forceCloud || now - _lastCloudCheckpointAt >= CLOUD_CHECKPOINT_INTERVAL_MS;
   if (shouldSyncCloud) {
     _lastCloudCheckpointAt = now;
     syncWatchProgressCheckpoint(context.id, merged)
@@ -837,6 +843,7 @@ function handleBrowserProviderMessage(event) {
     // episode first and update our identity, otherwise new time is saved to it.
     _providerSwitchToken += 1;
     finishEpisodeSession();
+    _episodeExplicitlySelected = false;
     setPlayerState({ ...playerState, season: parsed.season, episode: parsed.episode });
     _lastPlaybackCheckpoint = null;
     _activePlaybackFrameId = null;
@@ -1492,6 +1499,7 @@ export async function openPlayer(id, type, season, episode) {
   }
 
   _dismissedNextEpisodeKey = null;
+  _episodeExplicitlySelected = false;
   _seriesResumeAnchor = type === 'tv'
     ? { season: Number(startSeason), episode: Number(startEpisode) } : null;
   setPlayerState({
@@ -1706,6 +1714,7 @@ async function switchEpisode(season, episode, knownName = '', options = {}) {
   if (switchToken !== _providerSwitchToken || contextKey !== playbackContextKey()
     || playerOverlay?.classList.contains('hidden')) return;
   finishEpisodeSession();
+  _episodeExplicitlySelected = options.explicit === true;
   setPlayerState({ ...playerState, season: Number(season), episode: Number(episode) });
   _lastPlaybackCheckpoint = null;
   _resumeConfirmationKey = null;
@@ -1850,9 +1859,7 @@ async function showEpisodes(season) {
     const details = document.createElement('div');
     details.className = 'item-details';
     const checkpoint = saved?.episodes?.[episodeProgressKey(item.dataset.season, ep.episode_number)];
-    const [nextSeason, nextEpisode] = getNextEp(item.dataset.season, ep.episode_number, playerState.tmdbData || {});
-    const following = nextSeason ? saved?.episodes?.[episodeProgressKey(nextSeason, nextEpisode)] : null;
-    const watched = canAdvanceEpisode(checkpoint, following);
+    const watched = isEpisodeComplete(checkpoint);
     details.textContent = [ep.air_date || '', ep.runtime ? `${ep.runtime}m` : '', watched ? '✓ Watched' : '']
       .filter(Boolean).join(' · ');
     item.classList.toggle('episode-watched', watched);
@@ -1865,7 +1872,7 @@ async function showEpisodes(season) {
       const newSeason = li.getAttribute('data-season');
       const newEpisode = li.getAttribute('data-episode');
       closeEpPopover();
-      switchEpisode(newSeason, newEpisode, li.dataset.name || '');
+      switchEpisode(newSeason, newEpisode, li.dataset.name || '', { explicit: true });
     });
   });
 }

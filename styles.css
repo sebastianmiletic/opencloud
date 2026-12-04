@@ -113,22 +113,6 @@
   border: 0 !important;
 }
 
-.skip-link {
-  position: fixed;
-  top: 0.75rem;
-  left: 0.75rem;
-  z-index: 20000;
-  padding: 0.65rem 0.9rem;
-  border-radius: var(--radius-sm);
-  background: #fff;
-  color: #000;
-  font-weight: 700;
-  transform: translateY(-160%);
-  transition: transform var(--transition-fast);
-}
-
-.skip-link:focus { transform: translateY(0); }
-
 :where(button, a, input, select, textarea, [role="button"], [tabindex]):focus-visible {
   outline: 3px solid #fff;
   outline-offset: 3px;
@@ -6280,7 +6264,7 @@ body.device-fire-tv .header-content > :is(.header-left, .header-right) {
 }
 body.device-fire-tv .search-popover { inset-block-start: var(--header-control-offset); }
 body.device-fire-tv .main-nav { overflow: visible; }
-body.device-fire-tv :is(.skip-link, .hero-badge) { display: none; }
+body.device-fire-tv .hero-badge { display: none; }
 body.device-fire-tv .home-view {
   --home-hero-height: clamp(24rem, 77vh, 45rem);
   transition: none;

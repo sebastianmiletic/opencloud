@@ -287,6 +287,9 @@ export function initNav() {
       void loadRecommendations();
     }
   });
+  window.addEventListener('opencloud:progress-refreshed', () => {
+    if (currentTab === 'home') void loadContinueWatching();
+  });
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => navigateToTab(btn.dataset.tab));
   });
