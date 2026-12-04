@@ -6321,7 +6321,7 @@ body.device-fire-tv .category-card .card-poster {
   content-visibility: auto;
 }
 body.device-tv.device-fire-tv :is(.category-card, .up-next-card, .watch-app-card, .provider-title-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .match-tile, .game-search-card):focus-visible {
-  outline: 1.5px solid var(--text-primary);
+  outline: 2px solid white;
   outline-offset: 3px;
 }
 body.device-fire-tv .category-card:is(:hover, :focus-visible) .card-poster img { filter: none; }
@@ -6386,8 +6386,8 @@ span.hero-dot { cursor: default; pointer-events: none; }
   box-shadow: none;
 }
 #seasonalRow .card-poster-placeholder { background: var(--bg-card); }
-#seasonalRow .category-card:focus-visible { outline: none; }
-#seasonalRow .category-card:focus-visible .card-poster::after {
+body:not(.device-fire-tv) #seasonalRow .category-card:focus-visible { outline: none; }
+body:not(.device-fire-tv) #seasonalRow .category-card:focus-visible .card-poster::after {
   content: '';
   position: absolute;
   inset: auto 0 .85rem;
