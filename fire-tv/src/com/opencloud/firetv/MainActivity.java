@@ -4,10 +4,16 @@ import android.app.Activity;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.res.ColorStateList;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.StateListDrawable;
 import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Bundle;
+import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.webkit.ValueCallback;
@@ -17,7 +23,10 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
+import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import java.io.ByteArrayOutputStream;
@@ -26,6 +35,8 @@ import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
 
 public final class MainActivity extends Activity {
     private static final String HOST = "opencloud-web.onrender.com";
@@ -33,6 +44,9 @@ public final class MainActivity extends Activity {
     private WebView browser;
     private FrameLayout root;
     private View fullscreen;
+    private LinearLayout playbackBar;
+    private Button expandPlaybackButton;
+    private boolean expandedPlayback;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private final FullscreenClient fullscreenClient = new FullscreenClient();
     private MediaSession mediaSession;
@@ -161,12 +175,28 @@ public final class MainActivity extends Activity {
             browser.setVisibility(View.INVISIBLE);
             root.addView(view, new FrameLayout.LayoutParams(-1, -1));
             view.requestFocus();
+            browser.evaluateJavascript("(function(){const player=document.querySelector('#playerOverlay:not(.hidden)[data-active-provider=platinum]');" +
+                "if(!player)return null;" +
+                "return ['#playerSeriesTitle','.player-episode-title:not(.hidden)'].map(id=>player.querySelector(id)?.textContent?.trim()||'');})()",
+                result -> {
+                    if (fullscreen != view || result == null || "null".equals(result)) return;
+                    try {
+                        JSONArray titles = new JSONArray(result);
+                        showPlaybackBar(titles.optString(0), titles.optString(1));
+                    } catch (JSONException invalid) {
+                        showPlaybackBar("", "");
+                    }
+                });
             fillScreen();
         }
 
         @Override public void onHideCustomView() {
             if (fullscreen == null) return;
             root.removeView(fullscreen);
+            if (playbackBar != null) root.removeView(playbackBar);
+            playbackBar = null;
+            expandPlaybackButton = null;
+            expandedPlayback = false;
             fullscreen = null;
             browser.setVisibility(View.VISIBLE);
             browser.requestFocus();
@@ -175,6 +205,75 @@ public final class MainActivity extends Activity {
             if (callback != null) callback.onCustomViewHidden();
             fillScreen();
         }
+    }
+
+    private int dp(int value) {
+        return Math.round(value * getResources().getDisplayMetrics().density);
+    }
+
+    private GradientDrawable controlBackground(int color) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(color);
+        shape.setCornerRadius(dp(24));
+        return shape;
+    }
+
+    private Button playbackAction(String label, Runnable action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextSize(14);
+        button.setTextColor(new ColorStateList(new int[][] {
+            new int[] { android.R.attr.state_focused }, new int[0]
+        }, new int[] { 0xff11151e, 0xfff2f5fc }));
+        StateListDrawable background = new StateListDrawable();
+        background.addState(new int[] { android.R.attr.state_focused }, controlBackground(0xffe7effc));
+        background.addState(new int[0], controlBackground(0xff202735));
+        button.setBackground(background);
+        button.setPadding(dp(14), 0, dp(14), 0);
+        button.setMinimumWidth(0);
+        button.setMinWidth(0);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(34));
+        params.setMarginStart(dp(6));
+        playbackBar.addView(button, params);
+        button.setOnClickListener(view -> action.run());
+        return button;
+    }
+
+    private void showPlaybackBar(String title, String episode) {
+        playbackBar = new LinearLayout(this);
+        playbackBar.setGravity(Gravity.CENTER_VERTICAL);
+        playbackBar.setPadding(dp(14), 0, dp(16), 0);
+        playbackBar.setBackgroundColor(0xff10151d);
+        Button back = playbackAction("Back", this::onBackPressed);
+
+        TextView label = new TextView(this);
+        label.setText(episode.isEmpty() ? title : title + " · " + episode);
+        label.setTextSize(15);
+        label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        label.setTextColor(0xfff2f5fc);
+        label.setSingleLine();
+        label.setEllipsize(TextUtils.TruncateAt.END);
+        label.setPadding(dp(14), 0, dp(10), 0);
+        playbackBar.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
+        playbackAction("−10s", () -> sendRemote("MediaRewind", 227));
+        playbackAction("Play / Pause", () -> sendRemote("MediaPlayPause", 179));
+        playbackAction("+10s", () -> sendRemote("MediaFastForward", 228));
+        expandPlaybackButton = playbackAction("Fullscreen", () -> setExpandedPlayback(true));
+        root.addView(playbackBar, new FrameLayout.LayoutParams(-1, dp(46), Gravity.TOP));
+        setExpandedPlayback(false);
+        back.requestFocus();
+    }
+
+    private void setExpandedPlayback(boolean expanded) {
+        if (fullscreen == null || playbackBar == null) return;
+        expandedPlayback = expanded;
+        FrameLayout.LayoutParams videoLayout = new FrameLayout.LayoutParams(-1, -1);
+        videoLayout.topMargin = expanded ? 0 : dp(46);
+        fullscreen.setLayoutParams(videoLayout);
+        playbackBar.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        if (expanded) fullscreen.requestFocus();
+        else expandPlaybackButton.requestFocus();
     }
 
     private void fillScreen() {
@@ -226,6 +325,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onBackPressed() {
         if (fullscreen != null) {
+            if (expandedPlayback) {
+                setExpandedPlayback(false);
+                return;
+            }
             fullscreenClient.onHideCustomView();
             browser.post(() -> {
                 if (browser != null && browser.getUrl() != null && firstParty(Uri.parse(browser.getUrl()))) {

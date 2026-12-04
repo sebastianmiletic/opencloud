@@ -6251,15 +6251,26 @@ body.device-tv .layout-editing :is(.up-next-card, .watch-app-card):focus-visible
 @media (max-width: 620px) { .live-search-view .live-search-skeleton { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Silk can render a TV screen through a short mobile-width viewport. */
+html:has(> body.device-fire-tv) { font-size: 14px; }
+body.device-fire-tv { font-size: 16px; }
 body.device-fire-tv .app-container {
-  --page-gutter: clamp(1rem, 4vw, 3rem);
-  --header-height: clamp(3.5rem, 9vh, 5.5rem);
+  --page-gutter: clamp(1rem, 3.8vw, 3rem);
+  --header-height: clamp(3.25rem, 8vh, 5rem);
   --page-top: 1rem;
 }
-body.device-fire-tv .home-view { --home-hero-height: clamp(26rem, 87vh, 49rem); }
+body.device-fire-tv .home-view { --home-hero-height: clamp(24rem, 77vh, 45rem); }
 body.device-fire-tv .hero-info h1 { font-size: clamp(1.6rem, 5.2vw, 3.5rem); }
 body.device-fire-tv .hero-info p { font-size: clamp(.9rem, 1.9vw, 1.2rem); }
-body.device-fire-tv .up-next-card { width: clamp(13rem, 32vw, 24rem); }
+body.device-fire-tv .category-card { width: clamp(10rem, 21vw, 15rem); }
+body.device-fire-tv .up-next-card {
+  width: clamp(13rem, 30vw, 23rem);
+  flex-basis: clamp(13rem, 30vw, 23rem);
+}
+body.device-fire-tv :is(.collection-grid, .history-grid, .search-grid) {
+  grid-template-columns: repeat(auto-fill, minmax(12rem, 1fr));
+  gap: 1.15rem;
+}
+body.device-fire-tv .modal-poster { width: min(30vw, 14rem); }
 body.device-fire-tv .nav-btn { padding-inline: clamp(.45rem, 1.7vw, 1.25rem); }
 body.device-fire-tv .btn { padding-inline: clamp(.65rem, 2vw, 1.6rem); }
 body.device-fire-tv .player-header-bar { gap: .35rem; }
@@ -6269,7 +6280,12 @@ body.device-fire-tv #playerOverlay { animation: none; overflow: visible; }
 body.device-fire-tv #playerOverlay .player-frame-wrap { overflow: visible; border-radius: 0; }
 body.device-fire-tv #playerOverlay .player-frame-wrap iframe { contain: none; opacity: 1; }
 body.device-fire-tv #playerOverlay[data-active-provider="platinum"] .player-frame-wrap::after { display: none; }
-body.device-fire-tv .category-row { scroll-behavior: auto; }
+body.device-fire-tv :is(.category-row, .provider-strip, .watch-apps-row) {
+  padding-block: 1.2rem .75rem;
+  padding-inline: .7rem;
+  scroll-padding-inline: .7rem;
+  scroll-behavior: auto;
+}
 body.device-tv .main-content :is(.category-row, .watch-apps-row, .provider-strip) {
   scroll-margin-block: calc(var(--header-height) + .5rem) 1rem;
 }

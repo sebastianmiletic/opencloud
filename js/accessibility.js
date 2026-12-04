@@ -99,6 +99,18 @@ function focusSpatialTarget(element, tv) {
     block: 'nearest', inline: 'nearest',
     behavior: tv || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
   });
+  if (tv && element.closest('main')) {
+    const header = document.querySelector('.main-header');
+    if (isVisible(header)) {
+      const clearance = header.getBoundingClientRect().bottom + 16;
+      const rect = element.getBoundingClientRect();
+      const heading = element.closest(tvRail)?.previousElementSibling;
+      const headingTop = heading?.matches('.category-header,h3') ? heading.getBoundingClientRect().top : rect.top;
+      const targetTop = rect.bottom - headingTop < window.innerHeight - clearance ? headingTop : rect.top;
+      const overlap = clearance - targetTop;
+      if (overlap > 0) window.scrollBy({ top: -Math.ceil(overlap), behavior: 'instant' });
+    }
+  }
 }
 
 function moveSpatially(current, key, tv) {

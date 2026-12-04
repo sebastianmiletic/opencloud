@@ -8,7 +8,7 @@
     if (!button) {
       button = document.createElement('button');
       button.type = 'button';
-      button.textContent = 'Watch fullscreen';
+      button.textContent = 'Play video';
       button.style.cssText = 'position:fixed;inset:0;margin:auto;width:max-content;height:max-content;' +
         'z-index:2147483647;padding:18px 30px;border:0;border-radius:40px;font:600 21px sans-serif;' +
         'background:#f2f6fc;color:#10151d;outline:3px solid #a8d9ff;outline-offset:5px';
