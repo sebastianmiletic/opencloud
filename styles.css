@@ -6258,8 +6258,18 @@ body.device-fire-tv .app-container {
   --header-height: clamp(3.25rem, 8vh, 5rem);
   --page-top: 1rem;
 }
-body.device-fire-tv .main-header { position: relative; top: auto; }
-body.device-fire-tv .header-content { padding-block-start: .8rem; }
+body.device-fire-tv .main-header {
+  --header-control-offset: .9rem;
+  position: relative;
+  top: auto;
+}
+body.device-fire-tv .header-content { height: var(--header-height); }
+body.device-fire-tv .header-content > :is(.header-left, .header-right) {
+  position: relative;
+  inset-block-start: var(--header-control-offset);
+}
+body.device-fire-tv .search-popover { inset-block-start: var(--header-control-offset); }
+body.device-fire-tv .main-nav { overflow: visible; }
 body.device-fire-tv :is(.skip-link, .hero-badge) { display: none; }
 body.device-fire-tv .home-view { --home-hero-height: clamp(24rem, 77vh, 45rem); }
 body.device-fire-tv .hero-info h1 { font-size: clamp(1.6rem, 5.2vw, 3.5rem); }
