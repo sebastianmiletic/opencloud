@@ -1841,7 +1841,6 @@ export async function openItemModal(id, type) {
   try {
     const data = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
     setCurrentModalItem({ ...data, media_type: type });
-    const isInCollection = userCollection.some(c => c.id === id && c.media_type === type);
 
     const title = type === 'movie' ? data.title : data.name;
     const year = type === 'movie' ? data.release_date?.slice(0, 4) : data.first_air_date?.slice(0, 4);
@@ -1889,28 +1888,6 @@ export async function openItemModal(id, type) {
     updateDownloadTrigger(downloadable, download);
     download.onclick = event => openMovieDownload(downloadable, event.currentTarget);
     const watchBtn = document.getElementById('modalWatchBtn');
-    const colBtn = document.getElementById('modalCollectionBtn');
-    const removeBtn = document.getElementById('modalRemoveBtn');
-    removeBtn.classList.toggle('hidden', !isInCollection);
-    removeBtn.onclick = async () => {
-      removeBtn.disabled = true;
-      unlockScroll();
-      try {
-        await removeFromUserCollection(id, type);
-        const sameTitle = currentModalItem?.id === id && currentModalItem.media_type === type;
-        if (sameTitle && !itemModal.classList.contains('hidden') &&
-            !userCollection.some(item => item.id === id && item.media_type === type)) {
-          removeBtn.classList.add('hidden');
-          await openItemModal(id, type);
-        }
-      } catch {
-        showToast('Could not remove title from collection', 'error');
-      } finally {
-        if (!itemModal.classList.contains('hidden') && document.body.style.position !== 'fixed') lockScroll();
-        removeBtn.disabled = false;
-      }
-    };
-
     const savedProg = watchProgress[String(id)];
     const series = type === 'tv' ? selectEpisodeCheckpoint(savedProg) : null;
     const target = series ? resolveUpNextEpisode(data, savedProg) : null;
@@ -1923,32 +1900,7 @@ export async function openItemModal(id, type) {
       watchBtn.onclick = () => openPlayer(id, type);
     }
 
-    // Collection button: transforms into folder picker after adding
-    if (colBtn) {
-      colBtn.disabled = false;
-      if (isInCollection) {
-        renderModalFolderPicker(colBtn, id, type);
-      } else {
-        colBtn.innerHTML = '<i class="fas fa-plus"></i> Add to Collection';
-        colBtn.className = 'btn btn-secondary';
-        colBtn.removeAttribute('aria-expanded');
-        colBtn.removeAttribute('aria-controls');
-        colBtn.onclick = async () => {
-          try {
-            if (currentModalItem) {
-              await addToUserCollection(currentModalItem, null);
-              if (currentModalItem?.id === id && currentModalItem.media_type === type) {
-                renderModalFolderPicker(colBtn, id, type);
-                removeBtn.classList.toggle('hidden', !userCollection.some(item => item.id === id && item.media_type === type));
-              }
-            }
-          } catch (err) {
-            console.error('[Modal collection btn] Error:', err);
-            showToast('Failed to add to collection', 'error');
-          }
-        };
-      }
-    }
+    renderModalCollectionButton(document.getElementById('modalCollectionBtn'), id, type);
 
     itemModal.classList.remove('hidden');
     lockScroll();
@@ -1993,7 +1945,7 @@ export function initModals() {
 
   // Escape key
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !document.querySelector('dialog[open]')) {
+    if (e.key === 'Escape' && !document.querySelector('dialog[open], #confirmModal:not(.hidden)')) {
       [itemModal, addAccountModal, manageAccountsModal, settingsModal].forEach(modal => {
         closeModal(modal);
       });
@@ -2013,9 +1965,34 @@ function closeModalFolderDropdown(restoreFocus = false) {
   setDisclosure(trigger, document.getElementById('modalFolderDropdown'), false, { restoreFocus });
 }
 
-/* Modal folder picker: transforms the collection button into a folder dropdown */
+function isCurrentModalTitle(id, type) {
+  return currentModalItem?.id === id && currentModalItem.media_type === type &&
+    !itemModal.classList.contains('hidden');
+}
+
+function renderModalCollectionButton(btn, id, type) {
+  btn.disabled = false;
+  if (userCollection.some(item => item.id === id && item.media_type === type)) {
+    renderModalFolderPicker(btn, id, type);
+    return;
+  }
+
+  btn.innerHTML = '<i class="fas fa-plus"></i> Add to Collection';
+  btn.className = 'btn btn-secondary';
+  btn.removeAttribute('aria-expanded');
+  btn.removeAttribute('aria-controls');
+  btn.onclick = async () => {
+    if (!isCurrentModalTitle(id, type)) return;
+    btn.disabled = true;
+    await addToUserCollection(currentModalItem);
+    if (isCurrentModalTitle(id, type)) {
+      renderModalCollectionButton(btn, id, type);
+      btn.focus({ preventScroll: true });
+    }
+  };
+}
+
 function renderModalFolderPicker(btn, id, type) {
-  if (!userCollection.some(c => c.id === id && c.media_type === type)) return;
   const dropdown = document.getElementById('modalFolderDropdown');
   if (!dropdown) return;
 
@@ -2055,7 +2032,27 @@ function renderModalFolderPicker(btn, id, type) {
       });
       return option;
     });
-    dropdown.replaceChildren(...options);
+    const remove = document.createElement('button');
+    remove.type = 'button';
+    remove.className = 'modal-folder-option-btn';
+    remove.innerHTML = '<i class="fas fa-trash-can" aria-hidden="true"></i> Remove from Collection';
+    remove.onclick = async () => {
+      closeModalFolderDropdown();
+      btn.disabled = true;
+      unlockScroll();
+      try {
+        await removeFromUserCollection(id, type);
+      } catch {
+        showToast('Could not remove title from collection', 'error');
+      } finally {
+        if (isCurrentModalTitle(id, type)) {
+          renderModalCollectionButton(btn, id, type);
+          if (document.body.style.position !== 'fixed') lockScroll();
+          btn.focus({ preventScroll: true });
+        }
+      }
+    };
+    dropdown.replaceChildren(...options, remove);
     setDisclosure(btn, dropdown, true);
     const rect = btn.getBoundingClientRect();
     const below = Math.max(0, window.innerHeight - rect.bottom - 14);
@@ -2131,7 +2128,7 @@ async function removeFromUserCollection(id, type) {
   const newCollection = userCollection.filter(c => !(c.id === id && c.media_type === type));
   await saveUserCollection(newCollection);
   setUserCollection(newCollection);
-    await storageRemoveCollection(id, type);
+  await storageRemoveCollection(id, type);
   if (currentTab === 'collection') renderUserCollection();
   showToast(`${item.title} removed from collection`, 'success');
 }

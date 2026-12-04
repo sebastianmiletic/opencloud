@@ -73,7 +73,7 @@ export function showConfirm(title, message) {
     const onCancel = () => { cleanup(); resolve(false); };
     const onKey = (e) => {
       if (e.key === 'Escape') { cleanup(); resolve(false); }
-      if (e.key === 'Enter') { cleanup(); resolve(true); }
+      if (e.key === 'Enter' && !e.target?.closest?.('button')) { cleanup(); resolve(true); }
     };
 
     okBtn?.addEventListener('click', onOk);
@@ -83,6 +83,7 @@ export function showConfirm(title, message) {
 
     modal?.classList.remove('hidden');
     lockScroll();
+    cancelBtn?.focus({ preventScroll: true });
   });
 }
 
