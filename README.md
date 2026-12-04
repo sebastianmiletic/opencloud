@@ -4,8 +4,9 @@
 
 <p align="center"><a href="https://opencloud-web.onrender.com/"><strong>▶ Open OpenCloud on the web</strong></a></p>
 <p align="center"><a href="https://opencloud-web.onrender.com/">opencloud-web.onrender.com</a></p>
+<p align="center"><a href="https://github.com/sebastianmiletic/opencloud/releases/download/firetv-v0.1.17/OpenCloud-FireTV-0.1.17.apk"><strong>Download OpenCloud for Fire TV</strong></a></p>
 
-OpenCloud brings movie and TV discovery, a personal collection, playback progress, and live sports together in one app. Use it on the web or download the Tauri desktop app for macOS, Windows, or Linux.
+OpenCloud brings movie and TV discovery, a personal collection, playback progress, and live sports together in one app. Use it on the web, sideload it on Fire TV, or download the Tauri desktop app for macOS, Windows, or Linux.
 
 ## What’s in OpenCloud
 
@@ -37,26 +38,22 @@ To add a film library on the web app, set `MOVIE_DOWNLOAD_CATALOG_URL` to the pu
 
 ### Fire TV
 
-**Sideload the OpenCloud APK** on Fire OS 7 or newer. The TV app bundles the OpenCloud interface and connects to the hosted service for sign-in, catalog, and playback. Platinum is the movie and TV source in the APK. The remote supports navigation, Back, Play/Pause, and 10-second seeks during supported playback.
-
-Build a test-signed APK with JDK 17 or newer, Android SDK Platform 35, Build Tools 35.0.0, and the project's npm dependencies installed.
-
-```bash
-./scripts/build-fire-tv.sh
-```
+Download the [OpenCloud Fire TV 0.1.17 APK](https://github.com/sebastianmiletic/opencloud/releases/download/firetv-v0.1.17/OpenCloud-FireTV-0.1.17.apk) for Fire OS 7 or newer. This development-signed sideload build bundles the OpenCloud interface and uses the hosted service for sign-in, catalog access, and playback through Platinum.
 
 On the Fire TV, go to **Settings → My Fire TV → Developer Options** and enable **ADB Debugging**. If Developer Options is hidden, select the device name seven times in **About**. Find the IP address under **My Fire TV → About → Network**, then use Android SDK Platform-Tools from a computer on the same network.
 
 ```bash
 adb connect FIRE_TV_IP:5555
 # Accept the debugging prompt on the TV.
-adb install -r "Download Files/OpenCloud-FireTV.apk"
-adb shell am start -n com.opencloud.firetv/.MainActivity
+adb -s FIRE_TV_IP:5555 install -r OpenCloud-FireTV-0.1.17.apk
+adb -s FIRE_TV_IP:5555 shell am start -n com.opencloud.firetv/.MainActivity
 ```
+
+Use the D-pad to browse titles and press Select to open a title. **Watch Now** is focused when the preview opens. During playback, use the on-screen timeline or the remote's seek buttons, Play/Pause to control playback, and Back to exit the player.
 
 [Amazon's Fire TV sideload guide](https://developer.amazon.com/docs/fire-tv/installing-and-running-your-app)
 
-Open the **Internet** app (Amazon Silk) on the Fire TV Stick and go to **[OpenCloud](https://opencloud-web.onrender.com/)**. If Silk presents a desktop layout, use **[OpenCloud for Fire TV](https://opencloud-web.onrender.com/?firetv=1)**. Move the cursor with the directional pad and press Select. Use the arrows beside a shelf to browse it and use the on-screen Back button when leaving a video source.
+To use OpenCloud in Amazon Silk, open [OpenCloud for Fire TV](https://opencloud-web.onrender.com/?firetv=1). To build the APK from source, install the project’s npm dependencies, JDK 17 or newer, Android SDK Platform 35, and Build Tools 35.0.0, then run `./scripts/build-fire-tv.sh`.
 
 ## Screenshots
 
@@ -74,7 +71,9 @@ Open the **Internet** app (Amazon Silk) on the Fire TV Stick and go to **[OpenCl
 
 ![Sign-in card over a gallery of movie posters](docs/screenshots/signin.png)
 
-These screenshots use a demo account and sample fixtures.
+The web screenshots use a demo account and sample fixtures.
+
+![OpenCloud player and timeline on a Fire TV Stick](docs/screenshots/fire-tv.png)
 
 ## How to Download & Install
 
