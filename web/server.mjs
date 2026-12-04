@@ -25,7 +25,8 @@ export function upstreamFor(url, env) {
   if (url.pathname.startsWith('/api/tmdb/')) {
     const route = url.pathname.slice('/api/tmdb'.length);
     // Read-only catalog routes, never arbitrary destinations or account APIs.
-    if (!/^\/(movie|tv|search|discover|trending|genre|collection|person|configuration)(\/[a-zA-Z0-9_-]+)*$/.test(route)) return null;
+    if (!/^\/(movie|tv|search|discover|trending|genre|collection|person|configuration)(\/[a-zA-Z0-9_-]+)*$/.test(route) &&
+        !/^\/watch\/providers\/(regions|movie|tv)$/.test(route)) return null;
     upstream = new URL(`https://api.themoviedb.org/3${route}`);
     headers.Authorization = `Bearer ${env.TMDB_BEARER_TOKEN}`;
   } else if (url.pathname === '/api/omdb') {

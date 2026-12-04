@@ -65,6 +65,9 @@ test('sports proxy uses fixed public routes and never caches playback tokens', a
 test('catalog proxy has fixed destinations and owns authentication parameters', () => {
   const env = { OMDB_API_KEY: 'server-key' };
   assert.equal(upstreamFor(new URL('https://app/api/tmdb/https://evil.test'), env), null);
+  assert.equal(upstreamFor(new URL('https://app/api/tmdb/watch/providers/regions'), env).url.pathname,
+    '/3/watch/providers/regions');
+  assert.equal(upstreamFor(new URL('https://app/api/tmdb/watch/providers/unknown'), env), null);
   const request = upstreamFor(new URL('https://app/api/omdb?apikey=attacker&callback=alert&t=Film'), env);
   assert.equal(request.url.hostname, 'www.omdbapi.com');
   assert.equal(request.url.searchParams.get('apikey'), 'server-key');
