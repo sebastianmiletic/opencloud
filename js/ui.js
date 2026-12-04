@@ -20,7 +20,6 @@ import { backdropTint, renderHeroSlides, setPersonalHeroSlides } from './hero.js
 import { titleArtworkReady } from './title-art.js';
 import { setDisclosure, setAccountMenu } from './accessibility.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, selectEpisodeCheckpoint, episodeProgressKey, isEpisodeComplete, isMovieComplete, isMovieFiledAsWatched, isRecentMovieCheckpoint, hasWatchedMovieMinimum, formatPlaybackTime } from './playback-progress.js';
-import { addFireRailControls } from './fire-tv.js';
 import { initHomeLayout } from './home-layout.js';
 import { rankSearchTitles } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
@@ -366,7 +365,6 @@ function initShelfScrolling() {
       row.setAttribute('aria-labelledby', heading.id);
     }
     row.setAttribute('role', 'region');
-    addFireRailControls(row, heading?.parentElement);
 
     let drag = null;
     let suppressClick = false;

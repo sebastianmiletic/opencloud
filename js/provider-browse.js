@@ -1,4 +1,4 @@
-import { addFireRailControls, fireTV, nativeFireTV } from './fire-tv.js';
+import { nativeFireTV } from './fire-tv.js';
 import { fetchWithAuth } from './api.js';
 import { BASE_URL, IMG_BASE } from './config.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
@@ -273,12 +273,6 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     strip.setAttribute('role', 'region');
     strip.setAttribute('aria-label', label);
     shelf.append(strip);
-    if (fireTV) {
-      const bar = element('div', 'fire-provider-heading');
-      shelf.insertBefore(bar, heading);
-      bar.append(heading);
-      addFireRailControls(strip, bar);
-    }
     return shelf;
   }
 

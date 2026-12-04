@@ -421,7 +421,9 @@ export function initLiveGames() {
     const key = featuredItems.map(match => `${match.id}:${match.phase}`).join('|');
     if (key !== featureKey) {
       featureKey = key;
+      if (fireTV) featureDots.setAttribute('aria-hidden', 'true');
       featureDots.replaceChildren(...featuredItems.map(match => {
+        if (fireTV) return element('span', 'hero-dot');
         const button = element('button', 'hero-dot');
         button.type = 'button';
         button.setAttribute('aria-label', `${match.live ? 'Live' : 'Upcoming'}: ${match.home} vs ${match.away}`);
@@ -434,7 +436,7 @@ export function initLiveGames() {
     [...featureDots.children].forEach((button, index) => {
       const selected = featuredItems[index].id === match.id;
       button.classList.toggle('active', selected);
-      button.setAttribute('aria-pressed', String(selected));
+      if (!fireTV) button.setAttribute('aria-pressed', String(selected));
     });
     const score = matchScore(match);
     applyCompetitionColors(featureArt, match.competition);

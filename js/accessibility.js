@@ -90,8 +90,16 @@ function closeTopLayer() {
 
 const tvRail = '.category-row, .watch-apps-row, .provider-strip, .sports-sport-row';
 const tvNavigation = '.main-header, .provider-navigation';
-const tvScrollControl = '.fire-rail-controls';
 const tvTiles = '.category-card, .up-next-card, .watch-app-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .provider-title-card, .match-tile, .game-search-card';
+
+function focusScrollBehavior() {
+  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+}
+
+function centerFireTarget(rect, behavior) {
+  const offset = (rect.top + rect.bottom - window.innerHeight) / 2;
+  if (Math.abs(offset) > 2) window.scrollTo({ top: window.scrollY + offset, behavior });
+}
 
 function scrollFireTile(element, previous, behavior) {
   const rail = element.closest(tvRail);
@@ -107,15 +115,15 @@ function scrollFireTile(element, previous, behavior) {
     ? previous.closest(tvRail) === rail
     : Math.abs(previous.getBoundingClientRect().top - rect.top) < 12);
   if (!sameRow || rect.top < 0 || rect.bottom > window.innerHeight) {
-    const target = rail?.getBoundingClientRect() || rect;
-    window.scrollTo({ top: window.scrollY + (target.top + target.bottom - window.innerHeight) / 2, behavior });
+    centerFireTarget(rail?.getBoundingClientRect() || rect, behavior);
   }
 }
 
 function focusSpatialTarget(element, tv, previous) {
-  const behavior = matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  const behavior = focusScrollBehavior();
   element.focus({ preventScroll: true });
   if (tv && element.closest(tvNavigation)) return;
+  if (fireTV && element.closest('#heroSection .hero-actions')) return;
   if (fireTV && element.matches(tvTiles) && element.closest('main')) {
     scrollFireTile(element, previous, behavior);
     return;
@@ -155,7 +163,7 @@ function moveSpatially(current, key, tv) {
   const top = window.scrollY < 5;
   const candidates = [...root.querySelectorAll(FOCUSABLE_SELECTOR)]
     .filter(element => element !== current && isVisible(element) && (!tv ||
-      (!element.matches(tvRail) && !element.closest(tvScrollControl) &&
+      (!element.matches(tvRail) &&
        !element.parentElement?.closest('.grid-item[role="button"]'))));
 
   if (tv && !layer && (current === document.body || current.id === 'mainContent')) {
@@ -379,6 +387,12 @@ export function initAccessibility() {
   enhanceElement(document.body);
   observeDialogs();
   document.addEventListener('keydown', handleKeydown, true);
+  if (fireTV) {
+    document.getElementById('heroSection')?.addEventListener('focusin', event => {
+      const actions = event.target.closest('.hero-actions');
+      if (actions) centerFireTarget(actions.getBoundingClientRect(), focusScrollBehavior());
+    });
+  }
 
   const iconLabels = {
     clearSearch: 'Clear search', settingsClose: 'Close settings', updateModalClose: 'Close update',

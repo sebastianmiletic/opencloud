@@ -970,7 +970,7 @@ body {
 }
 
 .hero-dot.active::after,
-.hero-dot:hover::after {
+button.hero-dot:hover::after {
   background: var(--accent);
 }
 
@@ -6306,14 +6306,7 @@ body.device-tv .main-content :is(.category-card, .up-next-card, .watch-app-card,
 }
 body.device-fire-tv .hero-reflection { filter: none; }
 body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
-.fire-provider-heading { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
-.fire-rail-controls { display: inline-flex; gap: .35rem; margin-inline-start: auto; }
-.fire-rail-controls button {
-  display: grid; place-items: center; width: 2.55rem; height: 2.55rem; padding: 0;
-  color: var(--text-primary); background: var(--bg-secondary); border: 1px solid var(--border-hover);
-  border-radius: 50%; cursor: pointer;
-}
-.fire-rail-controls button:is(:hover, :focus-visible) { background: var(--bg-hover); }
+span.hero-dot { cursor: default; pointer-events: none; }
 @media (max-height: 625px) {
   body.device-fire-tv .hero-info p { -webkit-line-clamp: 2; }
   body.device-fire-tv #playerUpNext { bottom: 2.8rem; }

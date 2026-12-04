@@ -5,6 +5,7 @@ import { openPlayer } from './player.js';
 import { addTitleArtwork } from './title-art.js';
 import { formatPlaybackTime } from './playback-progress.js';
 import { escapeAttribute, escapeHtml } from './utils.js';
+import { fireTV } from './fire-tv.js';
 
 let transitionTimer = null;
 const HERO_TRANSITION_MS = 400;
@@ -133,18 +134,15 @@ export function renderHeroSlides(preferFirst = false) {
   slideElements = slidesContainer.querySelectorAll('.hero-slide');
   setCurrentHeroIndex(currentIndex);
 
-  dotsContainer.innerHTML = items.map((_, i) =>
-    `<button class="hero-dot" type="button" aria-label="Show featured title ${i + 1} of ${count}" data-index="${i}"></button>`
+  if (fireTV) dotsContainer.setAttribute('aria-hidden', 'true');
+  dotsContainer.innerHTML = items.map((_, i) => fireTV
+    ? '<span class="hero-dot"></span>'
+    : `<button class="hero-dot" type="button" aria-label="Show featured title ${i + 1} of ${count}"></button>`
   ).join('');
   dotElements = dotsContainer.querySelectorAll('.hero-dot');
   updateSlideAccess(currentIndex);
 
-  dotElements.forEach(dot => {
-    dot.addEventListener('click', () => {
-      const idx = parseInt(dot.dataset.index);
-      goToSlide(idx);
-    });
-  });
+  if (!fireTV) dotElements.forEach((dot, index) => dot.addEventListener('click', () => goToSlide(index)));
 
   slideElements.forEach((slide, i) => {
     const item = items[i];
@@ -292,8 +290,14 @@ function goToSlide(index) {
   slideElements.forEach(slide => slide.classList.remove('is-entering', 'is-leaving'));
   const previous = slideElements[currentHeroIndex];
   const next = slideElements[index];
-  if (previous?.contains(document.activeElement)) dotElements[index]?.focus({ preventScroll: true });
+  const moveFocus = previous?.contains(document.activeElement);
   updateSlideAccess(index);
+  if (moveFocus) {
+    const target = fireTV
+      ? next.querySelector('.hero-watch-btn')
+      : dotElements[index];
+    target?.focus({ preventScroll: true });
+  }
   setCurrentHeroIndex(index);
 
   if (previous && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -320,6 +324,6 @@ function updateSlideAccess(activeIndex) {
   });
   dotElements.forEach((dot, i) => {
     dot.classList.toggle('active', i === activeIndex);
-    dot.setAttribute('aria-pressed', String(i === activeIndex));
+    if (!fireTV) dot.setAttribute('aria-pressed', String(i === activeIndex));
   });
 }
