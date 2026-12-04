@@ -93,6 +93,7 @@ function closeTopLayer() {
 const tvRail = '.category-row, .watch-apps-row, .provider-strip, .sports-sport-row';
 const tvNavigation = '.main-header, .provider-navigation';
 const tvTiles = '.category-card, .up-next-card, .watch-app-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .provider-title-card, .match-tile, .game-search-card';
+let shelfCenterFrame;
 
 function focusScrollBehavior() {
   return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
@@ -101,6 +102,17 @@ function focusScrollBehavior() {
 function centerFireTarget(rect, behavior) {
   const offset = (rect.top + rect.bottom - window.innerHeight) / 2;
   if (Math.abs(offset) > 2) window.scrollTo({ top: window.scrollY + offset, behavior });
+}
+
+function centerFireShelf(element, rail, behavior) {
+  cancelAnimationFrame(shelfCenterFrame);
+  const center = () => {
+    const active = document.activeElement;
+    if (active !== element && (!rail || !rail.contains(active))) return;
+    centerFireTarget((rail || element).getBoundingClientRect(), behavior);
+  };
+  if (behavior === 'instant') center();
+  else shelfCenterFrame = requestAnimationFrame(center);
 }
 
 function scrollFireTile(element, previous, behavior) {
@@ -117,7 +129,7 @@ function scrollFireTile(element, previous, behavior) {
     ? previous.closest(tvRail) === rail
     : Math.abs(previous.getBoundingClientRect().top - rect.top) < 12);
   if (!sameRow || rect.top < 0 || rect.bottom > window.innerHeight) {
-    centerFireTarget(rail?.getBoundingClientRect() || rect, behavior);
+    centerFireShelf(element, rail, behavior);
   }
 }
 
@@ -158,13 +170,17 @@ function adjacentFireShelf(rail, direction, originX) {
     if (!bounds) continue;
     let nearest = null;
     let distance = Infinity;
+    let fullyVisible = false;
     for (const tile of nextRail.querySelectorAll(tvTiles)) {
       const rect = visibleRect(tile);
       if (!rect || rect.right <= bounds.left + 4 || rect.left >= bounds.right - 4) continue;
+      const contained = rect.left >= bounds.left + 7 && rect.right <= bounds.right - 7;
+      if (fullyVisible && !contained) continue;
       const offset = Math.abs((rect.left + rect.right) / 2 - originX);
-      if (offset < distance) {
+      if ((contained && !fullyVisible) || offset < distance) {
         nearest = tile;
         distance = offset;
+        fullyVisible = contained;
       }
     }
     if (nearest) return nearest;

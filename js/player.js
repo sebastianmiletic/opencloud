@@ -1294,9 +1294,11 @@ function getPlayerSrc(providerKey = _currentProviderKey) {
     ? getProviderUrlFor(providerKey, 'movie', p.id)
     : getProviderUrlFor(providerKey, 'tv', p.id, p.season, p.episode);
   if (!isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
-  if (nativeFireTV && p.type === 'tv' && providerKey === 'platinum') {
+  if (nativeFireTV && providerKey === 'platinum') {
     const url = new URL(raw);
-    url.searchParams.set('autonext', 'false');
+    url.searchParams.set('controls', 'false');
+    url.searchParams.set('color', '#f4f4f4');
+    if (p.type === 'tv') url.searchParams.set('autonext', 'false');
     raw = url.toString();
   }
   if (!_autoplayNextEpisode) return raw;

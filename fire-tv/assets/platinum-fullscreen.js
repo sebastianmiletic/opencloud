@@ -41,6 +41,13 @@
   }, true);
 
   document.addEventListener('fullscreenchange', () => {
-    if (button) button.hidden = Boolean(document.fullscreenElement);
+    const fullscreen = document.fullscreenElement;
+    if (button) button.hidden = Boolean(fullscreen);
+    if (fullscreen !== video || document.getElementById('opencloud-tv-controls-style')) return;
+    const style = document.createElement('style');
+    style.id = 'opencloud-tv-controls-style';
+    style.textContent = 'video:fullscreen::-webkit-media-controls { display:none !important; }';
+    document.head.append(style);
+    video.controls = false;
   });
 })();

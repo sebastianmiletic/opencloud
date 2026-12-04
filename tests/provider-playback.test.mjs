@@ -221,6 +221,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
 test('APK media keys control only the current trusted Platinum frame', async () => {
   const storage = await storageHarness(localHarness(), 'account-a');
   const h = playerHarness(storage, movie, 'platinum', true);
+  assert.equal(new URL(h.context.getPlayerSrc()).searchParams.get('controls'), 'false');
   const press = key => h.context.handleNativePlaybackKey({ key, preventDefault() {} });
   press('MediaPlayPause');
   assert.equal(h.commands.at(-1).data.command, 'getPaused');

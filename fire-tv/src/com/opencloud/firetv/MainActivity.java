@@ -43,6 +43,8 @@ import org.json.JSONException;
 public final class MainActivity extends Activity {
     private static final String HOST = "opencloud-web.onrender.com";
     private static final String HOME = "https://" + HOST + "/?firetv=1";
+    private static final int PLAYER_BACKGROUND = 0xff08090b;
+    private static final int PLAYER_TEXT = 0xfff4f4f4;
     private WebView browser;
     private FrameLayout root;
     private View fullscreen;
@@ -252,18 +254,23 @@ public final class MainActivity extends Activity {
         return shape;
     }
 
+    private GradientDrawable focusBackground() {
+        GradientDrawable shape = controlBackground(0xff202123);
+        shape.setStroke(dp(2), PLAYER_TEXT);
+        return shape;
+    }
+
     private Button playbackAction(String label, Runnable action) {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
         button.setTextSize(14);
-        button.setTextColor(new ColorStateList(new int[][] {
-            new int[] { android.R.attr.state_focused }, new int[0]
-        }, new int[] { 0xff11151e, 0xfff2f5fc }));
+        button.setTextColor(PLAYER_TEXT);
         StateListDrawable background = new StateListDrawable();
-        background.addState(new int[] { android.R.attr.state_focused }, controlBackground(0xffe7effc));
-        background.addState(new int[0], controlBackground(0xff202735));
+        background.addState(new int[] { android.R.attr.state_focused }, focusBackground());
+        background.addState(new int[0], controlBackground(0x00000000));
         button.setBackground(background);
+        button.setStateListAnimator(null);
         button.setPadding(dp(14), 0, dp(14), 0);
         button.setMinimumWidth(0);
         button.setMinWidth(0);
@@ -278,14 +285,14 @@ public final class MainActivity extends Activity {
         playbackBar = new LinearLayout(this);
         playbackBar.setGravity(Gravity.CENTER_VERTICAL);
         playbackBar.setPadding(dp(14), 0, dp(16), 0);
-        playbackBar.setBackgroundColor(0xff10151d);
-        playbackAction("Back", this::onBackPressed);
+        playbackBar.setBackgroundColor(PLAYER_BACKGROUND);
+        playbackAction("‹  Back", this::onBackPressed);
 
         TextView label = new TextView(this);
         label.setText(episode.isEmpty() ? title : title + " · " + episode);
         label.setTextSize(15);
         label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        label.setTextColor(0xfff2f5fc);
+        label.setTextColor(PLAYER_TEXT);
         label.setSingleLine();
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setPadding(dp(14), 0, dp(10), 0);
@@ -305,14 +312,18 @@ public final class MainActivity extends Activity {
         timelineBar = new LinearLayout(this);
         timelineBar.setGravity(Gravity.CENTER_VERTICAL);
         timelineBar.setPadding(dp(18), 0, dp(18), 0);
-        timelineBar.setBackgroundColor(0xff10151d);
+        timelineBar.setBackgroundColor(PLAYER_BACKGROUND);
         timeline = new SeekBar(this);
         timeline.setContentDescription("Playback timeline. Left and right to seek.");
         timeline.setMax(1000);
         timeline.setKeyProgressIncrement(5);
         timeline.setFocusable(true);
+        timeline.setProgressTintList(ColorStateList.valueOf(PLAYER_TEXT));
+        timeline.setProgressBackgroundTintList(ColorStateList.valueOf(0xff48494c));
+        timeline.setThumbTintList(ColorStateList.valueOf(PLAYER_TEXT));
+        timeline.setSplitTrack(false);
         timeline.setOnFocusChangeListener((view, focused) -> view.setBackground(
-            focused ? controlBackground(0xff273143) : null));
+            focused ? focusBackground() : null));
         timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             @Override public void onStartTrackingTouch(SeekBar bar) {}
             @Override public void onStopTrackingTouch(SeekBar bar) {}
@@ -328,7 +339,7 @@ public final class MainActivity extends Activity {
         timelineBar.addView(timeline, new LinearLayout.LayoutParams(0, dp(34), 1));
         playbackTime = new TextView(this);
         playbackTime.setTextSize(13);
-        playbackTime.setTextColor(0xfff2f5fc);
+        playbackTime.setTextColor(PLAYER_TEXT);
         playbackTime.setPadding(dp(12), 0, 0, 0);
         timelineBar.addView(playbackTime);
         showTime(0);
