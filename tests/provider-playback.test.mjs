@@ -165,7 +165,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
     console, ...adapters, ...playback, URL, Date, Number, String, Object, Math, performance,
     nativeFireTV, fireRemoteAction, nativeToggleRequestedAt: null,
     playerState: { ...state, tmdbData: { title: 'Series', 1: 10 } },
-    playerFrame: frame, playerFrameStatus: null, playerOverlay: { classList: { contains: x => classes.has(x),
+    playerFrame: frame, playerFrameStatus: null, playerOverlay: { dataset: {}, classList: { contains: x => classes.has(x),
       add: x => classes.add(x), remove: x => classes.delete(x) } },
     _browserProgress: {}, _currentProviderKey: key, _playerFrameSessionToken: 1, _providerSwitchToken: 1,
     _metadataRequestId: 1, _isPlayerFullscreen: false, _activePlaybackFrameId: null,
@@ -231,6 +231,8 @@ test('APK media keys control only the current trusted Platinum frame', async () 
   h.send(response);
   assert.equal(h.commands.at(-1).data.command, 'pause');
   h.send({ type: 'cinesrc:timeupdate', currentTime: 5, duration: 7200 });
+  assert.equal(h.context.playerOverlay.dataset.playbackTime, '5');
+  assert.equal(h.context.playerOverlay.dataset.playbackDuration, '7200');
   press('MediaRewind');
   assert.equal(h.commands.at(-1).data.command, 'seek');
   assert.equal(h.commands.at(-1).data.args[0], 0);

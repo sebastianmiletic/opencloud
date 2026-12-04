@@ -12,6 +12,7 @@ import android.media.session.MediaSession;
 import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -26,6 +27,7 @@ import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
@@ -45,12 +47,19 @@ public final class MainActivity extends Activity {
     private FrameLayout root;
     private View fullscreen;
     private LinearLayout playbackBar;
+    private LinearLayout timelineBar;
+    private SeekBar timeline;
+    private TextView playbackTime;
+    private Button togglePlaybackButton;
+    private double playbackDuration;
+    private long seekPendingUntil;
     private Button expandPlaybackButton;
     private boolean expandedPlayback;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private final FullscreenClient fullscreenClient = new FullscreenClient();
     private MediaSession mediaSession;
     private boolean backPending;
+    private final Runnable updateTimeline = this::refreshTimeline;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -74,6 +83,14 @@ public final class MainActivity extends Activity {
         browser.setWebViewClient(new AppNavigation());
         browser.setWebChromeClient(fullscreenClient);
         preparePlatinumFullscreen();
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(browser, "OpenCloudTvPlayback",
+                Collections.singleton("https://" + HOST), (view, message, origin, mainFrame, reply) -> {
+                    if (mainFrame && firstParty(origin) && "ready".equals(message.getData())) {
+                        activatePreparedVideo();
+                    }
+                });
+        }
 
         mediaSession = new MediaSession(this, "OpenCloud");
         mediaSession.setCallback(new MediaSession.Callback() {
@@ -109,6 +126,15 @@ public final class MainActivity extends Activity {
     private static boolean firstParty(Uri uri) {
         return uri != null && "https".equals(uri.getScheme()) && HOST.equals(uri.getHost())
             && (uri.getPort() == -1 || uri.getPort() == 443) && uri.getUserInfo() == null;
+    }
+
+    private void activatePreparedVideo() {
+        browser.evaluateJavascript("Boolean(document.querySelector('#playerOverlay:not(.hidden):not(.closing)[data-active-provider=platinum] #playerFrame')===document.activeElement)", ready -> {
+            if (!"true".equals(ready) || fullscreen != null || !hasWindowFocus()) return;
+            long now = SystemClock.uptimeMillis();
+            browser.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+            browser.dispatchKeyEvent(new KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_DPAD_CENTER, 0));
+        });
     }
 
     private static boolean externalDestination(Uri uri) {
@@ -194,7 +220,15 @@ public final class MainActivity extends Activity {
             if (fullscreen == null) return;
             root.removeView(fullscreen);
             if (playbackBar != null) root.removeView(playbackBar);
+            if (timelineBar != null) root.removeView(timelineBar);
+            root.removeCallbacks(updateTimeline);
             playbackBar = null;
+            timelineBar = null;
+            timeline = null;
+            playbackTime = null;
+            togglePlaybackButton = null;
+            playbackDuration = 0;
+            seekPendingUntil = 0;
             expandPlaybackButton = null;
             expandedPlayback = false;
             fullscreen = null;
@@ -245,7 +279,7 @@ public final class MainActivity extends Activity {
         playbackBar.setGravity(Gravity.CENTER_VERTICAL);
         playbackBar.setPadding(dp(14), 0, dp(16), 0);
         playbackBar.setBackgroundColor(0xff10151d);
-        Button back = playbackAction("Back", this::onBackPressed);
+        playbackAction("Back", this::onBackPressed);
 
         TextView label = new TextView(this);
         label.setText(episode.isEmpty() ? title : title + " · " + episode);
@@ -257,12 +291,79 @@ public final class MainActivity extends Activity {
         label.setPadding(dp(14), 0, dp(10), 0);
         playbackBar.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
         playbackAction("−10s", () -> sendRemote("MediaRewind", 227));
-        playbackAction("Play / Pause", () -> sendRemote("MediaPlayPause", 179));
+        togglePlaybackButton = playbackAction("Pause", () -> sendRemote("MediaPlayPause", 179));
         playbackAction("+10s", () -> sendRemote("MediaFastForward", 228));
         expandPlaybackButton = playbackAction("Fullscreen", () -> setExpandedPlayback(true));
         root.addView(playbackBar, new FrameLayout.LayoutParams(-1, dp(46), Gravity.TOP));
+        showTimeline();
         setExpandedPlayback(false);
-        back.requestFocus();
+        togglePlaybackButton.requestFocus();
+        refreshTimeline();
+    }
+
+    private void showTimeline() {
+        timelineBar = new LinearLayout(this);
+        timelineBar.setGravity(Gravity.CENTER_VERTICAL);
+        timelineBar.setPadding(dp(18), 0, dp(18), 0);
+        timelineBar.setBackgroundColor(0xff10151d);
+        timeline = new SeekBar(this);
+        timeline.setContentDescription("Playback timeline. Left and right to seek.");
+        timeline.setMax(1000);
+        timeline.setKeyProgressIncrement(5);
+        timeline.setFocusable(true);
+        timeline.setOnFocusChangeListener((view, focused) -> view.setBackground(
+            focused ? controlBackground(0xff273143) : null));
+        timeline.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override public void onStartTrackingTouch(SeekBar bar) {}
+            @Override public void onStopTrackingTouch(SeekBar bar) {}
+            @Override public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                if (!fromUser || playbackDuration <= 0) return;
+                double seconds = playbackDuration * progress / bar.getMax();
+                seekPendingUntil = SystemClock.uptimeMillis() + 1800;
+                showTime(seconds);
+                browser.evaluateJavascript("(function(){const player=document.querySelector('#playerOverlay:not(.hidden)[data-active-provider=platinum]');" +
+                    "if(player)player.dispatchEvent(new CustomEvent('opencloud:fire-seek',{detail:" + seconds + "}));})()", null);
+            }
+        });
+        timelineBar.addView(timeline, new LinearLayout.LayoutParams(0, dp(34), 1));
+        playbackTime = new TextView(this);
+        playbackTime.setTextSize(13);
+        playbackTime.setTextColor(0xfff2f5fc);
+        playbackTime.setPadding(dp(12), 0, 0, 0);
+        timelineBar.addView(playbackTime);
+        showTime(0);
+        root.addView(timelineBar, new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM));
+    }
+
+    private String formatTime(double value) {
+        long time = (long)Math.max(0, value);
+        return time < 3600 ? String.format(Locale.ROOT, "%d:%02d", time / 60, time % 60)
+            : String.format(Locale.ROOT, "%d:%02d:%02d", time / 3600, time / 60 % 60, time % 60);
+    }
+
+    private void showTime(double time) {
+        playbackTime.setText(formatTime(time) + " / " + formatTime(playbackDuration));
+    }
+
+    private void refreshTimeline() {
+        if (timeline == null || browser == null) return;
+        browser.evaluateJavascript("(function(){const p=document.querySelector('#playerOverlay:not(.hidden)[data-active-provider=platinum]');" +
+            "return p?[Number(p.dataset.playbackTime)||0,Number(p.dataset.playbackDuration)||0,p.dataset.playbackPaused==='true']:null;})()", result -> {
+                if (timeline == null || result == null || "null".equals(result)) return;
+                try {
+                    JSONArray state = new JSONArray(result);
+                    double seconds = state.optDouble(0, 0);
+                    playbackDuration = state.optDouble(1, 0);
+                    if (playbackDuration > 0 && SystemClock.uptimeMillis() >= seekPendingUntil) {
+                        timeline.setKeyProgressIncrement(Math.max(1, (int)Math.round(10000 / playbackDuration)));
+                        timeline.setProgress((int)Math.round(1000 * seconds / playbackDuration));
+                        showTime(seconds);
+                    }
+                    String label = state.optBoolean(2) ? "Play" : "Pause";
+                    if (!label.contentEquals(togglePlaybackButton.getText())) togglePlaybackButton.setText(label);
+                } catch (JSONException ignored) {}
+            });
+        root.postDelayed(updateTimeline, 600);
     }
 
     private void setExpandedPlayback(boolean expanded) {
@@ -270,8 +371,10 @@ public final class MainActivity extends Activity {
         expandedPlayback = expanded;
         FrameLayout.LayoutParams videoLayout = new FrameLayout.LayoutParams(-1, -1);
         videoLayout.topMargin = expanded ? 0 : dp(46);
+        videoLayout.bottomMargin = expanded ? 0 : dp(40);
         fullscreen.setLayoutParams(videoLayout);
         playbackBar.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        timelineBar.setVisibility(expanded ? View.GONE : View.VISIBLE);
         if (expanded) fullscreen.requestFocus();
         else expandPlaybackButton.requestFocus();
     }
@@ -305,13 +408,26 @@ public final class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
-        if (fullscreen != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+        int keyCode = event.getKeyCode();
+        if (fullscreen != null && keyCode == KeyEvent.KEYCODE_BACK) {
             if (event.getAction() == KeyEvent.ACTION_UP) onBackPressed();
+            return true;
+        }
+        if (timeline != null && (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
+            if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+                if (expandedPlayback) setExpandedPlayback(false);
+                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) timeline.requestFocus();
+                else togglePlaybackButton.requestFocus();
+            }
+            return true;
+        }
+        if (timeline != null && expandedPlayback && keyCode == KeyEvent.KEYCODE_DPAD_CENTER) {
+            if (event.getAction() == KeyEvent.ACTION_UP) sendRemote("MediaPlayPause", 179);
             return true;
         }
         String key;
         int code = 0;
-        switch (event.getKeyCode()) {
+        switch (keyCode) {
             case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE: key = "MediaPlayPause"; code = 179; break;
             case KeyEvent.KEYCODE_MEDIA_PLAY: key = "MediaPlay"; break;
             case KeyEvent.KEYCODE_MEDIA_PAUSE: key = "MediaPause"; break;

@@ -401,7 +401,9 @@ function observeDialogs() {
       if (!element.classList.contains('hidden') && !dialogOrigins.has(element)) {
         dialogOrigins.set(element, document.activeElement);
         requestAnimationFrame(() => {
-          if (isVisible(element) && !element.contains(document.activeElement)) element.querySelector(FOCUSABLE_SELECTOR)?.focus();
+          if (!isVisible(element) || element.contains(document.activeElement)) return;
+          const watch = fireTV && element.id === 'itemModal' && element.querySelector('#modalWatchBtn:not([disabled])');
+          (watch || element.querySelector(FOCUSABLE_SELECTOR))?.focus();
         });
       } else if (element.classList.contains('hidden') && dialogOrigins.has(element)) {
         const origin = dialogOrigins.get(element);

@@ -8,10 +8,8 @@
     if (!button) {
       button = document.createElement('button');
       button.type = 'button';
-      button.textContent = 'Play video';
-      button.style.cssText = 'position:fixed;inset:0;margin:auto;width:max-content;height:max-content;' +
-        'z-index:2147483647;padding:18px 30px;border:0;border-radius:40px;font:600 21px sans-serif;' +
-        'background:#f2f6fc;color:#10151d;outline:3px solid #a8d9ff;outline-offset:5px';
+      button.setAttribute('aria-label', 'Start playback');
+      button.style.cssText = 'position:fixed;left:50%;top:50%;width:2px;height:2px;opacity:0;pointer-events:none';
       button.addEventListener('click', async () => {
         try {
           await video.requestFullscreen();
@@ -34,6 +32,7 @@
     if (!document.fullscreenElement) {
       video.pause();
       showFullscreenAction();
+      window.parent.postMessage('opencloud:fire-video-ready', 'https://opencloud-web.onrender.com');
     }
   }, true);
 

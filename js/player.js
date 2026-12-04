@@ -891,6 +891,11 @@ function handleBrowserProviderMessage(event) {
   }
   if (!persistPlaybackSample(detail, forceCloud, forceCloud || ['seeked', 'checkpoint'].includes(eventName))) return;
   _browserProgress = { ...sample };
+  if (nativeFireTV) {
+    playerOverlay.dataset.playbackTime = String(sample.seconds);
+    playerOverlay.dataset.playbackDuration = String(sample.durationSeconds);
+    if (['pause', 'playing', 'ended'].includes(eventName)) playerOverlay.dataset.playbackPaused = String(eventName !== 'playing');
+  }
   if (playerOverlay.classList.contains('closing')) return;
   _playbackSignalsActive = true;
   stopProviderHealthProbes();
@@ -1135,6 +1140,21 @@ function togglePlayerFullscreen() {
 }
 
 export function initPlayer() {
+  if (nativeFireTV) {
+    window.addEventListener('message', event => {
+      if (event.origin !== 'https://cinesrc.st' || event.source !== playerFrame?.contentWindow ||
+          event.data !== 'opencloud:fire-video-ready' || _currentProviderKey !== 'platinum' ||
+          playerOverlay?.classList.contains('hidden') || playerOverlay?.classList.contains('closing')) return;
+      window.OpenCloudTvPlayback?.postMessage('ready');
+    });
+    playerOverlay?.addEventListener('opencloud:fire-seek', event => {
+      const position = event.detail;
+      if (_currentProviderKey === 'platinum' && !playerOverlay.classList.contains('hidden') &&
+          Number.isFinite(position) && position >= 0 && position <= _browserProgress.durationSeconds) {
+        sendPlatinumCommand('seek', [position]);
+      }
+    });
+  }
   playerUpNextPlay?.addEventListener('click', playPromptedNextEpisode);
   playerUpNextDismiss?.addEventListener('click', () => {
     _dismissedNextEpisodeKey = playbackContextKey();
@@ -1346,6 +1366,11 @@ function loadPlayerIframe() {
   showPlayerFrameLoading(providerKey);
   const playerSrc = getPlayerSrc(providerKey);
   playerOverlay.dataset.activeProvider = providerKey;
+  if (nativeFireTV) {
+    delete playerOverlay.dataset.playbackTime;
+    delete playerOverlay.dataset.playbackDuration;
+    delete playerOverlay.dataset.playbackPaused;
+  }
   warmProviderConnections(providerKey);
   preconnectProvider(playerSrc);
   if (getSettings().autoProviderFailover === true) {
