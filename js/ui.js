@@ -1672,7 +1672,8 @@ export async function loadContinueWatching() {
     </button><button type="button" class="resume-remove" hidden aria-label="${escapeAttribute(`Remove ${title} from Continue Watching`)}"></button></div>`;
   }).join('');
   container.querySelectorAll('.up-next-card').forEach(card => {
-    card.addEventListener('click', () => openPlayer(Number(card.dataset.id), card.dataset.type));
+    card.addEventListener('click', () => openPlayer(Number(card.dataset.id), card.dataset.type,
+      Number(card.dataset.season) || undefined, Number(card.dataset.episode) || undefined));
   });
 }
 
@@ -1897,7 +1898,7 @@ export async function openItemModal(id, type) {
       const action = target ? `${seconds > 0 ? 'Resume' : 'Play'} S${target.season} E${target.episode}`
         : seconds > 0 ? 'Resume Movie' : 'Watch Now';
       watchBtn.innerHTML = `<i class="fas fa-play" aria-hidden="true"></i> ${action}`;
-      watchBtn.onclick = () => openPlayer(id, type);
+      watchBtn.onclick = () => openPlayer(id, type, target?.season, target?.episode);
     }
 
     renderModalCollectionButton(document.getElementById('modalCollectionBtn'), id, type);

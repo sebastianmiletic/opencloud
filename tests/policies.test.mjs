@@ -511,3 +511,27 @@ test('a legacy end position advances to meaningful adjacent playback but ignores
   row.episodes.s1e5.watchedRanges = [[0, 900]];
   assert.equal(resolveUpNextEpisode(show, row).episode, 5);
 });
+
+test('a later verified finish repairs Continue Watching without completing earlier partial episodes', () => {
+  const show = { seasons: [{ season_number: 3, episode_count: 8 }] };
+  const current = { season: 3, episode: 5, episodes: {
+    resumeStart: { season: 3, episode: 5 },
+    s3e5: { playbackSeconds: 2999, durationSeconds: 3286, completed: false, eventName: 'checkpoint',
+      watchedRanges: [[2991, 2999]], updated_at: '2026-12-02T12:00:00Z' },
+    s3e6: { playbackSeconds: 2582, durationSeconds: 3857, completed: false,
+      watchedRanges: [[2492, 2582]], updated_at: '2026-12-03T12:00:00Z' },
+    s3e7: { playbackSeconds: 3872, durationSeconds: 4068, completed: true, eventName: 'timeupdate',
+      watchedRanges: [[100, 3872]], updated_at: '2026-12-04T12:00:00Z' },
+    s3e8: { playbackSeconds: 84.125, durationSeconds: 4000, watchedRanges: [[0, 84.125]] }
+  } };
+  assert.deepEqual(resolveUpNextEpisode(show, current), { season: 3, episode: 8, advanced: true });
+  assert.equal(current.episodes.s3e5.completed, false);
+  assert.equal(current.episodes.s3e6.completed, false);
+
+  const later = current.episodes.s3e7;
+  current.episodes.s3e7 = { ...later, eventName: 'seeked', watchedRanges: [[0, 15]], completed: false };
+  assert.deepEqual(resolveUpNextEpisode(show, current), { season: 3, episode: 5, advanced: false });
+  current.episodes.s3e7 = later;
+  current.episodes.s3e5.updated_at = '2026-12-05T12:00:00Z';
+  assert.deepEqual(resolveUpNextEpisode(show, current), { season: 3, episode: 5, advanced: false });
+});

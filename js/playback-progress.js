@@ -278,8 +278,16 @@ export function selectEpisodeCheckpoint(progress) {
     }
   }
   const recordedIncomplete = selected?.watchedRanges?.length && !hasWatchedTwoThirds(selected);
-  if (!recordedIncomplete && laterFinished && (laterFinished.season > season ||
-      (laterFinished.season === season && laterFinished.episode > episode))) return laterFinished;
+  if (laterFinished && (laterFinished.season > season ||
+      (laterFinished.season === season && laterFinished.episode > episode))) {
+    // Finishing a later episode is stronger evidence of the viewing position
+    // than an older partial checkpoint. A brief open or seek cannot qualify.
+    const finishedAt = Date.parse(laterFinished.updated_at);
+    const selectedAt = Date.parse(selected?.updated_at);
+    const newerVerifiedCompletion = hasWatchedTwoThirds(laterFinished) &&
+      Number.isFinite(finishedAt) && (!Number.isFinite(selectedAt) || finishedAt > selectedAt);
+    if (!recordedIncomplete || newerVerifiedCompletion) return laterFinished;
+  }
   return {
     ...(season === Number(progress.season) && episode === Number(progress.episode) ? progress : {}),
     ...selected, season, episode

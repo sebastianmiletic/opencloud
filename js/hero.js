@@ -191,7 +191,7 @@ export function renderHeroSlides(preferFirst = false) {
     if (watchBtn) {
       watchBtn.addEventListener('click', (e) => {
         e.stopPropagation();
-        openPlayer(item.id, item.media_type || 'movie');
+        openPlayer(item.id, item.media_type || 'movie', item.resume?.next?.season, item.resume?.next?.episode);
       });
     }
     if (colBtn) {
