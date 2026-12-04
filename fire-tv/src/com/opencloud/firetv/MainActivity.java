@@ -18,7 +18,13 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.FrameLayout;
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
 import java.util.Locale;
 
 public final class MainActivity extends Activity {
@@ -53,6 +59,7 @@ public final class MainActivity extends Activity {
         CookieManager.getInstance().setAcceptThirdPartyCookies(browser, true);
         browser.setWebViewClient(new AppNavigation());
         browser.setWebChromeClient(fullscreenClient);
+        preparePlatinumFullscreen();
 
         mediaSession = new MediaSession(this, "OpenCloud");
         mediaSession.setCallback(new MediaSession.Callback() {
@@ -68,6 +75,21 @@ public final class MainActivity extends Activity {
 
         browser.loadUrl(HOME);
         browser.requestFocus();
+    }
+
+    private void preparePlatinumFullscreen() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        try (InputStream source = getAssets().open("platinum-fullscreen.js");
+             ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
+            byte[] buffer = new byte[4096];
+            int count;
+            while ((count = source.read(buffer)) != -1) bytes.write(buffer, 0, count);
+            WebViewCompat.addDocumentStartJavaScript(browser,
+                new String(bytes.toByteArray(), StandardCharsets.UTF_8),
+                Collections.singleton("https://cinesrc.st"));
+        } catch (IOException | UnsupportedOperationException error) {
+            android.util.Log.w("OpenCloud", "Could not set up fullscreen playback", error);
+        }
     }
 
     private static boolean firstParty(Uri uri) {
@@ -184,6 +206,10 @@ public final class MainActivity extends Activity {
     }
 
     @Override public boolean dispatchKeyEvent(KeyEvent event) {
+        if (fullscreen != null && event.getKeyCode() == KeyEvent.KEYCODE_BACK) {
+            if (event.getAction() == KeyEvent.ACTION_UP) onBackPressed();
+            return true;
+        }
         String key;
         int code = 0;
         switch (event.getKeyCode()) {
@@ -201,6 +227,11 @@ public final class MainActivity extends Activity {
     @Override public void onBackPressed() {
         if (fullscreen != null) {
             fullscreenClient.onHideCustomView();
+            browser.post(() -> {
+                if (browser != null && browser.getUrl() != null && firstParty(Uri.parse(browser.getUrl()))) {
+                    browser.evaluateJavascript("(function(){const back=document.querySelector('#playerOverlay:not(.hidden) #playerBackBtn');if(back)back.click();})()", null);
+                }
+            });
         } else if (!backPending) {
             backPending = true;
             sendRemote("BrowserBack", 4, handled -> {

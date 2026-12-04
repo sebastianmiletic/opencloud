@@ -11,8 +11,6 @@ const FOCUSABLE_SELECTOR = [
   'textarea:not([disabled])', 'summary', '[role="button"]', '[tabindex]:not([tabindex="-1"])'
 ].join(',');
 
-let lastFocusedBeforeDialog = null;
-
 function isVisible(element) {
   if (!element || element.closest('.hidden,[hidden],[aria-hidden="true"],[inert]')) return false;
   const rect = element.getBoundingClientRect();
@@ -90,20 +88,65 @@ function closeTopLayer() {
   return false;
 }
 
-function moveSpatially(current, key) {
+const tvRail = '.category-row, .watch-apps-row, .provider-strip, .sports-sport-row';
+const tvNavigation = '.main-header, .provider-navigation';
+const tvScrollControl = '.fire-rail-controls';
+
+function focusSpatialTarget(element, tv) {
+  element.focus({ preventScroll: true });
+  if (tv && element.closest(tvNavigation)) return;
+  element.scrollIntoView({
+    block: 'nearest', inline: 'nearest',
+    behavior: tv || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth'
+  });
+}
+
+function moveSpatially(current, key, tv) {
   const currentRect = current.getBoundingClientRect();
   const originX = currentRect.left + currentRect.width / 2;
   const originY = currentRect.top + currentRect.height / 2;
   const menu = document.getElementById('playerProviderMenu');
   const dropdown = document.getElementById('recommendationOptions');
-  const root = [menu, dropdown].find(panel => isVisible(panel) && panel.contains(current)) || activeDialog() || document;
+  const folder = document.getElementById('modalFolderDropdown');
+  const account = document.getElementById('accountDropdown');
+  const layer = [menu, dropdown, folder, account].find(panel => isVisible(panel) && panel.contains(current)) || activeDialog();
+  const root = layer || document;
+  const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
+  const forward = key === 'ArrowRight' || key === 'ArrowDown';
+  const rail = tv && current.closest(tvRail);
+  const nav = tv && !layer && current.closest(tvNavigation);
+  const top = window.scrollY < 5;
   const candidates = [...root.querySelectorAll(FOCUSABLE_SELECTOR)]
-    .filter(element => element !== current && isVisible(element));
+    .filter(element => element !== current && isVisible(element) && (!tv ||
+      (!element.matches(tvRail) && !element.closest(tvScrollControl) &&
+       !element.parentElement?.closest('.grid-item[role="button"]'))));
+
+  if (tv && !layer && (current === document.body || current.id === 'mainContent')) {
+    const next = candidates.find(element => {
+      const rect = element.getBoundingClientRect();
+      return element.closest('main') && rect.top >= (document.querySelector('.main-header')?.getBoundingClientRect().bottom || 0)
+        && rect.top < window.innerHeight;
+    });
+    if (next) focusSpatialTarget(next, tv);
+    return;
+  }
 
   let best = null;
   let bestScore = Infinity;
   for (const candidate of candidates) {
+    const candidateNav = tv && !layer && candidate.closest(tvNavigation);
+    if (tv && candidateNav && candidateNav !== nav && (nav || !top || key !== 'ArrowUp')) continue;
+    if (nav && (horizontal || key === 'ArrowUp') && candidateNav !== nav) continue;
+    if (tv && horizontal && rail && candidate.closest(tvRail) !== rail) continue;
     const rect = candidate.getBoundingClientRect();
+    if (tv && !horizontal) {
+      const candidateRail = candidate.closest(tvRail);
+      if (candidateRail) {
+        const clip = candidateRail.getBoundingClientRect();
+        if (rect.right <= clip.left + 4 || rect.left >= clip.right - 4) continue;
+      }
+      if (rail && candidateRail === rail && current !== rail) continue;
+    }
     const x = rect.left + rect.width / 2;
     const y = rect.top + rect.height / 2;
     const dx = x - originX;
@@ -111,16 +154,18 @@ function moveSpatially(current, key) {
     const inDirection = (key === 'ArrowLeft' && dx < -4) || (key === 'ArrowRight' && dx > 4) ||
       (key === 'ArrowUp' && dy < -4) || (key === 'ArrowDown' && dy > 4);
     if (!inDirection) continue;
-    const primary = key === 'ArrowLeft' || key === 'ArrowRight' ? Math.abs(dx) : Math.abs(dy);
-    const secondary = key === 'ArrowLeft' || key === 'ArrowRight' ? Math.abs(dy) : Math.abs(dx);
-    const score = primary + secondary * 2.2;
+    if (tv && horizontal && (rect.bottom <= currentRect.top + 4 || rect.top >= currentRect.bottom - 4)) continue;
+    if (tv && !horizontal && (forward ? rect.top < currentRect.bottom - 8 : rect.bottom > currentRect.top + 8)) continue;
+    const primary = horizontal ? Math.abs(dx) : Math.abs(dy);
+    const secondary = horizontal ? Math.abs(dy) : Math.abs(dx);
+    const score = tv ? primary * 3 + secondary : primary + secondary * 2.2;
     if (score < bestScore) {
       best = candidate;
       bestScore = score;
     }
   }
-  best?.focus({ preventScroll: true });
-  best?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: fireTV || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+  if (best) focusSpatialTarget(best, tv);
+  else if (tv && !layer && !top && key === 'ArrowUp') window.scrollTo({ top: 0, behavior: 'instant' });
   return Boolean(best);
 }
 
@@ -249,13 +294,16 @@ function handleKeydown(event) {
   if (!event.key.startsWith('Arrow')) return;
   if (target.id === 'accountBtn' && event.key === 'ArrowDown') return;
   if (target.matches('input,textarea,select') || target.closest('iframe')) return;
-  if (target.matches('.category-row') && (!tv || ['ArrowLeft', 'ArrowRight'].includes(event.key))) return;
+  if (!tv && target.matches('.category-row')) return;
   const useSpatialNavigation = tv || target.matches(INTERACTIVE_SELECTOR);
-  if (useSpatialNavigation && moveSpatially(target, event.key)) event.preventDefault();
+  if (useSpatialNavigation) {
+    const moved = moveSpatially(target, event.key, tv);
+    if (tv || moved) event.preventDefault();
+  }
 }
 
 function observeDialogs() {
-  const knownVisible = new WeakSet();
+  const dialogOrigins = new WeakMap();
   const observer = new MutationObserver(mutations => {
     for (const mutation of mutations) {
       if (mutation.type === 'childList') mutation.addedNodes.forEach(enhanceElement);
@@ -263,17 +311,17 @@ function observeDialogs() {
       const element = mutation.target;
       if (!(element instanceof HTMLElement) || element.hasAttribute('data-manual-focus') ||
           !element.matches('.modal,.ep-popover-overlay,.player-overlay')) continue;
-      if (!element.classList.contains('hidden') && !knownVisible.has(element)) {
-        lastFocusedBeforeDialog = document.activeElement;
-        knownVisible.add(element);
+      if (!element.classList.contains('hidden') && !dialogOrigins.has(element)) {
+        dialogOrigins.set(element, document.activeElement);
         requestAnimationFrame(() => {
           if (isVisible(element) && !element.contains(document.activeElement)) element.querySelector(FOCUSABLE_SELECTOR)?.focus();
         });
-      } else if (element.classList.contains('hidden') && knownVisible.has(element)) {
-        knownVisible.delete(element);
-        if (lastFocusedBeforeDialog instanceof HTMLElement && document.contains(lastFocusedBeforeDialog)) {
-          requestAnimationFrame(() => lastFocusedBeforeDialog.focus());
-        }
+      } else if (element.classList.contains('hidden') && dialogOrigins.has(element)) {
+        const origin = dialogOrigins.get(element);
+        dialogOrigins.delete(element);
+        requestAnimationFrame(() => {
+          if (origin instanceof HTMLElement && origin.isConnected && isVisible(origin)) origin.focus();
+        });
       }
     }
   });

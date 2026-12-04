@@ -6264,7 +6264,18 @@ body.device-fire-tv .nav-btn { padding-inline: clamp(.45rem, 1.7vw, 1.25rem); }
 body.device-fire-tv .btn { padding-inline: clamp(.65rem, 2vw, 1.6rem); }
 body.device-fire-tv .player-header-bar { gap: .35rem; }
 body.device-fire-tv .player-header-right { gap: .2rem; }
+/* Keep the video surface outside opacity, clipping and containment layers on Fire OS. */
+body.device-fire-tv #playerOverlay { animation: none; overflow: visible; }
+body.device-fire-tv #playerOverlay .player-frame-wrap { overflow: visible; border-radius: 0; }
+body.device-fire-tv #playerOverlay .player-frame-wrap iframe { contain: none; opacity: 1; }
+body.device-fire-tv #playerOverlay[data-active-provider="platinum"] .player-frame-wrap::after { display: none; }
 body.device-fire-tv .category-row { scroll-behavior: auto; }
+body.device-tv .main-content :is(.category-row, .watch-apps-row, .provider-strip) {
+  scroll-margin-block: calc(var(--header-height) + .5rem) 1rem;
+}
+body.device-tv .main-content :is(.category-card, .up-next-card, .watch-app-card, .grid-item, .provider-title-card, .match-tile) {
+  scroll-margin-block: calc(var(--header-height) + .5rem) 1rem;
+}
 body.device-fire-tv .hero-reflection { filter: none; }
 body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
 .fire-provider-heading { display: flex; align-items: center; justify-content: space-between; gap: .7rem; }
