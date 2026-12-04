@@ -6316,13 +6316,21 @@ body.device-fire-tv :is(.category-row, .provider-strip, .watch-apps-row) {
   scroll-padding-inline: .7rem;
   scroll-behavior: auto;
 }
+body.device-fire-tv .category-row { scroll-snap-type: none; }
+body.device-fire-tv .category-card .card-poster {
+  content-visibility: auto;
+}
 body.device-tv.device-fire-tv :is(.category-card, .up-next-card, .watch-app-card, .provider-title-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .match-tile, .game-search-card):focus-visible {
   outline: 1.5px solid var(--text-primary);
   outline-offset: 3px;
 }
+body.device-fire-tv .category-card:is(:hover, :focus-visible) .card-poster img { filter: none; }
 @media (prefers-reduced-motion: no-preference) {
-  body.device-fire-tv .category-row:not(.is-dragging) .category-card:is(:hover, :focus-visible) {
+  body.device-fire-tv .category-row:not(.is-dragging) .category-card:hover:not(:focus-visible) {
     transform: translateY(-.18rem) scale(1.025);
+  }
+  body.device-fire-tv .category-row:not(.is-dragging) .category-card:focus-visible {
+    transform: none;
   }
 }
 body.device-tv .main-content :is(.category-row, .watch-apps-row, .provider-strip) {

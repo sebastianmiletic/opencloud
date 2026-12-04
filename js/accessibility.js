@@ -148,6 +148,30 @@ function focusSpatialTarget(element, tv, previous) {
   }
 }
 
+function adjacentFireShelf(rail, direction, originX) {
+  const shelf = rail.closest('.category-section, .provider-shelf');
+  if (!shelf) return null;
+  for (let section = shelf[direction]; section; section = section[direction]) {
+    if (!section.matches('.category-section, .provider-shelf')) break;
+    const nextRail = section.querySelector(tvRail);
+    const bounds = visibleRect(nextRail);
+    if (!bounds) continue;
+    let nearest = null;
+    let distance = Infinity;
+    for (const tile of nextRail.querySelectorAll(tvTiles)) {
+      const rect = visibleRect(tile);
+      if (!rect || rect.right <= bounds.left + 4 || rect.left >= bounds.right - 4) continue;
+      const offset = Math.abs((rect.left + rect.right) / 2 - originX);
+      if (offset < distance) {
+        nearest = tile;
+        distance = offset;
+      }
+    }
+    if (nearest) return nearest;
+  }
+  return null;
+}
+
 function moveSpatially(current, key, tv) {
   const currentRect = current.getBoundingClientRect();
   const originX = currentRect.left + currentRect.width / 2;
@@ -162,6 +186,14 @@ function moveSpatially(current, key, tv) {
   const rail = tv && current.closest(tvRail);
   const nav = tv && !layer && current.closest(tvNavigation);
   const top = window.scrollY < 5;
+  if (fireTV && !layer && !horizontal && rail && current.matches(tvTiles)
+      && !current.closest('.layout-editing')) {
+    const next = adjacentFireShelf(rail, forward ? 'nextElementSibling' : 'previousElementSibling', originX);
+    if (next) {
+      focusSpatialTarget(next, tv, current);
+      return true;
+    }
+  }
   const root = layer || (tv && horizontal && (rail || nav)) || document;
   const candidates = root.querySelectorAll(FOCUSABLE_SELECTOR);
 
