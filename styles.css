@@ -942,7 +942,9 @@ body {
 .hero-progress-bar {
   height: 100%;
   background: var(--accent);
-  width: 0%;
+  width: 100%;
+  transform: scaleX(0);
+  transform-origin: left center;
 }
 
 .hero-dots {
@@ -6271,7 +6273,11 @@ body.device-fire-tv .header-content > :is(.header-left, .header-right) {
 body.device-fire-tv .search-popover { inset-block-start: var(--header-control-offset); }
 body.device-fire-tv .main-nav { overflow: visible; }
 body.device-fire-tv :is(.skip-link, .hero-badge) { display: none; }
-body.device-fire-tv .home-view { --home-hero-height: clamp(24rem, 77vh, 45rem); }
+body.device-fire-tv .home-view {
+  --home-hero-height: clamp(24rem, 77vh, 45rem);
+  transition: none;
+}
+body.device-fire-tv .hero-slide.is-entering :is(.hero-slide-backdrop, .hero-info) { animation: none; }
 body.device-fire-tv .hero-info h1 { font-size: clamp(1.6rem, 5.2vw, 3.5rem); }
 body.device-fire-tv .hero-info p { font-size: clamp(.9rem, 1.9vw, 1.2rem); }
 body.device-fire-tv .category-card { width: clamp(10rem, 21vw, 15rem); }
@@ -6315,7 +6321,12 @@ body.device-tv .main-content :is(.category-card, .up-next-card, .watch-app-card,
   scroll-margin-block: calc(var(--header-height) + .5rem) 1rem;
 }
 body.device-fire-tv .hero-reflection { filter: none; }
-body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(11px); }
+body.device-fire-tv #authModal .auth-card { backdrop-filter: blur(6px); }
+body.device-fire-tv :is(.search-box, .account-dropdown, .modal-overlay, .recommendation-options) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+body.device-fire-tv .live-search-view::after { filter: none; }
 span.hero-dot { cursor: default; pointer-events: none; }
 @media (max-height: 625px) {
   body.device-fire-tv .hero-info p { -webkit-line-clamp: 2; }

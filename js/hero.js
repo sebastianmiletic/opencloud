@@ -18,7 +18,9 @@ let reflection = null;
 let timerStart = 0;
 let timerId = null;
 let personalSlides = [];
+let heroOnScreen = true;
 const backdropTints = new Map();
+const preparedTitles = new WeakSet();
 let tintRequest = 0;
 
 export function backdropTint(path) {
@@ -53,7 +55,7 @@ export function backdropTint(path) {
           resolve({ left: rgb(left), right: rgb(right) });
         } catch { resolve(null); }
       };
-      image.src = IMG_BASE + 'w780' + path;
+      image.src = IMG_BASE + (fireTV ? 'w300' : 'w780') + path;
     }));
   }
   return backdropTints.get(path);
@@ -63,7 +65,7 @@ function updateBackdropTint(item) {
   const request = ++tintRequest;
   const home = heroSection?.closest('.home-view');
   if (!home) return;
-  const image = item ? backdropUrl(item) : '';
+  const image = item ? backdropUrl(item, fireTV ? 'w780' : undefined) : '';
   reflection.style.backgroundImage = image ? `url('${image}')` : '';
   void backdropTint(item?.backdrop_path).then(colors => {
     if (request !== tintRequest) return;
@@ -101,6 +103,20 @@ export function initHero() {
     heroSection.addEventListener('focusout', (event) => {
       if (!heroSection.contains(event.relatedTarget)) requestAnimationFrame(resumeHero);
     });
+    if (fireTV) {
+      const observer = new IntersectionObserver(([entry]) => {
+        const visible = entry.isIntersecting && entry.intersectionRatio >= .05;
+        if (visible === heroOnScreen) return;
+        heroOnScreen = visible;
+        if (visible) resumeHero();
+        else pauseHero();
+      }, { threshold: .05 });
+      observer.observe(heroSection);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) pauseHero();
+        else resumeHero();
+      });
+    }
   }
   window.addEventListener('opencloud:player-opened', pauseHero);
   window.addEventListener('opencloud:player-closed', resumeHero);
@@ -147,7 +163,7 @@ export function renderHeroSlides(preferFirst = false) {
   slideElements.forEach((slide, i) => {
     const item = items[i];
 
-    addTitleArtwork(slide.querySelector('h1'), item.media_type || 'movie', item.id);
+    if (!fireTV) addTitleArtwork(slide.querySelector('h1'), item.media_type || 'movie', item.id);
     const content = slide.querySelector('.hero-slide-content');
     if (content) {
       content.addEventListener('click', (e) => {
@@ -189,9 +205,9 @@ function titleKey(item) {
   return `${item.media_type || 'movie'}:${item.id}`;
 }
 
-function backdropUrl(item) {
+function backdropUrl(item, size) {
   const physicalWidth = window.innerWidth * Math.max(1, window.devicePixelRatio || 1);
-  const resolution = physicalWidth >= 1100 ? 'original' : 'w1280';
+  const resolution = size || (fireTV || physicalWidth < 1100 ? 'w1280' : 'original');
   return /^\/[\w-]+\.(?:jpg|png|webp)$/i.test(item.backdrop_path || '')
     ? IMG_BASE + resolution + item.backdrop_path : '';
 }
@@ -217,7 +233,7 @@ function buildSlideHtml(item, index) {
 
   return `
     <div class="hero-slide${resume ? ' hero-slide-resume' : ''}" data-title-key="${escapeHtml(titleKey(item))}">
-      <div class="hero-slide-backdrop" style="background-image: url('${backdrop}')"></div>
+      <div class="hero-slide-backdrop"${fireTV ? '' : ` style="background-image: url('${backdrop}')"`}></div>
       <div class="hero-slide-content">
         <div class="hero-info">
           <span class="hero-badge">${item.personalLabel || (resume ? 'Continue Watching' : typeLabel)}</span>
@@ -241,14 +257,15 @@ function buildSlideHtml(item, index) {
 function startHeroTimer() {
   stopHeroTimer();
   if (displayedSlides().length < 2 || document.body.classList.contains('player-active') ||
+      (fireTV && (!heroOnScreen || document.hidden)) ||
       heroSection?.matches(':has(:focus-visible)')) return;
   timerStart = Date.now();
   if (progressBar) {
     progressBar.style.transition = 'none';
-    progressBar.style.width = '0%';
+    progressBar.style.transform = 'scaleX(0)';
     progressBar.offsetHeight;
-    progressBar.style.transition = `width ${HERO_SLIDE_DURATION}ms linear`;
-    progressBar.style.width = '100%';
+    progressBar.style.transition = `transform ${HERO_SLIDE_DURATION}ms linear`;
+    progressBar.style.transform = 'scaleX(1)';
   }
   timerId = setInterval(nextHeroSlide, HERO_SLIDE_DURATION);
   setHeroSlideInterval(timerId);
@@ -263,8 +280,8 @@ function stopHeroTimer() {
   if (progressBar) {
     progressBar.style.transition = 'none';
     const elapsed = timerStart ? Date.now() - timerStart : 0;
-    const pct = Math.min(100, (elapsed / HERO_SLIDE_DURATION) * 100);
-    progressBar.style.width = `${pct}%`;
+    const fraction = Math.min(1, elapsed / HERO_SLIDE_DURATION);
+    progressBar.style.transform = `scaleX(${fraction})`;
   }
 }
 
@@ -313,7 +330,25 @@ function goToSlide(index) {
 }
 
 function updateSlideAccess(activeIndex) {
-  updateBackdropTint(displayedSlides()[activeIndex]);
+  const items = displayedSlides();
+  updateBackdropTint(items[activeIndex]);
+  if (fireTV) {
+    const nearby = new Set([activeIndex, currentHeroIndex, (activeIndex + 1) % items.length]);
+    slideElements.forEach((slide, index) => {
+      const backdrop = slide.querySelector('.hero-slide-backdrop');
+      if (!nearby.has(index)) {
+        backdrop.style.backgroundImage = '';
+        return;
+      }
+      const item = items[index];
+      const image = backdropUrl(item);
+      backdrop.style.backgroundImage = image ? `url('${image}')` : '';
+      if (!preparedTitles.has(slide)) {
+        preparedTitles.add(slide);
+        addTitleArtwork(slide.querySelector('h1'), item.media_type || 'movie', item.id);
+      }
+    });
+  }
   slideElements.forEach((slide, i) => {
     const active = i === activeIndex;
     slide.classList.toggle('is-active', active);

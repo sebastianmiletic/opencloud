@@ -11,11 +11,13 @@ const FOCUSABLE_SELECTOR = [
   'textarea:not([disabled])', 'summary', '[role="button"]', '[tabindex]:not([tabindex="-1"])'
 ].join(',');
 
-function isVisible(element) {
-  if (!element || element.closest('.hidden,[hidden],[aria-hidden="true"],[inert]')) return false;
+function visibleRect(element) {
+  if (!element || element.closest('.hidden,[hidden],[aria-hidden="true"],[inert]')) return null;
   const rect = element.getBoundingClientRect();
-  return rect.width > 0 && rect.height > 0;
+  return rect.width > 0 && rect.height > 0 ? rect : null;
 }
+
+const isVisible = element => Boolean(visibleRect(element));
 
 function accessibleName(element) {
   const imageAlt = element.querySelector?.('img[alt]')?.alt;
@@ -155,39 +157,44 @@ function moveSpatially(current, key, tv) {
   const folder = document.getElementById('modalFolderDropdown');
   const account = document.getElementById('accountDropdown');
   const layer = [menu, dropdown, folder, account].find(panel => isVisible(panel) && panel.contains(current)) || activeDialog();
-  const root = layer || document;
   const horizontal = key === 'ArrowLeft' || key === 'ArrowRight';
   const forward = key === 'ArrowRight' || key === 'ArrowDown';
   const rail = tv && current.closest(tvRail);
   const nav = tv && !layer && current.closest(tvNavigation);
   const top = window.scrollY < 5;
-  const candidates = [...root.querySelectorAll(FOCUSABLE_SELECTOR)]
-    .filter(element => element !== current && isVisible(element) && (!tv ||
-      (!element.matches(tvRail) &&
-       !element.parentElement?.closest('.grid-item[role="button"]'))));
+  const root = layer || (tv && horizontal && (rail || nav)) || document;
+  const candidates = root.querySelectorAll(FOCUSABLE_SELECTOR);
 
   if (tv && !layer && (current === document.body || current.id === 'mainContent')) {
     const contentTop = Math.max(0, document.querySelector('.main-header')?.getBoundingClientRect().bottom || 0);
-    const next = candidates.find(element => {
-      const rect = element.getBoundingClientRect();
-      return element.closest('main') && rect.top >= contentTop && rect.top < window.innerHeight;
-    });
-    if (next) focusSpatialTarget(next, tv, current);
+    for (const element of candidates) {
+      if (!element.closest('main') || element.matches(tvRail)) continue;
+      const rect = visibleRect(element);
+      if (rect && rect.top >= contentTop && rect.top < window.innerHeight) {
+        focusSpatialTarget(element, tv, current);
+        break;
+      }
+    }
     return;
   }
 
   let best = null;
   let bestScore = Infinity;
+  const railBounds = new Map();
   for (const candidate of candidates) {
+    if (candidate === current || (tv && (candidate.matches(tvRail)
+        || candidate.parentElement?.closest('.grid-item[role="button"]')))) continue;
     const candidateNav = tv && !layer && candidate.closest(tvNavigation);
     if (tv && candidateNav && candidateNav !== nav && (nav || !top || key !== 'ArrowUp')) continue;
     if (nav && (horizontal || key === 'ArrowUp') && candidateNav !== nav) continue;
     if (tv && horizontal && rail && candidate.closest(tvRail) !== rail) continue;
-    const rect = candidate.getBoundingClientRect();
+    const rect = visibleRect(candidate);
+    if (!rect) continue;
     if (tv && !horizontal) {
       const candidateRail = candidate.closest(tvRail);
       if (candidateRail) {
-        const clip = candidateRail.getBoundingClientRect();
+        if (!railBounds.has(candidateRail)) railBounds.set(candidateRail, candidateRail.getBoundingClientRect());
+        const clip = railBounds.get(candidateRail);
         if (rect.right <= clip.left + 4 || rect.left >= clip.right - 4) continue;
       }
       if (rail && candidateRail === rail && current !== rail) continue;
