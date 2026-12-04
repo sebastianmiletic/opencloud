@@ -9,6 +9,7 @@ import { fireTV } from './fire-tv.js';
 
 let transitionTimer = null;
 const HERO_TRANSITION_MS = 400;
+let artworkTimer = null;
 let slideElements = [];
 let dotElements = [];
 let progressBar = null;
@@ -136,6 +137,7 @@ export function renderHeroSlides(preferFirst = false) {
 
   clearTimeout(transitionTimer);
   transitionTimer = null;
+  clearTimeout(artworkTimer);
   const previousSlide = slideElements[currentHeroIndex];
   const restoreAction = fireTV && previousSlide?.contains(document.activeElement) ? document.activeElement : null;
   const previousKey = previousSlide?.dataset.titleKey;
@@ -261,15 +263,20 @@ function warmNextFireSlide(index) {
 }
 
 function finishFireSlide(index) {
-  const nextIndex = (index + 1) % slideElements.length;
-  slideElements.forEach((slide, slot) => {
-    if (slot === index || slot === nextIndex) return;
-    slide.classList.remove('is-primed');
-    slide.querySelector('.hero-backdrop-image')?.remove();
-    fireArtwork.delete(slide);
-  });
-  updateBackdropTint(displayedSlides()[index]);
-  warmNextFireSlide(index);
+  clearTimeout(artworkTimer);
+  // Give the compositor a chance to finish the fade before changing the page
+  // wash or starting the next decode. The visible slide already has its art.
+  artworkTimer = setTimeout(() => {
+    const nextIndex = (index + 1) % slideElements.length;
+    slideElements.forEach((slide, slot) => {
+      if (slot === index || slot === nextIndex) return;
+      slide.classList.remove('is-primed');
+      slide.querySelector('.hero-backdrop-image')?.remove();
+      fireArtwork.delete(slide);
+    });
+    updateBackdropTint(displayedSlides()[index]);
+    if (heroOnScreen && !document.hidden) warmNextFireSlide(index);
+  }, 750);
 }
 
 function focusHeroAction(slide, previous) {
@@ -357,6 +364,7 @@ export function pauseHero() {
 
 export function resumeHero() {
   if (displayedSlides().length > 0) {
+    if (fireTV && heroOnScreen && !document.hidden) warmNextFireSlide(currentHeroIndex);
     startHeroTimer();
   }
 }
