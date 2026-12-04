@@ -63,44 +63,23 @@ test('Plasma requires fresh numeric time and duration on every event, never ad/s
     assert.equal(message('vsembed', plasmaEvent(123, status)), null);
   }
   assert.equal(message('vsembed', playerEvent()), null);
-  assert.equal(message('ultra', plasmaEvent()), null);
+  assert.equal(message('titan', plasmaEvent()), null);
 });
 
-test('documented PLAYER_EVENT objects and JSON strings normalize time without DOM access', () => {
-  for (const key of ['ultra', 'vidlink', 'videasy']) {
-    assert.deepEqual(message(key, JSON.stringify(playerEvent())), {
-      kind: 'progress', eventName: 'timeupdate', sample: { seconds: 321.4, durationSeconds: 7200 }
-    });
-  }
-  assert.equal(message('videasy', playerEvent(322, { id: '550', tmdbId: undefined })).sample.seconds, 322);
-});
-
-test('messages must come from the current iframe and the selected provider origin', () => {
+test('Titan normalizes documented time and status messages from the active frame', () => {
+  const data = { source: 'vidspark-player', event: 'playerstatus', currentTime: 321.4, duration: 7200 };
+  assert.deepEqual(message('titan', JSON.stringify(data)), {
+    kind: 'progress', eventName: 'checkpoint', sample: { seconds: 321.4, durationSeconds: 7200 }
+  });
   for (const overrides of [{ origin: 'https://attacker.test' }, { source: {} },
-    { origin: 'https://vidphantom.com.attacker.test' }, { origin: 'http://vidphantom.com' },
-    { origin: 'https://vidlink.pro' }]) {
-    assert.equal(message('ultra', playerEvent(), movie, overrides), null);
+    { origin: 'https://cdn.vidspark.to.attacker.test' }, { origin: 'http://cdn.vidspark.to' },
+    { origin: 'https://cinesrc.st' }]) {
+    assert.equal(message('titan', data, movie, overrides), null);
   }
-  assert.equal(adapters.parseProviderEvent({ source: frameWindow, origin: 'https://vsembed.ru', data: playerEvent() },
-    { providerKey: 'vsembed', frameWindow, context: movie }), null);
-});
-
-test('mismatched titles, types and episodes cannot overwrite the active checkpoint', () => {
-  for (const extra of [{ tmdbId: '551' }, { mediaType: 'tv' }, { tmdbId: undefined }, { mediaType: undefined }]) {
-    assert.equal(message('ultra', playerEvent(321, extra)), null);
-  }
-  for (const extra of [{ season: 2, episode: 2 }, { season: 1, episode: 3 }, { season: 1 }]) {
-    assert.equal(message('ultra', playerEvent(100, { tmdbId: '1399', mediaType: 'tv', ...extra }), tv), null);
-  }
-  assert.equal(message('ultra', playerEvent(100, { tmdbId: '1399', mediaType: 'tv', season: '1', episode: '2' }), tv).sample.seconds, 100);
-});
-
-test('malformed messages and short advertisements never become progress', () => {
-  for (const data of ['invalid JSON', '[1,2]', null, {}, { type: 'OTHER', data: playerEvent().data },
-    playerEvent(NaN), playerEvent(Infinity), playerEvent(-1), playerEvent(9000),
-    playerEvent(null), playerEvent('321'), playerEvent(true), playerEvent(10, { duration: 30 }),
-    playerEvent(10, { event: 'unknown' }), 'x'.repeat(65537)]) {
-    assert.equal(message('ultra', data, movie, {}, { seconds: 123, durationSeconds: 7200 }), null);
+  for (const invalid of ['invalid JSON', '[1,2]', null, {}, 'x'.repeat(65537),
+    { ...data, currentTime: NaN }, { ...data, currentTime: 9000 }, { ...data, duration: 30 },
+    { ...data, event: 'unknown' }]) {
+    assert.equal(message('titan', invalid), null);
   }
 });
 
@@ -126,9 +105,7 @@ test('resume URLs use only verified provider parameters and preserve TV coordina
     ['vsembed', 'https://vsembed.ru/embed/movie/550', 'startAt'],
     ['vsembed', 'https://vsembed.ru/embed/tv/1399/1/2?autoplay=1', 'startAt'],
     ['platinum', 'https://cinesrc.st/embed/tv/1399?s=1&e=2', 't'],
-    ['ultra', 'https://vidphantom.com/embed/tv/1399/1/2?autoplay=1', 'startAt'],
-    ['vidlink', 'https://vidlink.pro/movie/550?title=true', 'startAt'],
-    ['videasy', 'https://player.videasy.net/tv/1399/1/2', 'progress']
+    ['titan', 'https://cdn.vidspark.to/tv/1399/1/2', 't']
   ];
   for (const [key, input, param] of cases) {
     const result = new URL(adapters.withBrowserResume(input, key, 321.46));
@@ -223,10 +200,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
     fetchWithAuth: async () => ({ episodes: [{ episode_number: 3, name: 'The Next Chapter', vote_average: 8.2, still_path: '/next.jpg' }] }),
     window: { dispatchEvent() {}, addEventListener: (name, fn) => { callbacks[name] = fn; } },
     CustomEvent: class {}, setTimeout: fn => { callbacks.push(fn); },
-    getProviderUrlFor: (provider, type, id, season, episode) => provider === 'platinum'
-      ? `https://cinesrc.st/embed/${type}/${id}${type === 'tv' ? `?s=${season}&e=${episode}` : ''}`
-      : provider === 'vsembed' ? `https://vsembed.ru/embed/${type}/${id}${type === 'tv' ? `/${season}/${episode}` : ''}`
-      : `https://vidphantom.com/embed/${type}/${id}`
+    getProviderUrlFor
   };
   frame.contentWindow.postMessage = (data, origin) => commands.push({ data, origin });
   runInNewContext([
@@ -342,14 +316,13 @@ test('Plasma completion is saved as a real end event, without duplicate desktop 
 
 test('pause/seeked save immediately; individual episode checkpoints survive reopen', async () => {
   const local = localHarness(), storage = await storageHarness(local, 'account-a');
-  const h = playerHarness(storage, tv, 'ultra');
-  const data = (seconds, event = 'timeupdate') => playerEvent(seconds,
-    { tmdbId: '1399', mediaType: 'tv', season: 1, episode: 2, event, duration: 3600 });
+  const h = playerHarness(storage, tv, 'vsembed');
+  const data = (seconds, event = 'playing') => plasmaEvent(seconds, event, tv, 3600);
   h.send(data(600));
   h.send(data(1200, 'seeked'));
   h.send(data(1190, 'seeked')); // A deliberate backwards seek is not discarded.
   assert.equal(storage.getWatchProgress()['1399'].episodes.s1e2.playbackSeconds, 1190);
-  h.send(data(1192, 'pause'));
+  h.send(data(1192, 'paused'));
   const reloaded = await storageHarness(local, 'account-a');
   assert.equal(reloaded.getWatchProgress()['1399'].episodes.s1e2.playbackSeconds, 1192);
   const next = playerHarness(reloaded, tv, 'platinum');
@@ -447,9 +420,7 @@ for (const [key, adapter] of Object.entries(adapters.BROWSER_PLAYBACK)) {
       const sample = { currentTime: seconds, duration: 2300 };
       const data = adapter.protocol === 'cinesrc' ? { type: 'cinesrc:timeupdate', ...sample }
         : adapter.protocol === 'vidapi' ? plasmaEvent(seconds, 'paused', context, 2300)
-        : adapter.protocol === 'vidspark' ? { source: 'vidspark-player', event: 'pause', ...sample }
-        : adapter.protocol === 'vidcore' ? { type: 'vidcore:pause', ...sample }
-        : playerEvent(seconds, { tmdbId: tv.id, mediaType: 'tv', season, episode, duration: 2300 });
+        : { source: 'vidspark-player', event: 'pause', ...sample };
       assert.equal(message(key, data, context).sample.seconds, seconds);
       assert.equal(message(key, data, context, { source: {} }), null);
       assert.equal(new URL(adapters.withBrowserResume(getProviderUrlFor(key, 'tv', tv.id, season, episode), key, seconds))

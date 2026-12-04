@@ -8,7 +8,7 @@ import {
   connectionScoreForPlayback,
   stallThresholdsForConnection
 } from '../js/player-health.js';
-import { getProviderCandidates, getProviderUrlFor, PROVIDERS } from '../js/config.js';
+import { getProviderCandidates, getProviderUrlFor, getSettings, PROVIDERS } from '../js/config.js';
 import {
   getSavedPlaybackDuration,
   getSavedPlaybackSeconds,
@@ -97,9 +97,9 @@ test('Plasma becomes the default once for new and existing settings', async () =
 
   localValues.set('openccloud_settings', JSON.stringify({
     _version: 7,
-    provider: 'vidlink'
+    provider: 'platinum'
   }));
-  assert.equal(getSettings().provider, 'vidlink');
+  assert.equal(getSettings().provider, 'platinum');
 
   localValues.set('openccloud_settings', JSON.stringify({
     _version: 7,
@@ -143,26 +143,26 @@ test('rapid provider switches ignore stale iframe events and choose an untried f
   const current = {
     frame: currentFrame,
     sessionToken: 12,
-    providerKey: 'delta',
+    providerKey: 'titan',
     playerOpen: true
   };
 
   assert.equal(isCurrentFrameGeneration({
     frame: oldFrame,
     sessionToken: 11,
-    providerKey: 'ultra'
+    providerKey: 'platinum'
   }, current), false);
   assert.equal(isCurrentFrameGeneration({
     frame: currentFrame,
     sessionToken: 12,
-    providerKey: 'delta'
+    providerKey: 'titan'
   }, current), true);
   assert.equal(isCurrentFrameGeneration({
     frame: currentFrame,
     sessionToken: 12,
-    providerKey: 'delta'
+    providerKey: 'titan'
   }, { ...current, playerOpen: false }), false);
-  assert.equal(getNextProviderCandidate(['vsembed', 'delta', 'omega'], new Set(['vsembed', 'delta'])), 'omega');
+  assert.equal(getNextProviderCandidate(['vsembed', 'titan', 'platinum'], new Set(['vsembed', 'titan'])), 'platinum');
   assert.equal(getNextProviderCandidate(['vsembed'], new Set(['vsembed'])), null);
 });
 
@@ -218,7 +218,7 @@ test('Tauri playback preserves provider buffering and uses a secure browser-like
 
 test('Electron allows verified provider redirects only inside child frames', () => {
   const electronSource = readFileSync(new URL('../electron/main.js', import.meta.url), 'utf8');
-  assert.match(electronSource, /'player\.videasy\.to'/);
+  assert.doesNotMatch(electronSource, /'player\.videasy\.to'/);
   assert.match(electronSource, /'play\.xpass\.top'/);
   assert.match(electronSource, /'1414\.hexa\.su'/);
   assert.match(electronSource, /'cdn\.vidspark\.to'/);
@@ -256,7 +256,7 @@ test('retired providers remain in code but are hidden from every user-facing sou
   const visibleCandidates = getProviderCandidates('movie');
   assert.deepEqual(
     new Set(visibleCandidates),
-    new Set(['videasy', 'ultra', 'delta', 'vsembed', 'titan', 'pathos', 'platinum', 'vidsrcsu', 'vidlink'])
+    new Set(['vsembed', 'titan', 'platinum'])
   );
   hiddenKeys.forEach(key => assert.equal(visibleCandidates.includes(key), false));
 
@@ -264,25 +264,34 @@ test('retired providers remain in code but are hidden from every user-facing sou
   assert.match(settingsSource, /filter\(\(\[, provider\]\) => provider\.userVisible !== false\)/);
 });
 
-test('Titan, Pathos, Platinum, and Illumini expose exact movie and TV routes', () => {
+test('removed providers are absent and persisted preferences return to Plasma', () => {
+  const setting = 'openccloud_settings';
+  try {
+    for (const provider of ['delta', 'videasy', 'pathos', 'ultra', 'vidlink', 'vidsrcsu']) {
+      assert.equal(PROVIDERS[provider], undefined);
+      localStorage.setItem(setting, JSON.stringify({ _version: 8, provider, autoPlay: false }));
+      assert.equal(getSettings().provider, 'vsembed');
+      assert.equal(getSettings().autoPlay, false);
+      assert.equal(JSON.parse(localStorage.getItem(setting)).provider, 'vsembed');
+      assert.equal(getProviderUrlFor(provider, 'tv', 1399, 1, 2), getProviderUrlFor('vsembed', 'tv', 1399, 1, 2));
+    }
+  } finally {
+    localValues.delete(setting);
+  }
+});
+
+test('Titan and Platinum expose exact movie and TV routes', () => {
   assert.equal(PROVIDERS.titan.name, 'Titan');
-  assert.equal(PROVIDERS.pathos.name, 'Pathos');
   assert.equal(PROVIDERS.platinum.name, 'Platinum');
-  assert.equal(PROVIDERS.vidlink.name, 'Illumini');
   assert.equal(getProviderUrlFor('titan', 'movie', 550), 'https://cdn.vidspark.to/movie/550');
   assert.equal(getProviderUrlFor('titan', 'tv', 1399, 1, 2), 'https://cdn.vidspark.to/tv/1399/1/2');
-  assert.equal(getProviderUrlFor('pathos', 'movie', 550), 'https://vidsrc.me/embed/movie?tmdb=550&autoplay=1');
-  assert.equal(getProviderUrlFor('pathos', 'tv', 1399, 1, 2), 'https://vidsrc.me/embed/tv?tmdb=1399&season=1&episode=2&autoplay=1');
   assert.equal(getProviderUrlFor('platinum', 'movie', 550), 'https://cinesrc.st/embed/movie/550');
   assert.equal(getProviderUrlFor('platinum', 'tv', 1399, 1, 2), 'https://cinesrc.st/embed/tv/1399?s=1&e=2');
-  assert.equal(getProviderUrlFor('vidlink', 'movie', 550), 'https://vidlink.pro/movie/550?title=true&poster=true&autoplay=true');
   assert.equal(PROVIDERS.vixsrc.userVisible, false);
 });
 
-test('new providers expose working tags and exact movie and TV embed URLs', () => {
+test('Omega retains its working tags and exact movie and TV embed URLs', () => {
   const expected = {
-    ultra: ['https://vidphantom.com/movie/666243', 'https://vidphantom.com/tv/94997/1/1'],
-    delta: ['https://vidcore.org/embed/movie/666243', 'https://vidcore.org/embed/tv/94997/1/1'],
     omega: ['https://embedmaster.link/movie/666243', 'https://embedmaster.link/tv/94997/1/1']
   };
 
@@ -295,14 +304,12 @@ test('new providers expose working tags and exact movie and TV embed URLs', () =
   const providersMarkedNew = Object.entries(PROVIDERS)
     .filter(([, provider]) => provider.tags?.includes('New') || provider.rank === 'New')
     .map(([key]) => key);
-  assert.deepEqual(providersMarkedNew, ['ultra', 'delta', 'omega']);
+  assert.deepEqual(providersMarkedNew, ['omega']);
 });
 
 test('original provider names are preserved without character aliases', () => {
-  assert.equal(PROVIDERS.videasy.name, 'Helix');
   assert.equal(PROVIDERS.moviesapi.name, 'Dossier');
   assert.equal(PROVIDERS.vidsrcme.name, 'Pulse');
-  assert.equal(PROVIDERS.vidlink.name, 'Illumini');
   assert.equal(PROVIDERS.vixsrc.name, 'Magma');
   assert.equal(PROVIDERS.vidfast.name, 'VidFast');
   assert.equal(PROVIDERS.vsembed.rank, 'Default');

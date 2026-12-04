@@ -77,9 +77,7 @@ playback. Desktop installation/downgrade actions are not available on the web.
 | --- | --- | --- |
 | Plasma | Relayed VidAPI `PLAYER_EVENT` (`player_progress` / `player_duration`) | `startAt` |
 | Platinum | CineSrc `cinesrc:*` events/getter responses | `t` and `continueprompt=false` |
-| Ultra | `PLAYER_EVENT` | `startAt` |
-| Illumini | `PLAYER_EVENT` | `startAt` |
-| Helix (`player.videasy.net`) | `PLAYER_EVENT` | `progress` |
+| Titan | VidSpark player events | `t` |
 
 Messages must match the active iframe and a verified provider origin. Providers
 with content identifiers must match the title, type and TV episode. Short
@@ -120,9 +118,7 @@ player's configuration. See [Plasma verification](plasma-web-resume.md) for
 actual movie/episode resume results and remaining browser limitations.
 
 References checked for this change: [VidAPI](https://vidapi.ru/api), Plasma's
-public wrapper/player scripts, [CineSrc](https://cinesrc.st/docs),
-[VidPhantom](https://vidphantom.com), [VidLink](https://vidlink.pro), and Helix's
-public embed scripts (which read the `progress` query and emit `PLAYER_EVENT`).
+public wrapper/player scripts, and [CineSrc](https://cinesrc.st/docs).
 A live Chromium CineSrc movie-550 probe, with muted autoplay, observed a requested
 321.4-second start followed by time advancing from 321.400995 to 325.06627.
 This validates that probe, not every source/title or the user's browser.

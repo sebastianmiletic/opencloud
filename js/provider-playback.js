@@ -3,16 +3,8 @@ import { isPlausiblePlaybackSample } from './playback-progress.js';
 
 export const BROWSER_PLAYBACK = Object.freeze({
   titan: { origins: ['https://cdn.vidspark.to', 'https://vidspark.to'], resumeParam: 't', protocol: 'vidspark' },
-  delta: { origins: ['https://vidcore.org'], resumeParam: 'startAt', protocol: 'vidcore' },
   vsembed: { origins: ['https://vsembed.ru'], resumeParam: 'startAt', protocol: 'vidapi' },
-  platinum: { origins: ['https://cinesrc.st'], resumeParam: 't', protocol: 'cinesrc' },
-  ultra: {
-    origins: ['https://vidphantom.com', 'https://vidphantom.live', 'https://vidphantom.online',
-      'https://vidphantom.site', 'https://vidphantom.website', 'https://vidphantom.xyz'],
-    resumeParam: 'startAt', protocol: 'player-event'
-  },
-  vidlink: { origins: ['https://vidlink.pro'], resumeParam: 'startAt', protocol: 'player-event' },
-  videasy: { origins: ['https://player.videasy.net'], resumeParam: 'progress', protocol: 'player-event' }
+  platinum: { origins: ['https://cinesrc.st'], resumeParam: 't', protocol: 'cinesrc' }
 });
 
 function objectData(value) {
@@ -29,7 +21,7 @@ export function isTrustedProviderEvent(event, { providerKey, frameWindow, contex
 }
 
 function sameContent(data, context) {
-  const id = data.tmdbId ?? data.mtmdbId ?? data.id;
+  const id = data.tmdb;
   if (id == null || String(id) !== String(context.id) || data.mediaType !== context.type) return false;
   if (context.type === 'tv') {
     if (Number(data.season) !== Number(context.season)) return false;
@@ -81,42 +73,24 @@ export function parseProviderEvent(event, options, previous = {}) {
       if (!eventNames[name]) return null;
       data = envelope;
     }
-  } else if (protocol === 'vidspark' || protocol === 'vidcore') {
-    if (protocol === 'vidspark') {
-      if (envelope.source !== 'vidspark-player') return null;
-      name = envelope.event === 'playerstatus' ? 'checkpoint' : envelope.event;
-    } else {
-      if (!['vidcore:play', 'vidcore:pause', 'vidcore:ended'].includes(envelope.type)) return null;
-      name = envelope.type.slice(8);
-    }
+  } else if (protocol === 'vidspark') {
+    if (envelope.source !== 'vidspark-player') return null;
+    name = envelope.event === 'playerstatus' ? 'checkpoint' : envelope.event;
     if ((!eventNames[name] && name !== 'checkpoint') ||
         typeof envelope.currentTime !== 'number' || typeof envelope.duration !== 'number') return null;
-    // These protocols use dedicated iframe URLs per title/episode and omit
+    // Titan uses dedicated iframe URLs per title/episode and omits
     // identity from time events. Require the current frame and exact origin.
     data = envelope;
   } else {
     if (envelope.type !== 'PLAYER_EVENT') return null;
-    data = objectData(envelope.data);
-    if (!data) return null;
-    if (protocol === 'vidapi') {
-      // Plasma relays the nested player's VidAPI payload through its own
-      // iframe. Trust the relay's source/origin, never arbitrary descendants.
-      const info = objectData(data.player_info);
-      if (!info || !sameContent({ tmdbId: info.tmdb, mediaType: info.mediaType,
-        season: info.season, episode: info.episode }, context)) return null;
-      if (typeof data.player_status !== 'string') return null;
-      name = vidapiEventNames[data.player_status];
-      if (!name) return null;
-      data = { currentTime: data.player_progress, duration: data.player_duration,
-        creditsStartSeconds: data.creditsStartSeconds };
-      // Every VidAPI event carries its own time and duration. Never reuse the
-      // previous sample when a malformed or startup event omits either field.
-      if (typeof data.currentTime !== 'number' || typeof data.duration !== 'number') return null;
-    } else {
-      if (!sameContent(data, context)) return null;
-      name = data.event;
-      if (!eventNames[name]) return null;
-    }
+    const relay = objectData(envelope.data);
+    const info = objectData(relay?.player_info);
+    // Plasma relays VidAPI through its own iframe and includes title/episode identity.
+    if (!info || !sameContent(info, context) || typeof relay.player_status !== 'string') return null;
+    name = vidapiEventNames[relay.player_status];
+    if (!name || typeof relay.player_progress !== 'number' || typeof relay.player_duration !== 'number') return null;
+    data = { currentTime: relay.player_progress, duration: relay.player_duration,
+      creditsStartSeconds: relay.creditsStartSeconds };
   }
   const canUsePrevious = ['play', 'playing', 'pause', 'ended'].includes(name);
   const time = data.currentTime ?? (canUsePrevious ? previous.seconds : undefined);

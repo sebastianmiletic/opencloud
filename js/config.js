@@ -33,45 +33,6 @@ export const PROVIDERS = {
     movieUrl: 'https://vidsrc.cc/v3/embed/movie/{id}?autoPlay=false',
     tvUrl: 'https://vidsrc.cc/v3/embed/tv/{id}/{season}/{episode}?autoPlay=false'
   },
-  videasy: {
-    name: 'Helix',
-    rank: '1st',
-    tier: 1,
-    movie: true,
-    tv: true,
-    quality: '4K',
-    subtitles: true,
-    speed: 'Fast',
-    description: 'Premium player with built-in next-episode and selector UI.',
-    movieUrl: 'https://player.videasy.net/movie/{id}',
-    tvUrl: 'https://player.videasy.net/tv/{id}/{season}/{episode}'
-  },
-  ultra: {
-    name: 'Ultra',
-    tags: ['New', 'Working'],
-    tier: 1,
-    movie: true,
-    tv: true,
-    quality: '1080p',
-    subtitles: true,
-    speed: 'Fast',
-    description: 'VidPhantom player with broad movie and episode coverage.',
-    movieUrl: 'https://vidphantom.com/movie/{id}',
-    tvUrl: 'https://vidphantom.com/tv/{id}/{season}/{episode}'
-  },
-  delta: {
-    name: 'Delta',
-    tags: ['New', 'Working'],
-    tier: 1,
-    movie: true,
-    tv: true,
-    quality: '4K',
-    subtitles: true,
-    speed: 'Fast',
-    description: 'Fast VidCore player with adaptive streaming and subtitles.',
-    movieUrl: 'https://vidcore.org/embed/movie/{id}',
-    tvUrl: 'https://vidcore.org/embed/tv/{id}/{season}/{episode}'
-  },
   omega: {
     name: 'Omega',
     userVisible: false,
@@ -160,19 +121,6 @@ export const PROVIDERS = {
     movieUrl: 'https://cdn.vidspark.to/movie/{id}',
     tvUrl: 'https://cdn.vidspark.to/tv/{id}/{season}/{episode}'
   },
-  pathos: {
-    name: 'Pathos',
-    tier: 1,
-    movie: true,
-    tv: true,
-    quality: '1080p',
-    subtitles: true,
-    speed: 'Fast',
-    description: 'CloudOrchestra-backed source for movies and television episodes.',
-    connectionOrigins: ['https://cloudorchestranova.com', 'https://data.vidsrcme.ru'],
-    movieUrl: 'https://vidsrc.me/embed/movie?tmdb={id}&autoplay=1',
-    tvUrl: 'https://vidsrc.me/embed/tv?tmdb={id}&season={season}&episode={episode}&autoplay=1'
-  },
   platinum: {
     name: 'Platinum',
     tier: 1,
@@ -197,28 +145,6 @@ export const PROVIDERS = {
     description: 'Responsive VidFast source with automatic playback.',
     movieUrl: 'https://vidfast.pro/movie/{id}?autoPlay=true',
     tvUrl: 'https://vidfast.pro/tv/{id}/{season}/{episode}?autoPlay=true'
-  },
-  vidsrcsu: {
-    name: 'Zenith',
-    movie: true,
-    tv: true,
-    quality: '1080p',
-    subtitles: false,
-    speed: 'Fast',
-    description: 'Lightweight and responsive with broad title coverage.',
-    movieUrl: 'https://vidsrc.su/embed/movie/{id}',
-    tvUrl: 'https://vidsrc.su/embed/tv/{id}/{season}/{episode}'
-  },
-  vidlink: {
-    name: 'Illumini',
-    movie: true,
-    tv: true,
-    quality: '4K',
-    subtitles: true,
-    speed: 'Medium',
-    description: 'Rich UI with poster, title cards, and next-episode button.',
-    movieUrl: 'https://vidlink.pro/movie/{id}?title=true&poster=true&autoplay=true',
-    tvUrl: 'https://vidlink.pro/tv/{id}/{season}/{episode}?title=true&poster=true&autoplay=true&nextbutton=true'
   }
 };
 

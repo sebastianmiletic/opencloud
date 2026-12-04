@@ -70,19 +70,11 @@ Free Cloud/
 
 ## Video Providers
 
-Seven sources with custom single-word names:
-
 | Name | Source | Quality | Subtitles |
 |------|--------|---------|-----------|
-| Helix | player.videasy.net | 4K | Yes |
-| Ultra | vidphantom.com | 1080p | Yes |
-| Delta | vidcore.org | 4K | Yes |
 | Plasma | vsembed.ru | Not specified | Not specified |
 | Titan | cdn.vidspark.to | 1080p | Yes |
-| Pathos | cloudorchestranova.com | 1080p | Yes |
 | Platinum | cinesrc.st | 1080p | Yes |
-| Zenith | vidsrc.su | 1080p | No |
-| Illumini | vidlink.pro | 4K | Yes |
 
 ## License
 

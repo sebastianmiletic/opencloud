@@ -11,10 +11,8 @@ const UI_ZOOM_FACTOR = Number(process.env.OPENCLOUD_UI_ZOOM_FACTOR || 1.25);
 /* Hosts the Electron app is allowed to open (everything else = deny) */
 const ALLOWED_HOSTS = new Set([
   'localhost', '127.0.0.1',
-  'vidsrc.cc', 'player.videasy.net', 'player.videasy.to', 'vsembed.ru', 'cloudorchestranova.com', 'vidsrc.me', 'vidsrc.to',
-  'moviesapi.club', 'vidsrc.su', 'vidlink.pro',
-  'vidphantom.com', 'vidphantom.live', 'vidphantom.online', 'vidphantom.site', 'vidphantom.website', 'vidphantom.xyz',
-  'vidcore.org', 'www.vidcore.org', 'embedmaster.link', 'embdmstrplayer.com',
+  'vidsrc.cc', 'vsembed.ru', 'cloudorchestranova.com', 'vidsrc.me', 'vidsrc.to',
+  'moviesapi.club', 'embedmaster.link', 'embdmstrplayer.com',
   'vixsrc.to', 'moviesapi.to', 'vidsrc.sh', 'vidfast.pro', 'vidfast.vc',
   'cdn.vidspark.to', 'player.moviesapi.vip',
   'cinesrc.st', 'a.cineflix.st', 'a2.cineflix.st', 'fembox.aether.bar',

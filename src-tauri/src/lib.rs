@@ -336,23 +336,11 @@ fn is_provider_host(host: Option<&str>) -> bool {
     matches!(
         host,
         Some("vidsrc.cc")
-            | Some("player.videasy.net")
-            | Some("player.videasy.to")
             | Some("vsembed.ru")
             | Some("cloudorchestranova.com")
             | Some("vidsrc.me")
             | Some("vidsrc.to")
             | Some("moviesapi.club")
-            | Some("vidsrc.su")
-            | Some("vidlink.pro")
-            | Some("vidphantom.com")
-            | Some("vidphantom.live")
-            | Some("vidphantom.online")
-            | Some("vidphantom.site")
-            | Some("vidphantom.website")
-            | Some("vidphantom.xyz")
-            | Some("vidcore.org")
-            | Some("www.vidcore.org")
             | Some("embedmaster.link")
             | Some("embdmstrplayer.com")
             | Some("vixsrc.to")
@@ -863,7 +851,7 @@ mod tests {
     #[test]
     fn navigation_allowlist_includes_verified_provider_redirect() {
         assert!(is_allowed_navigation(
-            &Url::parse("https://player.videasy.to/tv/4194/1/1").unwrap()
+            &Url::parse("https://player.moviesapi.vip/tv/4194/1/1").unwrap()
         ));
         assert!(!is_allowed_navigation(
             &Url::parse("https://ads.example.invalid/redirect").unwrap()
@@ -878,11 +866,11 @@ mod tests {
 
     #[test]
     fn provider_probe_allowlist_rejects_arbitrary_hosts() {
-        assert!(is_provider_host(Some("player.videasy.net")));
+        assert!(!is_provider_host(Some("player.videasy.net")));
         assert!(is_provider_host(Some("vsembed.ru")));
         assert!(is_provider_host(Some("cloudorchestranova.com")));
-        assert!(is_provider_host(Some("vidphantom.com")));
-        assert!(is_provider_host(Some("www.vidcore.org")));
+        assert!(!is_provider_host(Some("vidphantom.com")));
+        assert!(!is_provider_host(Some("www.vidcore.org")));
         assert!(is_provider_host(Some("embdmstrplayer.com")));
         assert!(is_provider_host(Some("vidsrc.sh")));
         assert!(is_provider_host(Some("vidfast.vc")));
