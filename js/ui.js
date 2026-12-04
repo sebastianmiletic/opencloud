@@ -1478,7 +1478,9 @@ export async function loadHomeCategories() {
   const backdrop = activeSlide?.querySelector('.hero-slide-backdrop');
   const imageUrl = backdrop?.style.backgroundImage.match(/^url\(["']?(.*?)["']?\)$/)?.[1];
   const artwork = [titleArtworkReady(activeSlide?.querySelector('h1'))];
-  if (imageUrl) {
+  const heroImage = backdrop?.querySelector('.hero-backdrop-image');
+  if (heroImage) artwork.push(heroImage.decode());
+  else if (imageUrl) {
     const image = new Image();
     image.src = imageUrl;
     if (image.decode) artwork.push(image.decode());

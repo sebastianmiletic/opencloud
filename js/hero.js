@@ -21,6 +21,8 @@ let personalSlides = [];
 let heroOnScreen = true;
 const backdropTints = new Map();
 const preparedTitles = new WeakSet();
+const fireArtwork = new WeakMap();
+let pendingFireTimer = null;
 let tintRequest = 0;
 
 export function backdropTint(path) {
@@ -97,12 +99,6 @@ export function initHero() {
   reflection = document.getElementById('heroReflection');
 
   if (heroSection) {
-    heroSection.addEventListener('focusin', event => {
-      if (event.target.matches(':focus-visible')) pauseHero();
-    });
-    heroSection.addEventListener('focusout', (event) => {
-      if (!heroSection.contains(event.relatedTarget)) requestAnimationFrame(resumeHero);
-    });
     if (fireTV) {
       const observer = new IntersectionObserver(([entry]) => {
         const visible = entry.isIntersecting && entry.intersectionRatio >= .05;
@@ -115,6 +111,13 @@ export function initHero() {
       document.addEventListener('visibilitychange', () => {
         if (document.hidden) pauseHero();
         else resumeHero();
+      });
+    } else {
+      heroSection.addEventListener('focusin', event => {
+        if (event.target.matches(':focus-visible')) pauseHero();
+      });
+      heroSection.addEventListener('focusout', event => {
+        if (!heroSection.contains(event.relatedTarget)) requestAnimationFrame(resumeHero);
       });
     }
   }
@@ -134,6 +137,7 @@ export function renderHeroSlides(preferFirst = false) {
   clearTimeout(transitionTimer);
   transitionTimer = null;
   const previousSlide = slideElements[currentHeroIndex];
+  const restoreAction = fireTV && previousSlide?.contains(document.activeElement) ? document.activeElement : null;
   const previousKey = previousSlide?.dataset.titleKey;
   const currentIndex = preferFirst ? 0 : Math.max(0, items.findIndex(item => titleKey(item) === previousKey));
   const count = items.length;
@@ -157,6 +161,11 @@ export function renderHeroSlides(preferFirst = false) {
   ).join('');
   dotElements = dotsContainer.querySelectorAll('.hero-dot');
   updateSlideAccess(currentIndex);
+  if (fireTV) {
+    void prepareFireArtwork(currentIndex, 'high');
+    warmNextFireSlide(currentIndex);
+    if (restoreAction) focusHeroAction(slideElements[currentIndex], restoreAction);
+  }
 
   if (!fireTV) dotElements.forEach((dot, index) => dot.addEventListener('click', () => goToSlide(index)));
 
@@ -212,6 +221,63 @@ function backdropUrl(item, size) {
     ? IMG_BASE + resolution + item.backdrop_path : '';
 }
 
+function prepareFireArtwork(index, priority = 'auto') {
+  const slide = slideElements[index];
+  const item = displayedSlides()[index];
+  if (!slide || !item) return Promise.resolve(false);
+  if (fireArtwork.has(slide)) return fireArtwork.get(slide);
+  const src = backdropUrl(item);
+  if (!src) return Promise.resolve(true);
+  const image = new Image();
+  image.className = 'hero-backdrop-image';
+  image.alt = '';
+  image.decoding = 'async';
+  image.fetchPriority = priority;
+  image.src = src;
+  slide.querySelector('.hero-slide-backdrop').append(image);
+  if (!preparedTitles.has(slide)) {
+    preparedTitles.add(slide);
+    addTitleArtwork(slide.querySelector('h1'), item.media_type || 'movie', item.id);
+  }
+  const ready = image.decode().then(() => {
+    if (image.isConnected && !slide.classList.contains('is-active')) slide.classList.add('is-primed');
+    return image.isConnected;
+  }).catch(() => {
+    image.remove();
+    if (fireArtwork.get(slide) === ready) fireArtwork.delete(slide);
+    return false;
+  });
+  fireArtwork.set(slide, ready);
+  return ready;
+}
+
+function warmNextFireSlide(index) {
+  const count = slideElements.length;
+  if (count < 2) return;
+  const next = (index + 1) % count;
+  void prepareFireArtwork(next).then(ready => {
+    if (ready && currentHeroIndex === index) void backdropTint(displayedSlides()[next]?.backdrop_path);
+  });
+}
+
+function finishFireSlide(index) {
+  const nextIndex = (index + 1) % slideElements.length;
+  slideElements.forEach((slide, slot) => {
+    if (slot === index || slot === nextIndex) return;
+    slide.classList.remove('is-primed');
+    slide.querySelector('.hero-backdrop-image')?.remove();
+    fireArtwork.delete(slide);
+  });
+  updateBackdropTint(displayedSlides()[index]);
+  warmNextFireSlide(index);
+}
+
+function focusHeroAction(slide, previous) {
+  const collection = previous.matches('.hero-collection-btn') && slide.querySelector('.hero-collection-btn:not(:disabled)');
+  const action = collection || slide.querySelector('.hero-watch-btn');
+  action?.focus({ preventScroll: true });
+}
+
 function buildSlideHtml(item, index) {
   const backdrop = backdropUrl(item);
   const title = item.title || item.name;
@@ -258,7 +324,7 @@ function startHeroTimer() {
   stopHeroTimer();
   if (displayedSlides().length < 2 || document.body.classList.contains('player-active') ||
       (fireTV && (!heroOnScreen || document.hidden)) ||
-      heroSection?.matches(':has(:focus-visible)')) return;
+      (!fireTV && heroSection?.matches(':has(:focus-visible)'))) return;
   timerStart = Date.now();
   if (progressBar) {
     progressBar.style.transition = 'none';
@@ -295,9 +361,29 @@ export function resumeHero() {
   }
 }
 
-export function nextHeroSlide() {
-  if (displayedSlides().length < 2) return;
-  goToSlide((currentHeroIndex + 1) % displayedSlides().length);
+export async function nextHeroSlide() {
+  const count = slideElements.length;
+  if (count < 2) return;
+  if (!fireTV) {
+    goToSlide((currentHeroIndex + 1) % count);
+    return;
+  }
+  const activeTimer = timerId;
+  if (!activeTimer || activeTimer === pendingFireTimer) return;
+  pendingFireTimer = activeTimer;
+  try {
+    for (let step = 1; step < count; step++) {
+      const index = (currentHeroIndex + step) % count;
+      const ready = await prepareFireArtwork(index);
+      if (timerId !== activeTimer) return;
+      if (ready) {
+        goToSlide(index);
+        return;
+      }
+    }
+  } finally {
+    if (pendingFireTimer === activeTimer) pendingFireTimer = null;
+  }
 }
 
 function goToSlide(index) {
@@ -307,13 +393,12 @@ function goToSlide(index) {
   slideElements.forEach(slide => slide.classList.remove('is-entering', 'is-leaving'));
   const previous = slideElements[currentHeroIndex];
   const next = slideElements[index];
-  const moveFocus = previous?.contains(document.activeElement);
-  updateSlideAccess(index);
-  if (moveFocus) {
-    const target = fireTV
-      ? next.querySelector('.hero-watch-btn')
-      : dotElements[index];
-    target?.focus({ preventScroll: true });
+  const oldFocus = document.activeElement;
+  next.classList.remove('is-primed');
+  updateSlideAccess(index, !fireTV);
+  if (previous?.contains(oldFocus)) {
+    if (fireTV) focusHeroAction(next, oldFocus);
+    else dotElements[index]?.focus({ preventScroll: true });
   }
   setCurrentHeroIndex(index);
 
@@ -324,31 +409,14 @@ function goToSlide(index) {
       previous.classList.remove('is-leaving');
       next.classList.remove('is-entering');
       transitionTimer = null;
+      if (fireTV) finishFireSlide(index);
     }, HERO_TRANSITION_MS);
-  }
+  } else if (fireTV) finishFireSlide(index);
   startHeroTimer();
 }
 
-function updateSlideAccess(activeIndex) {
-  const items = displayedSlides();
-  updateBackdropTint(items[activeIndex]);
-  if (fireTV) {
-    const nearby = new Set([activeIndex, currentHeroIndex, (activeIndex + 1) % items.length]);
-    slideElements.forEach((slide, index) => {
-      const backdrop = slide.querySelector('.hero-slide-backdrop');
-      if (!nearby.has(index)) {
-        backdrop.style.backgroundImage = '';
-        return;
-      }
-      const item = items[index];
-      const image = backdropUrl(item);
-      backdrop.style.backgroundImage = image ? `url('${image}')` : '';
-      if (!preparedTitles.has(slide)) {
-        preparedTitles.add(slide);
-        addTitleArtwork(slide.querySelector('h1'), item.media_type || 'movie', item.id);
-      }
-    });
-  }
+function updateSlideAccess(activeIndex, refreshTint = true) {
+  if (refreshTint) updateBackdropTint(displayedSlides()[activeIndex]);
   slideElements.forEach((slide, i) => {
     const active = i === activeIndex;
     slide.classList.toggle('is-active', active);
