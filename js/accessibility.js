@@ -280,7 +280,7 @@ function handleFireRemote(event) {
       document.querySelector('body.player-fullscreen #playerFullscreenBtn'),
       document.querySelector('#playerCaptionsBtn[aria-expanded="true"]'),
       document.querySelector('#playerHealth[aria-expanded="true"]'),
-      document.querySelector('#homeView.layout-editing'),
+      document.querySelector('#homeView.layout-editing, #providerView.layout-editing'),
       document.querySelector('#recommendationSeed[aria-expanded="true"]'),
       document.querySelector('#searchToggle[aria-expanded="true"]'),
       document.querySelector('#sportsTeamView:not(.hidden) #sportsTeamBack'),
@@ -289,7 +289,7 @@ function handleFireRemote(event) {
     ].find(isVisible);
     if (dismiss?.id === 'providerLaunch') {
       dismiss.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
-    } else if (dismiss?.id === 'homeView') {
+    } else if (dismiss?.matches('.layout-editing')) {
       document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     } else if (dismiss && !activeDialog()) dismiss.click();
     else if (dismiss && ['playerFullscreenBtn', 'playerCaptionsBtn', 'playerHealth'].includes(dismiss.id)) dismiss.click();

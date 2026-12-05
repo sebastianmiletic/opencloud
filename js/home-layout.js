@@ -7,12 +7,17 @@ const valid = state => state && state.order && state.hidden && typeof state.upda
 export function initHomeLayout(navigateHome) {
   const home = document.getElementById('homeView');
   const resume = document.getElementById('continueWatchingRow');
+  const catalog = document.getElementById('providerView');
+  const catalogResume = document.getElementById('providerResumeRow');
+  const catalogGroup = () => `resume:${catalog.dataset.watchApp}`;
   const apps = home.querySelector('.watch-apps-row');
   const defaultApps = [...apps.children];
   const shelves = [...home.querySelectorAll(':scope > .category-section')];
   const app = document.getElementById('appContainer');
-  const editing = () => home.classList.contains('layout-editing');
+  let editingRoot;
+  const editing = () => Boolean(editingRoot);
   const parent = { shelves: home, apps, resume };
+  const parentFor = group => parent[group] || catalogResume;
   let account;
   let prefs;
   let hold;
@@ -51,26 +56,26 @@ export function initHomeLayout(navigateHome) {
 
   function entries(group) {
     if (group === 'shelves') return shelves.map(node => ({ id: node.id || node.querySelector('.category-row').id, node }));
-    const nodes = group === 'apps' ? defaultApps : [...resume.children]
+    const nodes = group === 'apps' ? defaultApps : [...parentFor(group).children]
       .sort((a, b) => Number(a.dataset.defaultOrder) - Number(b.dataset.defaultOrder));
     return nodes.map(node => ({ id: group === 'apps' ? node.dataset.watchApp : `${node.dataset.type}:${node.dataset.id}`, node }));
   }
 
   function apply() {
-    syncResumeControls();
     if (drag?.started) return;
     const state = settings();
-    for (const group of ['shelves', 'apps', 'resume']) {
+    for (const group of ['shelves', 'apps', 'resume', catalogGroup()]) {
       const order = state.order[group] || [];
       const rank = id => order.includes(id) ? order.indexOf(id) : Infinity;
       const list = entries(group).sort((a, b) => rank(a.id) - rank(b.id));
-      let next = parent[group].children[parent[group].children.length - list.length];
+      let next = parentFor(group).children[parentFor(group).children.length - list.length];
       for (const { node, id } of list) {
         node.toggleAttribute('data-layout-hidden', !removals.has(node) && state.hidden[group]?.includes(id) === true);
         if (node === next) next = next.nextElementSibling;
-        else parent[group].insertBefore(node, next || null);
+        else parentFor(group).insertBefore(node, next || null);
       }
     }
+    syncResumeControls();
   }
 
   function save(next) {
@@ -83,7 +88,7 @@ export function initHomeLayout(navigateHome) {
 
   function locate(target, includeRow = false) {
     const resumeCard = target.closest('.home-resume-item');
-    if (resumeCard) return { group: 'resume', node: resumeCard };
+    if (resumeCard) return { group: catalogResume.contains(resumeCard) ? catalogGroup() : 'resume', node: resumeCard };
     const appCard = target.closest('.watch-app-card');
     if (appCard) return { group: 'apps', node: appCard };
     const shelf = target.closest('.category-header')?.parentElement ||
@@ -114,7 +119,7 @@ export function initHomeLayout(navigateHome) {
 
   function persistOrder(group) {
     const lookup = new Map(entries(group).map(item => [item.node, item.id]));
-    const order = [...parent[group].children].filter(node => lookup.has(node)).map(node => lookup.get(node));
+    const order = [...parentFor(group).children].filter(node => lookup.has(node)).map(node => lookup.get(node));
     const state = settings();
     save({ ...state, order: { ...state.order, [group]: order } });
   }
@@ -122,7 +127,7 @@ export function initHomeLayout(navigateHome) {
   function reorder(group, node, before) {
     if (node.nextElementSibling === before || before === node) return false;
     const peers = entries(group).map(item => item.node).filter(item => item !== node && item.getClientRects().length);
-    animateShift(peers, () => parent[group].insertBefore(node, before));
+    animateShift(peers, () => parentFor(group).insertBefore(node, before));
     return true;
   }
 
@@ -138,7 +143,7 @@ export function initHomeLayout(navigateHome) {
     scrollFrame = undefined;
     if (!started) return;
     ignoreClick = true;
-    if (changed && commit && node.parentElement === parent[group]) persistOrder(group);
+    if (changed && commit && node.parentElement === parentFor(group)) persistOrder(group);
     else apply();
     const offset = top === null ? 0 : top - node.getBoundingClientRect().top;
     if (Math.abs(offset) > 1 && node.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -180,19 +185,19 @@ export function initHomeLayout(navigateHome) {
 
   function moveDuringDrag(x, y) {
     const { node, group, origin } = drag;
-    if (!node.isConnected || node.parentElement !== parent[group]) { clearDrag(); return; }
+    if (!node.isConnected || node.parentElement !== parentFor(group)) { clearDrag(); return; }
     if (group === 'shelves') {
       drag.lastY = y;
       moveShelf(y);
       scrollFrame ??= requestAnimationFrame(autoScrollShelf);
       return;
     }
-    const peers = [...parent[group].children]
+    const peers = [...parentFor(group).children]
       .filter(item => item !== node && item.getClientRects().length);
     // The hovered row or tile keeps its slot until the pointer moves past it.
     const beneath = document.elementFromPoint(x, y);
     const target = beneath && locate(beneath)?.node;
-    if (target && target !== node && target.parentElement === parent[group] &&
+    if (target && target !== node && target.parentElement === parentFor(group) &&
         target !== drag.lastTarget && peers.includes(target)) {
       const following = Boolean(node.compareDocumentPosition(target) & Node.DOCUMENT_POSITION_FOLLOWING);
       const bounds = target.getBoundingClientRect();
@@ -252,7 +257,12 @@ export function initHomeLayout(navigateHome) {
   }
 
   function syncResumeControls() {
-    for (const button of resume.querySelectorAll('.resume-remove')) button.hidden = !editing();
+    for (const row of [resume, catalogResume]) {
+      for (const button of row.querySelectorAll('.resume-remove')) button.hidden = !editingRoot?.contains(row);
+      const section = row.closest('#providerResume, #continueWatchingSection');
+      if (section) section.classList.toggle('layout-resume-empty',
+        row.childElementCount > 0 && [...row.children].every(child => child.hasAttribute('data-layout-hidden')));
+    }
   }
 
   const rowControls = shelves.map(shelf => {
@@ -269,31 +279,36 @@ export function initHomeLayout(navigateHome) {
 
   function showEditingControls(visible) {
     for (const { heading, remove } of rowControls) {
-      remove.hidden = !visible;
-      if (visible) heading.tabIndex = 0;
+      remove.hidden = !visible || editingRoot !== home;
+      if (visible && editingRoot === home) heading.tabIndex = 0;
       else heading.removeAttribute('tabindex');
     }
     syncResumeControls();
   }
 
-  function edit(event) {
-    navigateHome();
+  function edit(event, root = home) {
+    if (root === home) navigateHome();
+    editingRoot = root;
+    editingRoot.classList.add('layout-editing');
     apply();
-    home.classList.add('layout-editing');
     showEditingControls(true);
-    if (event?.detail === 0) {
+    if (event?.detail === 0 && root === home) {
       headings.find(heading => heading.getClientRects().length)?.focus();
     }
   }
 
   function stop() {
+    if (!editingRoot) return;
+    const catalogEdit = editingRoot === catalog;
     const returnFocus = headings.includes(document.activeElement) ||
       document.activeElement?.matches('.shelf-remove, .resume-remove');
     setGrabbed(null);
-    home.classList.remove('layout-editing');
+    editingRoot.classList.remove('layout-editing');
+    editingRoot = null;
     showEditingControls(false);
     clearDrag();
-    if (returnFocus) document.querySelector('.nav-btn[data-tab="home"]')?.focus({ preventScroll: true });
+    if (returnFocus) (catalogEdit ? document.getElementById('providerBack')
+      : document.querySelector('.nav-btn[data-tab="home"]'))?.focus({ preventScroll: true });
   }
 
   document.getElementById('editHomeLayout').onclick = edit;
@@ -315,10 +330,12 @@ export function initHomeLayout(navigateHome) {
       }
       return;
     }
-    if (!event.target.closest('#mainContent, .main-header') ||
-        event.target.closest('button, a, input, select, dialog, .hero-info')) return;
+    const root = !catalog.classList.contains('hidden') && catalog.hasAttribute('data-personalized') &&
+      catalog.contains(event.target) && catalogResume.childElementCount ? catalog
+      : !home.classList.contains('hidden') && event.target.closest('#homeView, .main-header') ? home : null;
+    if (!root || event.target.closest('button, a, input, select, dialog, .hero-info')) return;
     pointer = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    hold = setTimeout(() => { ignoreClick = true; edit(); }, 550);
+    hold = setTimeout(() => { ignoreClick = true; edit(null, root); }, 550);
   });
 
   window.addEventListener('pointermove', event => {
@@ -354,12 +371,12 @@ export function initHomeLayout(navigateHome) {
       const shelf = locate(event.target).node;
       removeShelf(shelf, shelf.querySelector('.category-header h3').textContent.trim());
     } else if (editing() && event.target.closest('.resume-remove')) {
-      const node = event.target.closest('.home-resume-item');
+      const { node, group } = locate(event.target);
       const state = settings();
-      const hidden = state.hidden.resume || [];
-      save({ ...state, hidden: { ...state.hidden, resume: [...new Set([...hidden, `${node.dataset.type}:${node.dataset.id}`])] } });
+      const hidden = state.hidden[group] || [];
+      save({ ...state, hidden: { ...state.hidden, [group]: [...new Set([...hidden, `${node.dataset.type}:${node.dataset.id}`])] } });
       node.nextElementSibling?.querySelector('.up-next-card')?.focus();
-    } else if (event.target.closest('.main-nav, #searchToggle, #accountBtn')) {
+    } else if (event.target.closest('.main-nav, .provider-navigation, #searchToggle, #accountBtn')) {
       stop();
       return;
     } else if (!locate(event.target, true)) stop();
@@ -404,7 +421,12 @@ export function initHomeLayout(navigateHome) {
     }
   }, true);
 
-  new MutationObserver(apply).observe(resume, { childList: true });
+  const observer = new MutationObserver(apply);
+  observer.observe(resume, { childList: true });
+  observer.observe(catalogResume, { childList: true });
+  new MutationObserver(() => {
+    if (editingRoot === catalog && (catalog.classList.contains('hidden') || !catalog.hasAttribute('data-personalized'))) stop();
+  }).observe(catalog, { attributes: true, attributeFilter: ['class', 'data-personalized'] });
   apply();
   const signedIn = account;
   if (signedIn) void getSupabaseClient()?.auth.getUser?.().then(({ data, error }) => {

@@ -265,7 +265,9 @@ export function initNav() {
     navigate: navigateToTab,
     preview: (id, type, app) => openItemModal(id, type, app),
     play: (id, type, app) => openPlayer(id, type, undefined, undefined, app),
-    save: addToUserCollection
+    save: addToUserCollection,
+    resume: loadCatalogContinueWatching,
+    recommend: loadCatalogRecommendations
   });
   const header = document.querySelector('.main-header');
   const nav = header.querySelector('.main-nav');
@@ -1580,15 +1582,14 @@ async function updatePersonalHero(progress, getCandidate, entries, generation) {
 }
 
 
-export async function loadContinueWatching() {
-  const section = document.getElementById('continueWatchingSection');
-  const container = document.getElementById('continueWatchingRow');
-  if (!section || !container) return;
-  const generation = ++continueWatchingGeneration;
-  const progress = getWatchProgress();
+function savedMovie(id) {
+  return userCollection.find(item => item.media_type === 'movie' && String(item.id) === String(id));
+}
+
+function continueWatchingEntries(progress) {
   const savedMovies = new Map(userCollection.filter(item => item.media_type === 'movie')
     .map(item => [String(item.id), item]));
-  const entries = Object.entries(progress).flatMap(([id, row]) => {
+  return Object.entries(progress).flatMap(([id, row]) => {
     const items = [];
     const series = selectEpisodeCheckpoint(row);
     const hidden = row.episodes?.hidden;
@@ -1607,6 +1608,68 @@ export async function loadContinueWatching() {
     }
     return items;
   }).sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
+}
+
+async function loadContinueWatchingCandidate({ id, type, row, series }) {
+  const item = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
+  if (type === 'movie') {
+    const checkpoint = row.episodes?.movie || row;
+    const catalogDuration = Number(item.runtime) * 60 || 0;
+    if (isMovieComplete(checkpoint, catalogDuration) ||
+        isMovieFiledAsWatched(savedMovie(id), checkpoint, Number(checkpoint.durationSeconds) || catalogDuration)) return null;
+  }
+  const next = series ? resolveUpNextEpisode(item, row) : {};
+  if (series) {
+    const nextCheckpoint = row.episodes?.[episodeProgressKey(next.season, next.episode)];
+    if (isEpisodeComplete(nextCheckpoint) || (isEpisodeComplete(series) && !next.advanced)) return null;
+  }
+  const seasonData = series ? await fetchWithAuth(`${BASE_URL}/tv/${id}/season/${next.season}?language=en-US`).catch(() => null) : null;
+  const ep = seasonData?.episodes?.find(episode => episode.episode_number === next.episode);
+  const seconds = getSavedPlaybackSeconds(row, type, next.season, next.episode);
+  const duration = getSavedPlaybackDuration(row, type, next.season, next.episode) ||
+    (Number(type === 'movie' ? item.runtime : ep?.runtime) || 0) * 60;
+  return { id, type, title: item.title || item.name || 'Untitled', backdrop: ep?.still_path || item.backdrop_path,
+    next, episodeName: ep?.name, seconds, duration, catalog: item };
+}
+
+async function loadCatalogContinueWatching(app, available, current) {
+  const section = document.getElementById('providerResume');
+  const row = document.getElementById('providerResumeRow');
+  const entries = continueWatchingEntries(getWatchProgress());
+  const results = [];
+  for (let index = 0; index < entries.length && results.length < 12 && current(); index += 12) {
+    const batch = entries.slice(index, index + 12);
+    const allowed = await available(batch.map(entry => ({ id: Number(entry.id), media_type: entry.type })));
+    if (!current()) return;
+    const matches = batch.filter(entry => allowed.has(recommendationKey(entry.type, entry.id)));
+    const items = await Promise.all(matches.map(entry => loadContinueWatchingCandidate(entry).catch(() => null)));
+    results.push(...items.filter(Boolean));
+  }
+  if (!current()) return;
+  renderContinueWatching(row, results, app);
+  section.hidden = !results.length;
+}
+
+async function loadCatalogRecommendations(available, current) {
+  const profile = recommendationProfile(await currentWatchSessions(), getWatchProgress());
+  for (const seed of profile.seeds.slice(0, 2)) {
+    if (!current()) break;
+    const { items } = await recommendationsForSeed(fetchWithAuth, BASE_URL, seed, profile.excluded, current);
+    if (!items.length || !current()) continue;
+    const found = await available(items);
+    const picks = items.filter(item => found.has(recommendationKey(item.media_type, item.id)));
+    if (picks.length) return { picks, excluded: profile.excluded };
+  }
+  return { picks: [], excluded: profile.excluded };
+}
+
+export async function loadContinueWatching() {
+  const section = document.getElementById('continueWatchingSection');
+  const container = document.getElementById('continueWatchingRow');
+  if (!section || !container) return;
+  const generation = ++continueWatchingGeneration;
+  const progress = getWatchProgress();
+  const entries = continueWatchingEntries(progress);
 
   const eligible = new Set(entries.map(({ id, type }) => `${type}:${id}`));
   container.querySelectorAll('.up-next-card').forEach(card => {
@@ -1614,31 +1677,10 @@ export async function loadContinueWatching() {
   });
   if (!container.childElementCount) section.classList.add('hidden');
 
-  async function loadCandidate({ id, type, row, series }) {
-    const item = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
-    if (type === 'movie') {
-      const checkpoint = row.episodes?.movie || row;
-      const catalogDuration = Number(item.runtime) * 60 || 0;
-      if (isMovieComplete(checkpoint, catalogDuration) ||
-          isMovieFiledAsWatched(savedMovies.get(id), checkpoint, Number(checkpoint.durationSeconds) || catalogDuration)) return null;
-    }
-    const next = series ? resolveUpNextEpisode(item, row) : {};
-    if (series) {
-      const nextCheckpoint = row.episodes?.[episodeProgressKey(next.season, next.episode)];
-      if (isEpisodeComplete(nextCheckpoint) || (isEpisodeComplete(series) && !next.advanced)) return null;
-    }
-    const seasonData = series ? await fetchWithAuth(`${BASE_URL}/tv/${id}/season/${next.season}?language=en-US`).catch(() => null) : null;
-    const ep = seasonData?.episodes?.find(episode => episode.episode_number === next.episode);
-    const seconds = getSavedPlaybackSeconds(row, type, next.season, next.episode);
-    const duration = getSavedPlaybackDuration(row, type, next.season, next.episode) ||
-      (Number(type === 'movie' ? item.runtime : ep?.runtime) || 0) * 60;
-    return { id, type, title: item.title || item.name || 'Untitled', backdrop: ep?.still_path || item.backdrop_path,
-      next, episodeName: ep?.name, seconds, duration, catalog: item };
-  }
   const requests = new Map();
   const getCandidate = entry => {
     const key = `${entry.type}:${entry.id}`;
-    if (!requests.has(key)) requests.set(key, loadCandidate(entry).catch(() => null));
+    if (!requests.has(key)) requests.set(key, loadContinueWatchingCandidate(entry).catch(() => null));
     return requests.get(key);
   };
 
@@ -1651,6 +1693,10 @@ export async function loadContinueWatching() {
   }
   if (generation !== continueWatchingGeneration) return;
   section.classList.toggle('hidden', !items.length);
+  renderContinueWatching(container, items);
+}
+
+function renderContinueWatching(container, items, app) {
   container.innerHTML = items.slice(0, 12).map(({ id, type, title, backdrop, next, episodeName, seconds, duration }, index) => {
     const isNext = next.advanced && !seconds;
     const episode = type === 'tv' ? `Season ${next.season} · Episode ${next.episode}` : 'Movie';
@@ -1681,7 +1727,7 @@ export async function loadContinueWatching() {
   }).join('');
   container.querySelectorAll('.up-next-card').forEach(card => {
     card.addEventListener('click', () => openPlayer(Number(card.dataset.id), card.dataset.type,
-      Number(card.dataset.season) || undefined, Number(card.dataset.episode) || undefined));
+      Number(card.dataset.season) || undefined, Number(card.dataset.episode) || undefined, app));
   });
 }
 
