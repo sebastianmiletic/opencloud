@@ -4,16 +4,13 @@ import { fireTV, nativeFireTV } from './fire-tv.js';
 import { setAccountMenu } from './accessibility.js';
 import { getSettings, saveSettings, PROVIDERS, applyDeviceClass, applyAppearanceSettings, effectiveDeviceLayout, getActiveProvider } from './config.js';
 import { showToast } from './utils.js';
-import { initBlockerUI } from './blocker.js';
-import { getCurrentUser, getLocalProfile, getWatchProgress, saveLocalProfile } from './storage.js';
-import { getWatchSessions, aggregateStats } from './supabase.js';
-import { localDayKey } from './watch-stats.js';
+import { getCurrentUser, getLocalProfile, saveLocalProfile } from './storage.js';
+import { initViewingStats, renderViewingStats } from './settings-stats.js';
 import { initUser, paintAccountAvatar } from './accounts.js';
 import { getUserEmail, updatePassword, updateEmail, deleteAccount } from './auth.js';
 
 let settings = getSettings();
 let currentSettingsTab = 'general';
-let statsRequest = 0;
 const providerHealthScores = new Map();
 
 const PRESET_COLORS = [
@@ -54,7 +51,7 @@ export function initSettings() {
     showToast(autoFailover.checked ? 'Automatic failover enabled' : 'Automatic failover disabled', 'success');
   });
 
-  document.getElementById('statsRetry')?.addEventListener('click', renderStatsTab);
+  initViewingStats();
   modal?.querySelector('.modal-overlay')?.addEventListener('click', () => modal.classList.add('hidden'));
 
   window.addEventListener('opencloud:provider-health', (event) => {
@@ -164,10 +161,7 @@ function switchSettingsTab(tab) {
   document.querySelectorAll('.settings-tab-panel').forEach(p => p.classList.toggle('hidden', p.dataset.panel !== tab));
 
   if (tab === 'stats') {
-    renderStatsTab();
-  }
-  if (tab === 'blocker') {
-    initBlockerUI();
+    void renderViewingStats();
   }
 }
 
@@ -273,7 +267,7 @@ async function saveSettingsFromForm() {
     return;
   }
 
-  if (currentSettingsTab === 'sources' || currentSettingsTab === 'blocker' || currentSettingsTab === 'stats') {
+  if (currentSettingsTab === 'sources' || currentSettingsTab === 'stats') {
     // These tabs auto-save on interaction; just close the modal
     document.getElementById('settingsModal')?.classList.add('hidden');
     return;
@@ -306,83 +300,4 @@ async function saveProfile() {
 function initProfileAvatar() {
   const profile = getLocalProfile();
   paintAccountAvatar(document.getElementById('profileAvatar'), profile, profile.username || getCurrentUser());
-}
-
-/* ───── Stats Tab ───── */
-
-async function renderStatsTab() {
-  const run = ++statsRequest;
-  const status = document.getElementById('statsStatus');
-  const dashboard = document.getElementById('statsDashboard');
-  const retry = document.getElementById('statsRetry');
-  status.textContent = 'Loading your viewing activity…';
-  retry.classList.add('hidden');
-  dashboard.setAttribute('aria-busy', 'true');
-  try {
-    const sessions = await getWatchSessions(90, { strict: true });
-    if (run !== statsRequest) return;
-    const stats = aggregateStats(sessions);
-    const minutes = Math.floor(stats.totalSeconds / 60);
-    const elapsed = minutes >= 60 ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-      : minutes > 0 ? `${minutes}m` : `${stats.totalSeconds}s`;
-    document.getElementById('statsTotalHours').textContent = elapsed;
-    document.getElementById('statsMoviesCount').textContent = stats.movies;
-    document.getElementById('statsEpisodesCount').textContent = stats.episodes;
-    document.getElementById('statsStreak').textContent = `${stats.streak} ${stats.streak === 1 ? 'day' : 'days'}`;
-    const saved = Object.values(getWatchProgress()).filter(item => item.playbackSeconds > 0 ||
-      Object.values(item.episodes || {}).some(episode => episode?.playbackSeconds > 0)).length;
-    status.textContent = stats.totalSeconds > 0 ? 'Verified playback · Last 90 days'
-      : `No measured playback in the last 90 days.${saved ? ` Saved progress is available for ${saved} ${saved === 1 ? 'title' : 'titles'}.` : ''}`;
-    renderHeatmap(stats.daily);
-    renderDayBars(stats.dayOfWeek);
-  } catch {
-    if (run !== statsRequest) return;
-    status.textContent = 'Your viewing activity could not be loaded.';
-    retry.classList.remove('hidden');
-  } finally {
-    if (run === statsRequest) dashboard.setAttribute('aria-busy', 'false');
-  }
-}
-
-function renderHeatmap(daily) {
-  const container = document.getElementById('statsHeatmap');
-  if (!container) return;
-  const cells = [];
-  const days = 90;
-  const today = new Date();
-  for (let i = days - 1; i >= 0; i--) {
-    const d = new Date(today);
-    d.setDate(d.getDate() - i);
-    const key = localDayKey(d);
-    const minutes = (daily[key] || 0) / 60;
-    let level = 0;
-    if (minutes > 0) level = 1;
-    if (minutes >= 30) level = 2;
-    if (minutes >= 60) level = 3;
-    if (minutes >= 120) level = 4;
-    if (minutes >= 180) level = 5;
-    cells.push(`<div class="heatmap-cell level-${level}" title="${key}: ${Math.round(minutes)}m"></div>`);
-  }
-  container.innerHTML = cells.join('');
-
-
-}
-
-function renderDayBars(dayOfWeek) {
-  const container = document.getElementById('statsDayBars');
-  if (!container) return;
-  const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
-  const max = Math.max(...dayOfWeek, 1);
-  container.innerHTML = days.map((label, i) => {
-    const pct = Math.round((dayOfWeek[i] / max) * 100);
-    const minutes = Math.round(dayOfWeek[i] / 60);
-    return `
-      <div class="stats-bar-row">
-        <div class="stats-bar-label">${label}</div>
-        <div class="stats-bar-track">
-          <div class="stats-bar-fill" style="width:${pct}%"></div>
-        </div>
-        <div class="stats-bar-value">${minutes}m</div>
-      </div>`;
-  }).join('');
 }

@@ -16,9 +16,10 @@ export function measuredWatchSeconds(previous, current) {
 
 export function aggregateStats(sessions, now = new Date()) {
   const stats = { totalSeconds: 0, movies: 0, episodes: 0, daily: {},
-    dayOfWeek: Array(7).fill(0), streak: 0 };
+    dayOfWeek: Array(7).fill(0), streak: 0, longestStreak: 0, activeDays: 0, movieSeconds: 0, topTitles: [] };
   const movies = new Set();
   const episodes = new Set();
+  const titles = new Map();
   for (const session of sessions || []) {
     if (!session) continue;
     const date = new Date(session.started_at);
@@ -29,13 +30,32 @@ export function aggregateStats(sessions, now = new Date()) {
     stats.totalSeconds += seconds;
     stats.daily[key] = (stats.daily[key] || 0) + seconds;
     stats.dayOfWeek[date.getDay()] += seconds;
-    if (session.media_type === 'movie') movies.add(session.tmdb_id);
-    else if (session.season > 0 && session.episode > 0) {
+    const titleKey = `${session.media_type}:${session.tmdb_id}`;
+    const viewed = titles.get(titleKey) || { id: session.tmdb_id, type: session.media_type, title: '', seconds: 0 };
+    viewed.seconds += seconds;
+    if (!viewed.title) viewed.title = session.title || '';
+    titles.set(titleKey, viewed);
+    if (session.media_type === 'movie') {
+      movies.add(session.tmdb_id);
+      stats.movieSeconds += seconds;
+    } else if (session.season > 0 && session.episode > 0) {
       episodes.add(`${session.tmdb_id}:${session.season}:${session.episode}`);
     }
   }
   stats.movies = movies.size;
   stats.episodes = episodes.size;
+  stats.topTitles = [...titles.values()].sort((a, b) => b.seconds - a.seconds).slice(0, 5);
+  const activeDays = Object.keys(stats.daily).sort();
+  stats.activeDays = activeDays.length;
+  let consecutive = 0;
+  let lastDay;
+  for (const key of activeDays) {
+    consecutive = key === lastDay ? consecutive + 1 : 1;
+    stats.longestStreak = Math.max(stats.longestStreak, consecutive);
+    const next = new Date(`${key}T12:00:00`);
+    next.setDate(next.getDate() + 1);
+    lastDay = localDayKey(next);
+  }
   const day = new Date(now);
   if (!stats.daily[localDayKey(day)]) day.setDate(day.getDate() - 1);
   while (stats.daily[localDayKey(day)]) {
@@ -43,4 +63,14 @@ export function aggregateStats(sessions, now = new Date()) {
     day.setDate(day.getDate() - 1);
   }
   return stats;
+}
+
+export function sessionsInViewingRange(sessions, days, now = new Date()) {
+  const start = new Date(now);
+  start.setHours(0, 0, 0, 0);
+  start.setDate(start.getDate() - days + 1);
+  return sessions.filter(session => {
+    const time = Date.parse(session?.started_at);
+    return time >= start.getTime() && time <= now.getTime();
+  });
 }

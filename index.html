@@ -909,7 +909,6 @@
         <div class="settings-tabs">
           <button type="button" class="settings-tab-btn active" data-tab="general">General</button>
           <button type="button" class="settings-tab-btn" data-tab="sources">Video Sources</button>
-          <button type="button" class="settings-tab-btn" data-tab="blocker">Blocker</button>
           <button type="button" class="settings-tab-btn" data-tab="stats">Stats</button>
           <button type="button" class="settings-tab-btn" data-tab="account">Account</button>
         </div>
@@ -948,85 +947,48 @@
             </div>
             <div class="provider-cards" id="settingsProviderCards"></div>
           </div>
-          <div class="settings-tab-panel hidden" data-panel="blocker">
-            <div class="blocker-status-card">
-              <div class="blocker-status-label">Global Protection</div>
-              <div class="blocker-status-text" id="blockerStatusText">ENABLED</div>
-              <label class="blocker-toggle">
-                <input type="checkbox" id="blockerToggle">
-                <span class="blocker-slider"></span>
-              </label>
-              <div class="blocker-counter-wrap">
-                <div class="blocker-counter-num" id="blockerCounter">0</div>
-                <div class="blocker-counter-desc">Total Popups Blocked</div>
-              </div>
-            </div>
-
-            <div class="blocker-settings-list">
-              <div class="blocker-setting-item">
-                <div class="blocker-setting-label">Block all new tabs</div>
-                <input type="checkbox" class="custom-checkbox" id="blockerBlockTabs">
-              </div>
-              <div class="blocker-setting-item">
-                <div class="blocker-setting-label">Block all new windows</div>
-                <input type="checkbox" class="custom-checkbox" id="blockerBlockWindows">
-              </div>
-              <div class="blocker-setting-item">
-                <div class="blocker-setting-label">Allow same-site tabs</div>
-                <input type="checkbox" class="custom-checkbox" id="blockerAllowSelf">
-              </div>
-              <div class="blocker-setting-item">
-                <div class="blocker-setting-label">Allow extension pages</div>
-                <input type="checkbox" class="custom-checkbox" id="blockerAllowExt">
-              </div>
-            </div>
-
-            <div class="blocker-logs-wrap">
-              <div class="blocker-logs-header">
-                <h4>Block Logs</h4>
-                <button type="button" class="btn btn-secondary" id="blockerClearLogs">Clear</button>
-              </div>
-              <div class="blocker-log-list" id="blockerLogList">
-                <div class="blocker-empty-logs">No blocked popups yet</div>
-              </div>
-            </div>
-
-            <div class="form-actions" style="margin-top:1rem;">
-              <button type="button" class="btn btn-secondary" id="blockerResetCounter">Reset Counter</button>
-            </div>
-          </div>
-          <!-- Stats Panel -->
           <div class="settings-tab-panel hidden" data-panel="stats">
-            <div class="stats-dashboard" id="statsDashboard" aria-busy="false">
+            <section class="stats-dashboard" id="statsDashboard" aria-labelledby="statsTitle" aria-busy="false">
+              <div class="stats-header">
+                <h3 id="statsTitle">Viewing activity</h3>
+                <label for="statsRange" class="sr-only">Viewing activity date range</label>
+                <select id="statsRange">
+                  <option value="7">Last 7 days</option>
+                  <option value="30" selected>Last 30 days</option>
+                  <option value="90">Last 90 days</option>
+                </select>
+              </div>
               <p class="stats-note" id="statsStatus" role="status"></p>
               <button class="btn btn-secondary hidden" type="button" id="statsRetry">Retry stats</button>
-              <div class="stats-grid">
-                <div class="stats-card">
-                  <div class="stats-card-label">Time watched</div>
-                  <div class="stats-card-value" id="statsTotalHours">0</div>
-                </div>
-                <div class="stats-card">
-                  <div class="stats-card-label">Movies started</div>
-                  <div class="stats-card-value" id="statsMoviesCount">0</div>
-                </div>
-                <div class="stats-card">
-                  <div class="stats-card-label">TV episodes started</div>
-                  <div class="stats-card-value" id="statsEpisodesCount">0</div>
-                </div>
-                <div class="stats-card">
-                  <div class="stats-card-label">Current Streak</div>
-                  <div class="stats-card-value" id="statsStreak">0 <span style="font-size:0.75rem;font-weight:500;">days</span></div>
-                </div>
+              <div class="stats-content" id="statsContent" hidden>
+                <dl class="stats-totals">
+                  <div><dt>Time watched</dt><dd id="statsTotalHours"></dd></div>
+                  <div><dt>Movies</dt><dd id="statsMoviesCount"></dd></div>
+                  <div><dt>Episodes</dt><dd id="statsEpisodesCount"></dd></div>
+                  <div><dt>Active days</dt><dd id="statsActiveDays"></dd></div>
+                </dl>
+                <section class="stats-section" aria-labelledby="statsActivityTitle">
+                  <div class="stats-section-heading">
+                    <h4 id="statsActivityTitle">Daily activity</h4>
+                    <p id="statsStreak"></p>
+                  </div>
+                  <div class="stats-heatmap" id="statsHeatmap" role="img"></div>
+                  <div class="stats-calendar-dates" id="statsCalendarDates"></div>
+                </section>
+                <section class="stats-section" aria-labelledby="statsTopTitle">
+                  <div class="stats-section-heading">
+                    <h4 id="statsTopTitle">Most watched</h4>
+                    <p id="statsMix"></p>
+                  </div>
+                  <ol class="stats-title-list" id="statsTopTitles"></ol>
+                </section>
               </div>
-              <div class="stats-section">
-                <h4>Watch Heatmap</h4>
-                <div class="stats-heatmap" id="statsHeatmap"></div>
-              </div>
-              <div class="stats-section">
-                <h4>Activity by Day of Week</h4>
-                <div class="stats-bars" id="statsDayBars"></div>
-              </div>
-            </div>
+              <section class="stats-section" id="statsPicks" aria-labelledby="statsPicksTitle" hidden>
+                <h4 id="statsPicksTitle">Picked for you</h4>
+                <p id="statsPicksStatus" role="status"></p>
+                <div class="stats-picks-grid" id="statsPickCards"></div>
+              </section>
+            </section>
           </div>
 
           <!-- Account Panel -->
