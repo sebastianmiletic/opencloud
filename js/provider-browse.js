@@ -262,6 +262,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const accountMenu = document.querySelector('#accountBtn').closest('.account-menu');
   const accountHome = accountMenu.parentElement;
   const accountSlot = document.getElementById('providerAccountSlot');
+  const hboAccountLinks = document.getElementById('hboAccountLinks');
   const launch = document.getElementById('providerLaunch');
   const introVideo = document.getElementById('providerIntroVideo');
   const covered = [view.querySelector('.provider-navigation'), view.querySelector('.provider-main')];
@@ -315,6 +316,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   let current;
   let mode;
   let appleNavHover;
+  let cancelReturnToTop;
   let featuredTimer;
   let featuredKey;
   let featuredSignature;
@@ -781,6 +783,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
 
   function makeRow(label, titles, portrait, ranked = false, registry = shelves) {
     const searching = registry === searchShelves;
+    const posterOnly = current === 'apple' && mode === 'originals' && portrait && !searching;
     const reconcile = searching || (current === 'prime' && !ranked) || (current === 'apple' && label === 'Up Next');
     let row = registry.get(label);
     if (ranked && row) return row.shelf;
@@ -835,6 +838,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         || art(item.poster_path, 'w342');
       const artwork = ranked ? element('div', 'prime-rank-art') : card;
       if (ranked) card.append(artwork);
+      const caption = element('span', 'provider-card-caption');
+      caption.append(element('span', 'title-text-fallback', title));
       if (src) {
         const image = element('img');
         image.src = src;
@@ -844,13 +849,14 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         const fallback = art(item.poster_path, 'w342') || art(item.backdrop_path, 'w300');
         image.onerror = () => {
           if (fallback && image.src !== fallback) image.src = fallback;
-          else image.remove();
+          else {
+            image.remove();
+            if (posterOnly) card.append(caption);
+          }
         };
         artwork.append(image);
       }
-      const caption = element('span', 'provider-card-caption');
-      caption.append(element('span', 'title-text-fallback', title));
-      card.append(caption);
+      if (!posterOnly || !src) card.append(caption);
       if (ranked) {
         card.dataset.rank = String(rank);
         const number = element('strong', 'prime-rank', String(rank));
@@ -866,7 +872,9 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       });
       cards.set(key, card);
       strip.append(card);
-      addTitleArtwork(caption, item.media_type, item.id, { priority: index < 7 && registry.size < 3 ? 'hero' : 'tile' });
+      if (!posterOnly) {
+        addTitleArtwork(caption, item.media_type, item.id, { priority: index < 7 && registry.size < 3 ? 'hero' : 'tile' });
+      }
     }
     if (reconcile) {
       const focused = strip.contains(document.activeElement) ? document.activeElement : null;
@@ -1020,7 +1028,9 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   }
 
   function placeAccountMenu() {
-    const destination = ['disney', 'netflix'].includes(current) && !view.classList.contains('hidden') ? accountSlot : accountHome;
+    const catalogVisible = !view.classList.contains('hidden');
+    const destination = catalogVisible && ['disney', 'netflix', 'hbo'].includes(current) ? accountSlot : accountHome;
+    hboAccountLinks.hidden = !catalogVisible || current !== 'hbo';
     if (accountMenu.parentElement !== destination) {
       setAccountMenu(false);
       destination.append(accountMenu);
@@ -1272,6 +1282,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   }
 
   function reset(type = 'all', group = null) {
+    cancelReturnToTop?.();
     closeInlineSearch();
     generation++;
     personalRun++;
@@ -1311,7 +1322,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(!brand && mode === tab.dataset.providerType));
     channelGroup.hidden = current !== 'prime';
     for (const button of brands) button.setAttribute('aria-pressed', String(brand === button));
-    originals.hidden = current === 'prime';
+    originals.hidden = current === 'prime' || current === 'hbo';
+    listButton.hidden = current === 'hbo';
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
     const apple = current === 'apple';
     appleNavHover = null;
@@ -1373,11 +1385,38 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   let pageAnimation;
   function animateCatalogPage() {
     pageAnimation?.cancel();
-    if (!launch.hidden || reducedMotion.matches || fireTV || mode !== 'all') return;
-    const frames = current === 'apple'
-      ? [{ opacity: 0.65 }, { opacity: 1 }]
-      : [{ opacity: 0.45, transform: 'translateY(7px)' }, { opacity: 1, transform: 'translateY(0)' }];
-    pageAnimation = main.animate?.(frames, { duration: 260, easing: 'cubic-bezier(.2,.7,.25,1)' });
+    if (!launch.hidden || reducedMotion.matches || fireTV) return;
+    if (!['apple', 'hbo'].includes(current) && mode !== 'all') return;
+    // The hero has its own crossfade. Avoid moving the full-bleed artwork.
+    const frames = current === 'apple' && landingMode()
+      ? [{ opacity: 0.78 }, { opacity: 1 }]
+      : [{ opacity: 0.6, transform: 'translateY(6px)' }, { opacity: 1, transform: 'translateY(0)' }];
+    pageAnimation = main.animate?.(frames, { duration: 240, easing: 'cubic-bezier(.22,1,.36,1)' });
+  }
+
+  function selectCatalogPage(type) {
+    cancelReturnToTop?.();
+    const samePage = type === mode && !brand;
+    if (samePage) closeInlineSearch();
+    const smooth = current === 'apple' && !reducedMotion.matches && !fireTV && window.scrollY > 1;
+    if (!smooth) {
+      if (samePage) window.scrollTo(0, 0);
+      else reset(type);
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    if (samePage) return;
+
+    // Keep the old page in place while it scrolls. Removing its shelves first would snap to the top.
+    const finish = () => reset(type);
+    const onScroll = () => { if (window.scrollY <= 1) finish(); };
+    const timeout = setTimeout(finish, 480);
+    window.addEventListener('scroll', onScroll, { passive: true });
+    cancelReturnToTop = () => {
+      clearTimeout(timeout);
+      window.removeEventListener('scroll', onScroll);
+      cancelReturnToTop = null;
+    };
   }
 
   function showSearchContent(active) {
@@ -1523,12 +1562,19 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     navigate('home');
     entry.querySelector(`[data-watch-app="${current}"]`)?.focus();
   };
-  listButton.onclick = () => reset('list');
+  listButton.onclick = () => selectCatalogPage('list');
+  hboAccountLinks.addEventListener('click', event => {
+    const type = event.target.closest('[data-hbo-page]')?.dataset.hboPage;
+    if (!type) return;
+    setAccountMenu(false, true);
+    selectCatalogPage(type);
+  });
   function closeSearchAndFocus() {
     closeInlineSearch();
     searchButton.focus();
   }
   searchButton.onclick = () => {
+    cancelReturnToTop?.();
     if (!inlineSearch.hidden) closeSearchAndFocus();
     else {
       const label = `Search ${providerForApp().name}`;
@@ -1536,7 +1582,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       document.getElementById('providerInlineLabel').textContent = label;
       inlineSearch.hidden = false;
       searchButton.setAttribute('aria-expanded', 'true');
-      inlineQuery.focus();
+      inlineQuery.focus({ preventScroll: true });
       if (current === 'apple') navLinks.inert = true;
     }
   };
@@ -1571,15 +1617,11 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     }
   });
   primeHome.onclick = () => reset();
-  originals.onclick = () => reset('originals');
-  sportsButton.onclick = () => reset('sports');
-  for (const tab of view.querySelectorAll('[data-provider-type]')) tab.onclick = () => {
-    if (tab.dataset.providerType !== mode || brand) reset(tab.dataset.providerType);
-    else {
-      closeInlineSearch();
-      window.scrollTo(0, 0);
-    }
-  };
+  originals.onclick = () => selectCatalogPage('originals');
+  sportsButton.onclick = () => selectCatalogPage('sports');
+  for (const tab of view.querySelectorAll('[data-provider-type]')) {
+    tab.onclick = () => selectCatalogPage(tab.dataset.providerType);
+  }
   for (const button of brands) {
     button.onclick = () => reset('all', brand === button ? null : button);
   }
@@ -1590,6 +1632,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const viewObserver = new MutationObserver(() => {
     placeAccountMenu();
     if (!view.classList.contains('hidden')) return;
+    cancelReturnToTop?.();
     clearTimeout(featuredTimer);
     personalRun++;
     canPage = false;

@@ -95,6 +95,15 @@
                 </div>
               </div>
               <div class="dropdown-divider"></div>
+              <div id="hboAccountLinks" hidden>
+                <button class="dropdown-item" type="button" data-hbo-page="originals">
+                  <i class="fas fa-star dropdown-item-icon" aria-hidden="true"></i><span>Originals</span>
+                </button>
+                <button class="dropdown-item" type="button" data-hbo-page="list">
+                  <i class="far fa-bookmark dropdown-item-icon" aria-hidden="true"></i><span>My List</span>
+                </button>
+                <div class="dropdown-divider"></div>
+              </div>
               <button class="dropdown-item" type="button" id="watchHistoryBtn" aria-controls="historyView">
                 <i class="fas fa-clock-rotate-left dropdown-item-icon" aria-hidden="true"></i>
                 <span>Watch history</span>
@@ -372,7 +381,7 @@
           <button type="button" class="provider-wordmark" data-provider-type="all" aria-label="Catalog Home">
             <img data-provider-wordmark="netflix" src="./assets/watch-apps/netflix-wordmark.svg" alt="Netflix">
             <img data-provider-wordmark="disney" src="./assets/watch-apps/disney/disney-plus-logo.png" alt="Disney+">
-            <span data-provider-wordmark="hbo">HBO Max</span>
+            <span data-provider-wordmark="hbo"><img src="./assets/watch-apps/hbo-max.png" alt="HBO Max"></span>
             <img data-provider-wordmark="apple" src="./assets/watch-apps/apple-tv.svg" alt="Apple TV">
           </button>
           <div class="provider-nav-links">
