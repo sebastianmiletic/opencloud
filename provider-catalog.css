@@ -155,8 +155,17 @@
   font-weight: 650;
 }
 .prime-availability i { color: var(--prime-accent); }
+[data-watch-app="prime"] .provider-main:has(.provider-hero) .provider-shelves {
+  position: relative;
+  margin-top: clamp(-2.4rem, -3.8vh, -1.2rem);
+}
+[data-watch-app="prime"] .provider-hero-copy { padding-bottom: clamp(4rem, 9vh, 6rem); }
+[data-watch-app="prime"] .provider-shelf:first-child h3 { color: var(--prime-accent); }
 [data-watch-app="prime"] .provider-strip { gap: .8rem; scrollbar-width: none; }
 [data-watch-app="prime"] .provider-title-card { border-radius: .65rem; }
+[data-watch-app="prime"] .provider-strip[data-art="wide"] .provider-title-card {
+  flex-basis: clamp(11rem, 21vw, 19rem);
+}
 @media (max-width: 700px) {
   .provider-view[data-watch-app="prime"]:not(.hidden) { display: block; }
   .provider-view[data-watch-app="prime"] .provider-navigation {
