@@ -5259,11 +5259,51 @@ input[type="checkbox"] { accent-color: var(--accent); }
 #collectionGrid .collection-spotlight { grid-column: span 2; }
 #collectionGrid .collection-spotlight .item-poster::before { padding-top: 71%; }
 #collectionGrid .collection-spotlight:not(.has-backdrop) .item-poster img { object-fit: contain; background: transparent; }
-#collectionGrid .collection-spotlight .item-title { font-size: clamp(1.05rem, 1.8vw, 1.5rem); }
+#collectionGrid .collection-spotlight .collection-title-name { font-size: clamp(1.1rem, 1.8vw, 1.5rem); }
 #collectionGrid .collection-spotlight .item-poster { background: radial-gradient(ellipse at center, var(--bg-tertiary), var(--bg-secondary)); }
 .collection-art-fallback { position: absolute; inset: 0; display: grid; place-items: center; color: var(--text-muted); background: var(--bg-card); }
 .collection-spotlight:not(.has-backdrop) .collection-art-fallback { background: transparent; }
 #collectionGrid .card-progress-bar-wrap { position: absolute; inset: auto 0 0; }
+.collection-title-reveal {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 2.4rem clamp(.65rem, 1.35vw, 1rem) .85rem;
+  color: oklch(0.97 0.008 260);
+  background: linear-gradient(0deg, oklch(0.12 0.016 260 / .97), oklch(0.13 0.016 260 / .82) 47%, transparent);
+  text-align: start;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 330ms ease-out;
+}
+.collection-title-details {
+  display: grid;
+  gap: .35rem;
+  transform: translateY(.5rem);
+  transition: transform 420ms cubic-bezier(.22, 1, .36, 1);
+}
+.collection-title-name {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: clamp(.9rem, 1.3vw, 1.15rem);
+  font-weight: 700;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+}
+.collection-title-meta { display: flex; flex-wrap: wrap; gap: .28rem .6rem; font-size: .78rem; }
+.collection-title-meta .fa-star { color: oklch(0.87 0.12 86); }
+#collectionGrid .grid-item:focus-visible .collection-title-reveal,
+#collectionGrid .item-poster:not(:has(img)) + .collection-title-reveal { opacity: 1; }
+#collectionGrid .grid-item:focus-visible .collection-title-details,
+#collectionGrid .item-poster:not(:has(img)) + .collection-title-reveal .collection-title-details { transform: translateY(0); }
+@media (hover: hover) {
+  #collectionGrid .grid-item:hover .collection-title-reveal { opacity: 1; transition-delay: 55ms; }
+  #collectionGrid .grid-item:hover .collection-title-details { transform: translateY(0); transition-delay: 55ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #collectionGrid :is(.collection-title-reveal, .collection-title-details) { transition: none; transform: none; }
+}
 
 @media (max-width: 1120px) { #collectionGrid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 800px) { #collectionGrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

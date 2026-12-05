@@ -2243,6 +2243,10 @@ export function renderUserCollection() {
     const isSpotlight = index === 0;
     const poster = item.poster_path ? `${IMG_BASE}${isSpotlight ? 'w500' : 'w300'}${item.poster_path}` : '';
     const title = item.title || 'Untitled';
+    const rating = Number(item.vote_average);
+    const ratingLabel = rating > 0 && rating <= 10 ? rating.toFixed(1) : '';
+    const metadata = [item.year, item.media_type === 'tv' ? 'Series' : 'Movie'].filter(Boolean).join(' · ');
+    const description = [metadata, ratingLabel && `Rating ${ratingLabel} out of 10`].filter(Boolean).join(', ');
     const prog = item.media_type === 'tv' ? watchProgress[String(item.id)] : null;
 
     // Progress bar for items with watch progress (same as Continue Watching)
@@ -2258,10 +2262,19 @@ export function renderUserCollection() {
     }
 
     return `
-      <button type="button" class="grid-item${isSpotlight ? ' collection-spotlight' : ''}" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type)}" aria-label="${escapeAttribute(`Open ${title}`)}">
+      <button type="button" class="grid-item${isSpotlight ? ' collection-spotlight' : ''}" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type)}" aria-label="${escapeAttribute(`Open ${title}`)}" aria-description="${escapeAttribute(description)}">
         <span class="item-poster">
           <span class="collection-art-fallback" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="${isSpotlight ? 'eager' : 'lazy'}" onerror="this.remove()">` : ''}
+        </span>
+        <span class="collection-title-reveal" aria-hidden="true">
+          <span class="collection-title-details">
+            <span class="collection-title-name">${escapeHtml(title)}</span>
+            <span class="collection-title-meta">
+              ${ratingLabel ? `<span><i class="fas fa-star"></i> ${ratingLabel}</span>` : ''}
+              <span>${escapeHtml(metadata)}</span>
+            </span>
+          </span>
         </span>
         ${progressBar}
       </button>`;
