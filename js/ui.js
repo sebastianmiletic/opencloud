@@ -1915,23 +1915,57 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
 
 /* Item Modal */
 let modalRequest = 0;
+function renderHboCast(credits) {
+  const section = document.getElementById('hboCastSection');
+  const list = document.getElementById('hboCastList');
+  const cast = (Array.isArray(credits) ? credits : []).filter(person => Number.isSafeInteger(person?.id) && person.name).slice(0, 10);
+  list.replaceChildren(...cast.map(person => {
+    const item = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    const portrait = document.createElement('div');
+    portrait.className = 'hbo-cast-portrait';
+    if (/^\/[\w-]+\.(?:jpe?g|png|webp)$/i.test(person.profile_path || '')) {
+      const image = document.createElement('img');
+      image.src = IMG_BASE + 'w185' + person.profile_path;
+      image.alt = '';
+      image.loading = 'lazy';
+      image.onerror = () => image.remove();
+      portrait.append(image);
+    }
+    const name = document.createElement('strong');
+    name.textContent = person.name;
+    const role = document.createElement('span');
+    role.textContent = person.character || '';
+    button.append(portrait, name, role);
+    button.onclick = () => void openPerson(person.id);
+    item.append(button);
+    return item;
+  }));
+  section.hidden = !cast.length;
+}
+
 export async function openItemModal(id, type, app = '') {
   if (!itemModal) return;
   const request = ++modalRequest;
   closeModalFolderDropdown();
   closeMovieDownload();
   try {
-    const fetchDetails = () => fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
     const apple = app === 'apple';
-    const data = await (apple ? loadAppleTitleDetails(type, id).catch(fetchDetails) : fetchDetails());
+    const hbo = app === 'hbo';
+    const fetchDetails = () => fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
+    const data = await (apple ? loadAppleTitleDetails(type, id).catch(fetchDetails)
+      : hbo ? fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US&append_to_response=credits`).catch(fetchDetails)
+      : fetchDetails());
     if (request !== modalRequest) return;
 
     const title = type === 'movie' ? data.title : data.name;
     const year = type === 'movie' ? data.release_date?.slice(0, 4) : data.first_air_date?.slice(0, 4);
     const poster = data.poster_path ? `${IMG_BASE}w300${data.poster_path}` : '';
-    const backdrop = data.backdrop_path ? `${IMG_BASE}${apple ? 'w1280' : 'original'}${data.backdrop_path}` : '';
+    const backdrop = data.backdrop_path ? `${IMG_BASE}${apple ? 'w1280' : 'original'}${data.backdrop_path}`
+      : hbo && data.poster_path ? `${IMG_BASE}w780${data.poster_path}` : '';
     const genres = data.genres?.map(g => `<span class="genre-tag">${g.name}</span>`).join('') || '';
-    const omdbRating = apple ? null : await getOMDBRating(title, year);
+    const omdbRating = apple || hbo ? null : await getOMDBRating(title, year);
     if (request !== modalRequest) return;
     setCurrentModalItem({ ...data, media_type: type });
     const rating = omdbRating != null ? omdbRating.toFixed(1) : (data.vote_average != null ? data.vote_average.toFixed(1) : 'N/A');
@@ -1971,7 +2005,13 @@ export async function openItemModal(id, type, app = '') {
       const span = modalRating.querySelector('span');
       if (span) span.textContent = rating;
     }
-    if (modalType) modalType.textContent = type === 'movie' ? 'Movie' : 'TV Show';
+    if (modalType) {
+      modalType.textContent = hbo && type === 'movie' && data.runtime ? `${data.runtime} min`
+        : hbo && type === 'tv' && data.number_of_seasons
+          ? `${data.number_of_seasons} ${data.number_of_seasons === 1 ? 'season' : 'seasons'}`
+          : type === 'movie' ? 'Movie' : 'TV Show';
+    }
+    renderHboCast(hbo ? data.credits?.cast : undefined);
     if (modalOverview) modalOverview.textContent = data.overview || 'No overview available.';
     if (modalGenres) modalGenres.innerHTML = genres;
     if (modalPoster) {
@@ -2005,6 +2045,7 @@ export async function openItemModal(id, type, app = '') {
     renderModalCollectionButton(document.getElementById('modalCollectionBtn'), id, type);
 
     itemModal.classList.remove('hidden');
+    itemModal.querySelector('.modal-content').scrollTop = 0;
     lockScroll();
   } catch (error) {
     if (request === modalRequest) showToast('Failed to load item details', 'error');

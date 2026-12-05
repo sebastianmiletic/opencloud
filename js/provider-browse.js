@@ -527,6 +527,20 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const navResize = new ResizeObserver(updateAppleNavHighlight);
   navResize.observe(navLinks);
 
+  function syncHboHeroFade() {
+    if (current !== 'hbo' || view.classList.contains('hidden') || !spotlight.childElementCount) return;
+    const shelves = [...main.querySelectorAll('.provider-shelves:not(.hidden) .provider-shelf')]
+      .filter(section => section.getClientRects().length);
+    const first = shelves[0]?.getBoundingClientRect();
+    const next = shelves[1]?.getBoundingClientRect();
+    const hero = spotlight.getBoundingClientRect();
+    const end = first ? Math.min(first.bottom + 24, next?.top ?? Infinity) : hero.bottom;
+    spotlight.style.setProperty('--hbo-hero-tail', `${Math.max(0, Math.round(end - hero.bottom))}px`);
+  }
+
+  const hboHeroResize = new ResizeObserver(syncHboHeroFade);
+  for (const section of [spotlight, resumeSection, picksSection, rows]) hboHeroResize.observe(section);
+
   function spotlightImage(item) {
     return art(item.backdrop_path, fireTV ? 'w1280' : 'original') || art(item.poster_path, 'w780');
   }
@@ -537,7 +551,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     if (image) {
       const fallback = art(item.backdrop_path, 'w780') || art(item.poster_path, 'w342');
       const layers = [image, fallback].filter(Boolean).map(src => `url("${src}")`);
-      hero.style.backgroundImage = layers.join(', ');
+      if (current === 'hbo') hero.style.setProperty('--provider-backdrop', layers.join(', '));
+      else hero.style.backgroundImage = layers.join(', ');
     }
     const title = titleOf(item);
     if (current === 'apple') {
@@ -608,6 +623,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const playIcon = icon('play');
     const app = current;
     const prime = app === 'prime';
+    const hbo = app === 'hbo';
     let target = item.resume?.next;
     const label = () => prime
       ? (item.media_type === 'tv' ? `Play S${target?.season || 1} E${target?.episode || 1}` : 'Play Movie')
@@ -624,6 +640,34 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     }
     watch.onclick = () => void play(item.id, item.media_type, app, target);
     actions.append(watch);
+    if (hbo) {
+      const titleButton = element('button', 'hbo-hero-title-button');
+      titleButton.type = 'button';
+      titleButton.setAttribute('aria-label', `Details for ${title}`);
+      titleButton.append(...name.childNodes);
+      titleButton.onclick = () => void preview(item.id, item.media_type, app);
+      name.append(titleButton);
+
+      const genres = element('p', 'hbo-hero-genres');
+      genres.hidden = true;
+      const score = element('p', 'hbo-hero-score');
+      function setScore(value) {
+        score.hidden = !(value > 0);
+        if (!score.hidden) score.replaceChildren(icon('star'), document.createTextNode(`${value.toFixed(1)} / 10`));
+      }
+      setScore(rating);
+      copy.append(name, genres, score, actions);
+      hero.append(copy);
+      mountSpotlight(hero, container);
+      addTitleArtwork(titleButton, item.media_type, item.id);
+      void catalogRequest(`${BASE_URL}/${item.media_type}/${item.id}?language=en-US`).then(data => {
+        if (!hero.isConnected) return;
+        genres.textContent = data.genres?.map(genre => genre.name).join(' · ') || '';
+        genres.hidden = !genres.textContent;
+        setScore(Number(data.vote_average ?? rating));
+      }).catch(() => {});
+      return;
+    }
     const info = app === 'disney' ? null : element('button', 'provider-action provider-info');
     if (info) {
       info.type = 'button';

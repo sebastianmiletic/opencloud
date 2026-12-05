@@ -657,10 +657,6 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 #playerOverlay[data-catalog-app="prime"] { --catalog-player-radius: .8rem; --catalog-player-accent: oklch(0.86 0.12 222); --catalog-player-tint: 237; }
 #playerOverlay[data-catalog-app="hbo"] { --catalog-player-radius: .9rem; --catalog-player-accent: oklch(0.83 0.12 310); --catalog-player-tint: 302; }
 #playerOverlay[data-catalog-app="apple"] { --catalog-player-radius: 1.15rem; --catalog-player-accent: oklch(0.95 0.012 254); --catalog-player-tint: 253; }
-#playerOverlay[data-catalog-app] .player-header-bar {
-  background: linear-gradient(180deg, oklch(0.17 0.04 var(--catalog-player-tint) / .98), oklch(0.115 0.018 var(--catalog-player-tint) / .96));
-  box-shadow: inset 0 -2px oklch(0.59 0.11 var(--catalog-player-tint) / .38);
-}
 #playerOverlay[data-catalog-app] :is(.player-back-btn, .player-header-btn, .player-health) {
   border-radius: var(--catalog-player-radius);
 }
@@ -1639,4 +1635,160 @@ body:not(.device-fire-tv) #itemModal[data-catalog-app="apple"] > .modal-content 
 }
 @media (prefers-reduced-motion: reduce) {
   [data-watch-app="hbo"] .provider-nav-links button { transition: none; }
+}
+
+
+.provider-view[data-watch-app="hbo"]:not(.hidden) {
+  --hbo-page: oklch(0.1 0.006 302);
+  background: var(--hbo-page);
+}
+[data-watch-app="hbo"] .provider-main > .provider-shelves { position: relative; z-index: 1; }
+.provider-view[data-watch-app="hbo"] #providerSpotlight .provider-hero {
+  min-height: clamp(30rem, 70vh, 48rem);
+}
+[data-watch-app="hbo"] #providerSpotlight .provider-hero::before {
+  inset: 0 0 calc(-1 * var(--hbo-hero-tail, 0px));
+  background:
+    linear-gradient(to bottom, transparent 38%, oklch(0.1 0.006 302 / .24) 60%, var(--hbo-page) 100%),
+    linear-gradient(90deg, oklch(0.1 0.006 302 / .84), oklch(0.1 0.006 302 / .13) 66%, transparent),
+    var(--provider-backdrop, none);
+  background-position: center top;
+  background-size: cover;
+  background-repeat: no-repeat;
+}
+[data-watch-app="hbo"] .provider-hero-title { margin-bottom: .7rem; }
+.hbo-hero-title-button {
+  display: block;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.hbo-hero-title-button:focus-visible { outline-offset: 5px; }
+.hbo-hero-genres, .hbo-hero-score {
+  margin: 0 0 .45rem;
+  color: oklch(0.94 0.008 302);
+  font-size: .91rem;
+}
+.hbo-hero-score {
+  display: flex;
+  align-items: center;
+  gap: .4rem;
+  font-variant-numeric: tabular-nums;
+}
+.hbo-hero-score[hidden] { display: none; }
+[data-watch-app="hbo"] .provider-hero-actions { margin-top: 1.05rem; }
+
+#itemModal[data-catalog-app="hbo"] {
+  --hbo-detail-page: oklch(0.1 0.006 302);
+  --hbo-detail-gutter: clamp(1.25rem, 5vw, 5rem);
+  padding: 0;
+}
+#itemModal[data-catalog-app="hbo"] .modal-overlay { display: none; }
+#itemModal[data-catalog-app="hbo"] > .modal-content {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: var(--hbo-detail-page);
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  overscroll-behavior: contain;
+  animation: hbo-details-open 240ms cubic-bezier(.22,1,.36,1) both;
+}
+@keyframes hbo-details-open {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+#itemModal[data-catalog-app="hbo"] .modal-close {
+  position: fixed;
+  inset: 1rem var(--hbo-detail-gutter) auto auto;
+  width: 2.6rem;
+  height: 2.6rem;
+}
+#itemModal[data-catalog-app="hbo"] .modal-backdrop {
+  opacity: 1;
+  background-position: center 24%;
+  mask-image: linear-gradient(black 37%, transparent);
+  -webkit-mask-image: linear-gradient(black 37%, transparent);
+}
+#itemModal[data-catalog-app="hbo"] .modal-backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, oklch(0.1 0.006 302 / .94), oklch(0.1 0.006 302 / .46) 48%, transparent 86%);
+}
+#itemModal[data-catalog-app="hbo"] .modal-details {
+  min-height: clamp(30rem, 77vh, 55rem);
+  align-items: end;
+  padding: 6rem var(--hbo-detail-gutter) 2rem;
+}
+#itemModal[data-catalog-app="hbo"]:not([data-has-backdrop]) .modal-details { min-height: 0; }
+#itemModal[data-catalog-app="hbo"] #modalPoster { display: none !important; }
+#itemModal[data-catalog-app="hbo"] .modal-info { max-width: 39rem; }
+#itemModal[data-catalog-app="hbo"] #modalTitle { font-size: clamp(2.15rem, 6vw, 4rem); }
+#itemModal[data-catalog-app="hbo"] .catalog-modal-title .title-release-art {
+  max-width: min(27rem, 100%);
+  max-height: 8rem;
+}
+#itemModal[data-catalog-app="hbo"] .modal-overview {
+  color: oklch(0.88 0.009 302);
+  max-width: 62ch;
+}
+#itemModal[data-catalog-app="hbo"] .genre-tag {
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+#itemModal[data-catalog-app="hbo"] .modal-actions .btn { border-radius: 999px; }
+#itemModal[data-catalog-app="hbo"] #modalWatchBtn {
+  background: oklch(0.92 0.035 306);
+  color: oklch(0.16 0.023 302);
+}
+.hbo-cast[hidden] { display: none; }
+.hbo-cast { padding: .8rem var(--hbo-detail-gutter) 3rem; }
+.hbo-cast h3 { font-size: 1.35rem; margin-bottom: .85rem; }
+.hbo-cast ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr));
+  gap: 1rem;
+  list-style: none;
+}
+.hbo-cast button {
+  display: grid;
+  gap: .25rem;
+  width: 100%;
+  padding: .35rem;
+  background: transparent;
+  border: 0;
+  border-radius: .7rem;
+  color: inherit;
+  text-align: start;
+  font: inherit;
+  cursor: pointer;
+}
+.hbo-cast button:is(:hover, :focus-visible) { background: oklch(0.92 0.01 302 / .09); }
+.hbo-cast-portrait {
+  max-width: 8.4rem;
+  margin-bottom: .3rem;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: .6rem;
+  background: oklch(0.19 0.014 302);
+}
+.hbo-cast-portrait img { width: 100%; height: 100%; object-fit: cover; object-position: center 24%; }
+.hbo-cast strong { font-size: .85rem; }
+.hbo-cast span { color: oklch(0.75 0.012 302); font-size: .78rem; }
+@media (max-width: 680px) {
+  #itemModal[data-catalog-app="hbo"] .modal-details { min-height: 67vh; }
+  #itemModal[data-catalog-app="hbo"] .modal-backdrop { background-position: center top; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #itemModal[data-catalog-app="hbo"] > .modal-content { animation: none; }
 }

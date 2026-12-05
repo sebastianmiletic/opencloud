@@ -4350,6 +4350,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
   color: oklch(0.96 0.012 265);
   text-shadow: 0 1px 5px oklch(0.10 0.015 265 / 0.95);
 }
+#playerOverlay .player-header-bar { pointer-events: none; }
+#playerOverlay .player-header-bar :is(button, .player-provider-menu, .player-captions-panel) { pointer-events: auto; }
 #playerOverlay .player-header-right { gap: 0.3rem; }
 #playerOverlay .player-header-btn,
 #playerOverlay .player-back-btn,
@@ -5187,14 +5189,6 @@ body.device-tv .live-search-view .search-grid { grid-template-columns: repeat(4,
   --oc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M7 3.5v17l15-8.5z'/%3E%3C/svg%3E");
   color: white;
 }
-#playerOverlay .player-header-bar {
-  position: relative; inset: auto; background: var(--bg-primary);
-}
-#playerOverlay[data-active-provider="platinum"] .player-frame-wrap::after {
-  content: ''; position: absolute; z-index: 2; top: 0; right: 0;
-  height: 2.65rem; width: min(10.5rem, 38%); border-bottom-left-radius: .55rem;
-  background: var(--bg-primary);
-}
 #playerUpNext {
   grid-template-columns: auto minmax(0, 1fr);
   gap: .65rem; padding: .65rem; width: min(24rem, calc(100% - 1.5rem));
@@ -5460,7 +5454,6 @@ body.device-fire-tv .player-header-right { gap: .2rem; }
 body.device-fire-tv #playerOverlay { animation: none; overflow: visible; }
 body.device-fire-tv #playerOverlay .player-frame-wrap { overflow: visible; border-radius: 0; }
 body.device-fire-tv #playerOverlay .player-frame-wrap iframe { contain: none; opacity: 1; }
-body.device-fire-tv #playerOverlay[data-active-provider="platinum"] .player-frame-wrap::after { display: none; }
 body.device-fire-tv :is(.category-row, .provider-strip, .watch-apps-row) {
   padding-block: 1.2rem .75rem;
   padding-inline: .7rem;
