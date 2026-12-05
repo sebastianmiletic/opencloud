@@ -121,7 +121,7 @@
         <div class="search-bar">
           <div class="search-box">
             <i class="fas fa-search search-icon" aria-hidden="true"></i>
-            <input type="search" id="searchInput" enterkeyhint="search" aria-label="Search movies, shows, people, and games" placeholder="Search movies, shows, people, and games…" autocomplete="off">
+            <input type="search" id="searchInput" enterkeyhint="search" aria-label="Search titles, genres, people, and games" placeholder="Search titles, genres, people, and games…" autocomplete="off">
             <button id="clearSearch" class="clear-btn hidden" type="button" aria-label="Clear search">
               <i class="fas fa-times" aria-hidden="true"></i>
             </button>
@@ -380,25 +380,25 @@
             <button type="button" id="providerSports" hidden><i class="fas fa-bolt" aria-hidden="true"></i><span>Live Sports</span></button>
             <button type="button" id="providerList"><i class="far fa-bookmark" aria-hidden="true"></i><span>My List</span></button>
           </div>
-          <button type="button" id="providerSearch" aria-label="Search catalog"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
+          <button type="button" id="providerSearch" aria-label="Search catalog" aria-expanded="false" aria-controls="providerInlineSearch"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
           <div id="providerAccountSlot"></div>
           <div class="provider-inline-search" id="providerInlineSearch" hidden>
-            <form id="providerInlineForm" role="search" aria-label="Search Netflix">
-              <label class="sr-only" for="providerInlineQuery">Search Netflix</label>
+            <form id="providerInlineForm" role="search">
+              <label class="sr-only" for="providerInlineQuery" id="providerInlineLabel">Search catalog</label>
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-              <input id="providerInlineQuery" type="search" placeholder="Search movies and series" maxlength="100" autocomplete="off">
+              <input id="providerInlineQuery" type="search" placeholder="Titles or genres" maxlength="100" autocomplete="off" aria-controls="providerInlineResults">
+              <button type="button" id="providerInlineClose" aria-label="Close search"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </form>
-            <p id="providerInlineStatus" role="status"></p>
-            <div id="providerInlineResults"></div>
-            <button type="button" id="providerInlineMore" class="provider-action" hidden>More matches</button>
+            <div id="providerInlinePanel" hidden>
+              <p id="providerInlineStatus" role="status"></p>
+              <div id="providerInlineResults"></div>
+              <button type="button" id="providerInlineMore" class="provider-action" hidden>More matches</button>
+            </div>
           </div>
         </nav>
         <div class="provider-main">
           <h2 id="providerTitle" class="sr-only" tabindex="-1"></h2>
           <img class="prime-catalog-mark" src="./assets/watch-apps/prime-video.svg" alt="" width="85" height="27">
-          <div class="provider-launch" id="providerLaunch" role="region" aria-label="App intro" tabindex="-1" hidden>
-            <video id="providerIntroVideo" preload="none" playsinline aria-hidden="true"></video>
-          </div>
           <div id="providerSpotlight"></div>
           <div class="provider-shelves">
             <div id="providerBrands" class="provider-brands" role="group" aria-label="Disney+ brands">
@@ -426,14 +426,6 @@
                 <img src="./assets/watch-apps/disney/hulu-logo.png" alt="Hulu" loading="lazy">
               </button>
             </div>
-            <form class="provider-search-form" id="providerSearchForm" role="search" hidden>
-              <label for="providerQuery" id="providerSearchLabel"></label>
-              <div class="provider-search-fields">
-                <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-                <input type="search" id="providerQuery" required maxlength="100" autocomplete="off">
-                <button class="provider-action" type="submit">Search</button>
-              </div>
-            </form>
             <p id="providerStatus" role="status"></p>
             <section id="providerSportsPanel" class="provider-sports-panel" aria-labelledby="providerSportsTitle" hidden></section>
             <section class="provider-shelf provider-resume" id="providerResume" aria-labelledby="providerResumeTitle" hidden>
@@ -585,6 +577,10 @@
       <p id="accessGateMessage">OpenCloud needs an online account check to continue.</p>
       <button type="button" class="btn btn-primary" id="accessRetryBtn">Try again</button>
     </div>
+  </div>
+
+  <div class="provider-launch" id="providerLaunch" role="region" aria-label="App intro" tabindex="-1" hidden>
+    <video id="providerIntroVideo" preload="none" playsinline aria-hidden="true"></video>
   </div>
 
   <!-- OVERLAYS: moved outside app-container so position:fixed works relative to viewport -->

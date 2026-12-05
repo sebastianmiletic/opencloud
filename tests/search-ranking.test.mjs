@@ -24,3 +24,18 @@ test('a broad Star Wars search leads with the main films including titles withou
   assert.equal(rankSearchTitles(films, 'star wars holiday special')[0].id, 123);
   assert.deepEqual(mergeSearchTitles([films[0]], [films[0], films[1]]), films.slice(0, 2));
 });
+
+test('genre search uses distinct film and TV filters and keeps anime scoped to Japanese animation', async () => {
+  const { searchGenre, genreDiscoverParams } = await import('../js/genre-search.js');
+  for (const type of ['movie', 'tv']) {
+    assert.deepEqual(genreDiscoverParams(searchGenre('Anime'), type), {
+      with_genres: 16, with_original_language: 'ja'
+    });
+    assert.deepEqual(genreDiscoverParams(searchGenre('Comedy'), type), { with_genres: 35 });
+  }
+  assert.deepEqual(genreDiscoverParams(searchGenre('fantasy movies'), 'movie'), { with_genres: 14 });
+  assert.equal(genreDiscoverParams(searchGenre('fantasy movies'), 'tv'), null);
+  assert.deepEqual(genreDiscoverParams(searchGenre('Sci-Fi & Fantasy'), 'tv'), { with_genres: 10765 });
+  assert.deepEqual(genreDiscoverParams(searchGenre('horror TV shows'), 'tv'), { with_keywords: '315058|325319' });
+  assert.equal(searchGenre('American Horror Story'), null);
+});

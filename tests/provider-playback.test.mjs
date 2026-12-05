@@ -209,6 +209,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
     segment('function isActivePlaybackSample(', '/* Count only playback that the active media frame actually reports. */'),
     segment('function clearNextEpisodePrompt()', 'function resetPlaybackMonitoring()'),
     segment('function getNextEp(', 'function configureNextButton('),
+    segment('function isFollowingEpisode(', 'async function switchEpisode('),
     segment('function updateNextEpisodePrompt(', 'function playPromptedNextEpisode('),
     segment('function getPlayerSrc(', 'function preconnectProvider('),
     segment('export function closePlayer()', 'export async function openPlayer(').replace('export ', ''),
@@ -806,4 +807,55 @@ test('concurrent device writes retry and retain exact movie and episode checkpoi
   assert.equal(row.episode_progress.movie.playbackSeconds, 945.375);
   assert.equal(row.episode_progress.s3e5.playbackSeconds, 101.125);
   assert.equal(row.episode_progress.resumeStart.episode, 5);
+});
+
+test('Next Episode saves an adjacent handoff before playback starts and survives older synced checkpoints', () => {
+  const current = { ...tv, episode: 8 };
+  const next = { ...tv, season: 2, episode: 1 };
+  const prior = playback.mergePlaybackCheckpoint({}, current, {
+    seconds: 1400, durationSeconds: 1800, watchedRanges: [[0, 1400]], eventName: 'timeupdate',
+    updatedAt: '2026-12-04T11:00:00Z'
+  });
+  assert.equal(prior.episodes.s1e8.completed, false);
+
+  const handoff = playback.recordEpisodeHandoff(prior, current, next, '2026-12-04T11:00:01Z');
+  assert.deepEqual([handoff.season, handoff.episode, handoff.playbackSeconds], [2, 1, 0]);
+  assert.equal(handoff.episodes.s1e8.completed, true);
+  assert.equal(handoff.episodes.s2e1, undefined);
+
+  const staleReplay = { ...prior, updated_at: '2026-12-04T11:00:03Z' };
+  const merged = merge.mergeProgressMaps({ 1399: handoff }, { 1399: staleReplay })[1399];
+  const resume = playback.selectEpisodeCheckpoint(merged);
+  assert.deepEqual([resume.season, resume.episode], [2, 1]);
+  const played = playback.mergePlaybackCheckpoint(merged, next, {
+    seconds: 20.125, durationSeconds: 1700, watchedRanges: [[0, 20.125]], eventName: 'timeupdate'
+  });
+  assert.equal(playback.getSavedPlaybackSeconds(played, 'tv', 2, 1), 20.125);
+});
+
+test('an early Next Episode or a seek into the outro keeps the previous episode unfinished', () => {
+  for (const [seconds, watchedRanges] of [[1100, [[0, 1100]]], [1770, [[0, 400], [1760, 1770]]]]) {
+    const prior = playback.mergePlaybackCheckpoint({}, tv, {
+      seconds, durationSeconds: 1800, watchedRanges, eventName: 'seeked'
+    });
+    assert.equal(playback.recordEpisodeHandoff(prior, tv, { ...tv, episode: 3 }), null);
+    assert.equal(playback.selectEpisodeCheckpoint(prior).episode, 2);
+  }
+});
+
+test('a trusted provider advancing at the outro persists the next episode before it reports any playback', async () => {
+  const local = localHarness();
+  const storage = await storageHarness(local, 'account-a');
+  const progress = playback.mergePlaybackCheckpoint({}, tv, {
+    durationSeconds: 1800, seconds: 1370, watchedRanges: [[0, 1370]], eventName: 'timeupdate'
+  });
+  await storage.saveWatchProgress({ [tv.id]: progress });
+  const player = playerHarness(storage, tv);
+  player.send({ type: 'cinesrc:nextepisode', season: 1, episode: 3, internalNavigation: true });
+  assert.equal(player.context.playerState.episode, 3);
+  const reloaded = await storageHarness(local, 'account-a');
+  const checkpoint = reloaded.getWatchProgress()[tv.id];
+  assert.equal(checkpoint.episodes.s1e2.completed, true);
+  assert.equal(checkpoint.episodes.s1e3, undefined);
+  assert.equal(playback.selectEpisodeCheckpoint(checkpoint).episode, 3);
 });

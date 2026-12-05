@@ -14,7 +14,7 @@ import { measuredWatchSeconds } from './watch-stats.js';
 import { getWatchProgress, saveWatchProgress, syncWatchProgressCheckpoint, addToUserHistory } from './storage.js';
 import { invokeDesktop, isElectron, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
-import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
+import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, recordEpisodeHandoff, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
 import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-frame-lifecycle.js';
 import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand } from './provider-playback.js';
 
@@ -857,8 +857,10 @@ function handleBrowserProviderMessage(event) {
     // episode first and update our identity, otherwise new time is saved to it.
     _providerSwitchToken += 1;
     finishEpisodeSession();
+    const to = { season: parsed.season, episode: parsed.episode };
+    if (isFollowingEpisode(context, to)) saveNextEpisodeHandoff(context, to);
     _episodeExplicitlySelected = false;
-    setPlayerState({ ...playerState, season: parsed.season, episode: parsed.episode });
+    setPlayerState({ ...playerState, ...to });
     _lastPlaybackCheckpoint = null;
     _activePlaybackFrameId = null;
     _lastLocalCheckpointAt = 0;
@@ -1735,19 +1737,41 @@ function finishEpisodeSession() {
   _sessionSeconds = 0;
 }
 
+function isFollowingEpisode(from, to) {
+  const [season, episode] = playerState.tmdbData ? getNextEp(from.season, from.episode, playerState.tmdbData)
+    : [from.season, from.episode + 1];
+  return to.season === season && to.episode === episode;
+}
+
+function saveNextEpisodeHandoff(from, to) {
+  const progress = getCurrentProgress();
+  const handoff = recordEpisodeHandoff(progress[from.id], from, to);
+  if (!handoff) return false;
+  _seriesResumeAnchor = to;
+  setCurrentProgress({ ...progress, [from.id]: handoff });
+  void syncWatchProgressCheckpoint(from.id, handoff).catch(error => console.warn('[episode handoff sync]', error));
+  return true;
+}
+
 async function switchEpisode(season, episode, knownName = '', options = {}) {
   if (!playerState.id || playerState.type !== 'tv') return;
   const switchToken = ++_providerSwitchToken;
   const contextKey = playbackContextKey();
   closeProviderMenu();
-  // Give provider APIs and the desktop bridge a short window to report the
-  // old episode's final position before replacing the frame.
+  const from = currentPlaybackContext();
+  const to = { season: Number(season), episode: Number(episode) };
+  const isNext = isFollowingEpisode(from, to);
+  // Persist a confirmed Next Episode action before asking the old embed for
+  // a final observation. The user can close the player during that request.
+  if (isNext) flushPlaybackCheckpoint();
+  const handedOff = isNext && saveNextEpisodeHandoff(from, to);
   await requestFreshPlaybackCheckpoint(145);
   if (switchToken !== _providerSwitchToken || contextKey !== playbackContextKey()
     || playerOverlay?.classList.contains('hidden')) return;
   finishEpisodeSession();
+  if (isNext && !handedOff) saveNextEpisodeHandoff(from, to);
   _episodeExplicitlySelected = options.explicit === true;
-  setPlayerState({ ...playerState, season: Number(season), episode: Number(episode) });
+  setPlayerState({ ...playerState, ...to });
   _lastPlaybackCheckpoint = null;
   _resumeConfirmationKey = null;
   updatePlayerTitle(playerState.tmdbData?.title || 'Series', season, episode, knownName);

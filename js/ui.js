@@ -21,6 +21,7 @@ import { titleArtworkReady } from './title-art.js';
 import { setDisclosure, setAccountMenu } from './accessibility.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, selectEpisodeCheckpoint, episodeProgressKey, isEpisodeComplete, isMovieComplete, isMovieFiledAsWatched, isRecentMovieCheckpoint, hasWatchedMovieMinimum, formatPlaybackTime } from './playback-progress.js';
 import { initHomeLayout } from './home-layout.js';
+import { genreDiscoverParams, searchGenre } from './genre-search.js';
 import { mergeSearchTitles, rankSearchTitles, searchCollectionId } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
@@ -325,7 +326,7 @@ function navigateToTab(tab) {
   toggleView(tab);
   updateActiveNav();
   const target = document.querySelector('#mainContent > section:not(.hidden)');
-  if (!matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  if (!target?.hasAttribute('data-launching') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     target?.animate([{ opacity: 0.82, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'ease-out' });
   }
   window.scrollTo(0, 0);
@@ -680,7 +681,14 @@ async function searchCatalog(route, query) {
 
 function streamSearch(query, isCurrent, update) {
   const parts = new Map();
-  const sources = [
+  const genre = searchGenre(query);
+  const sources = genre ? ['movie', 'tv'].flatMap(type => {
+    const filters = genreDiscoverParams(genre, type);
+    if (!filters) return [];
+    const params = new URLSearchParams({ ...filters, include_adult: 'false', sort_by: 'popularity.desc' });
+    return [[type, fetchWithAuth(`${BASE_URL}/discover/${type}?${params}`,
+      { signal: AbortSignal.timeout?.(8000) }).then(data => data.results || [])]];
+  }) : [
     ['movie', searchCatalog('movie', query)],
     ['tv', searchCatalog('tv', query)],
     ['person', searchCatalog('person', query)],
@@ -1357,7 +1365,9 @@ function renderSearchGallery(results, query, customTitle = null) {
     renderPeople([]);
     searchGrid.classList.remove('hidden');
   }
-  const filtered = live ? rankSearchTitles(results, query) : applySearchFilters(results, query);
+  const filtered = live
+    ? searchGenre(query) ? [...results].sort((a, b) => (b.popularity || 0) - (a.popularity || 0)) : rankSearchTitles(results, query)
+    : applySearchFilters(results, query);
   updateSearchWash(live ? filtered[0] : null);
   updateSearchScopes();
   renderGameSearchGallery(_searchGalleryGames);

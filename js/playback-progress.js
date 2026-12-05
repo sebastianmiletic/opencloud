@@ -125,6 +125,39 @@ export function mergePlaybackCheckpoint(existing = {}, context, sample) {
   };
 }
 
+export function recordEpisodeHandoff(progress, from, to, updatedAt = new Date().toISOString()) {
+  const key = episodeProgressKey(from.season, from.episode);
+  const previous = progress?.episodes?.[key] ||
+    (Number(progress?.season) === from.season && Number(progress?.episode) === from.episode ? progress : null);
+  const alreadyComplete = isEpisodeComplete(previous);
+  if (!alreadyComplete && !hasWatchedTwoThirds(previous)) return null;
+
+  const resume = selectEpisodeCheckpoint(progress);
+  if (resume && (resume.season > to.season || (resume.season === to.season && resume.episode > to.episode))) return null;
+  const targetKey = episodeProgressKey(to.season, to.episode);
+  const target = progress.episodes?.[targetKey];
+  const playbackSeconds = Number(target?.playbackSeconds ?? target?.progress_seconds) || 0;
+  const durationSeconds = Number(target?.durationSeconds) || 0;
+  const { episodes, season, episode, ...checkpoint } = previous;
+  return {
+    ...progress,
+    mediaType: 'tv',
+    season: to.season,
+    episode: to.episode,
+    playbackSeconds,
+    progress_seconds: Math.round(playbackSeconds),
+    durationSeconds,
+    elapsedMinutes: playbackSeconds / 60,
+    episodeRuntime: durationSeconds ? durationSeconds / 60 : null,
+    updated_at: updatedAt,
+    episodes: {
+      ...progress.episodes,
+      [key]: { ...checkpoint, completed: true, updated_at: updatedAt },
+      nextResume: { season: to.season, episode: to.episode, updated_at: updatedAt }
+    }
+  };
+}
+
 export const MIN_EPISODE_WATCHED_FRACTION = 2 / 3;
 
 export function mergeWatchedRanges(...groups) {
@@ -260,13 +293,17 @@ export function selectEpisodeCheckpoint(progress) {
   if (!progress?.season || !progress?.episode) return null;
   let season = Number(progress.season);
   let episode = Number(progress.episode);
-  const resumeStart = progress.episodes?.resumeStart;
+  const correction = progress.episodes?.resumeStart;
+  const handoff = progress.episodes?.nextResume;
+  const handoffIsNewer = handoff && (!correction ||
+    (Date.parse(handoff.updated_at) || 0) > (Date.parse(correction.updated_at) || 0));
+  const resumeStart = handoffIsNewer ? handoff : correction;
   const hasResumeStart = Number.isSafeInteger(resumeStart?.season) && resumeStart.season > 0 &&
     Number.isSafeInteger(resumeStart.episode) && resumeStart.episode > 0;
   const beforeResumeStart = (candidateSeason, candidateEpisode) => hasResumeStart &&
     (candidateSeason < resumeStart.season ||
       (candidateSeason === resumeStart.season && candidateEpisode < resumeStart.episode));
-  if (beforeResumeStart(season, episode)) {
+  if (handoffIsNewer || beforeResumeStart(season, episode)) {
     season = resumeStart.season;
     episode = resumeStart.episode;
   }
@@ -307,7 +344,7 @@ export function selectEpisodeCheckpoint(progress) {
   if (chosen && Date.parse(chosen.chosenAt) >= finishTime) return chosen;
   // Recover a real bookmark when an older episode only has a short visit.
   // An explicitly corrected starting point can be intentionally unwatched.
-  if (!hasResumeStart && meaningful && !hasMeaningfulEpisodePlayback(selected) &&
+  if ((!hasResumeStart || handoffIsNewer) && meaningful && !hasMeaningfulEpisodePlayback(selected) &&
       (meaningful.season > season || (meaningful.season === season && meaningful.episode > episode)) &&
       (!laterFinished || Date.parse(meaningful.updated_at) >= finishTime)) return meaningful;
   const recordedIncomplete = selected?.watchedRanges?.length && !hasWatchedTwoThirds(selected);
@@ -321,8 +358,10 @@ export function selectEpisodeCheckpoint(progress) {
       Number.isFinite(finishedAt) && (!Number.isFinite(selectedAt) || finishedAt > selectedAt);
     if (!recordedIncomplete || newerVerifiedCompletion) return laterFinished;
   }
+  const atSavedCursor = season === Number(progress.season) && episode === Number(progress.episode);
+  const atHandoff = handoffIsNewer && season === handoff.season && episode === handoff.episode;
   return {
-    ...(season === Number(progress.season) && episode === Number(progress.episode) ? progress : {}),
+    ...(atHandoff ? { updated_at: handoff.updated_at } : atSavedCursor ? progress : {}),
     ...selected, season, episode
   };
 }

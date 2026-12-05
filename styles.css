@@ -497,7 +497,7 @@ body {
   align-items: center;
   justify-content: center;
   font-size: 0.625rem;
-  font-weight: 800;
+  font-weight: 450;
 }
 
 .account-btn i.fa-chevron-down {
@@ -5004,22 +5004,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   background: linear-gradient(transparent, #121217ec);
 }
 #providerStatus { padding-top: 0.8rem; }
-.provider-search-form {
-  width: min(100%, 32rem);
-  padding-top: 1rem;
-}
-.provider-search-form label { display: block; margin-bottom: 0.6rem; font-weight: 600; }
-.provider-search-fields { display: flex; gap: 0.5rem; }
-.provider-search-fields input {
-  min-width: 0;
-  flex: 1;
-  padding: 0.65rem 0.85rem;
-  border: 1px solid var(--border-hover);
-  border-radius: var(--radius-md);
-  background: var(--bg-secondary);
-  color: var(--text-primary);
-  font: inherit;
-}
 #providerStatus:empty { display: none; }
 @media (max-width: 700px) {
   .provider-navigation { flex-wrap: wrap; padding-block: 0.35rem; }
