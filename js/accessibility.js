@@ -349,7 +349,14 @@ function handleKeydown(event) {
     }
     if (!closeTopLayer()) {
       const closeSearch = document.querySelector('#searchToggle[aria-expanded="true"]');
-      (closeSearch || document.querySelector('#homeView.hidden') && document.querySelector('.nav-btn[data-tab="home"]'))?.click();
+      const intro = document.querySelector('#providerLaunch:not([hidden])');
+      if (!closeSearch && isVisible(intro)) {
+        intro.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      } else {
+        const catalogBack = document.querySelector('#providerView:not(.hidden) #providerBack');
+        const home = document.querySelector('#homeView.hidden') && document.querySelector('.nav-btn[data-tab="home"]');
+        (closeSearch || catalogBack || home)?.click();
+      }
     }
     return;
   }

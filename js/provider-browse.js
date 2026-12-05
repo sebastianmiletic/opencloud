@@ -324,32 +324,30 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     watch.onclick = () => void play(item.id, item.media_type);
     const info = element('button', 'provider-action');
     info.type = 'button';
-    info.append(icon('circle-info'), element('span', '', 'More Info'));
+    info.append(icon('info-circle'), element('span', '', 'More Info'));
     info.onclick = () => void preview(item.id, item.media_type);
     actions.append(watch, info);
-    if (['netflix', 'disney', 'hbo', 'apple'].includes(current)) {
-      const add = element('button', 'provider-action provider-save');
-      add.type = 'button';
-      const sync = () => {
-        const saved = userCollection.some(entry => entry.id === item.id && entry.media_type === item.media_type);
-        add.replaceChildren(icon(saved ? 'check' : 'plus'));
-        add.setAttribute('aria-label', saved ? 'In My List' : 'Add to My List');
-        add.disabled = saved;
-      };
-      sync();
-      add.onclick = async () => {
-        add.disabled = true;
-        try { await save(item); }
-        catch { showToast('Could not save this title', 'error'); }
-        finally { sync(); }
-      };
-      actions.append(add);
-    }
+    const add = element('button', 'provider-action provider-save');
+    add.type = 'button';
+    const sync = () => {
+      const saved = userCollection.some(entry => entry.id === item.id && entry.media_type === item.media_type);
+      add.replaceChildren(icon(saved ? 'check' : 'plus'));
+      add.setAttribute('aria-label', saved ? 'In My List' : 'Add to My List');
+      add.disabled = saved;
+    };
+    sync();
+    add.onclick = async () => {
+      add.disabled = true;
+      try { await save(item); }
+      catch { showToast('Could not save this title', 'error'); }
+      finally { sync(); }
+    };
+    actions.append(add);
     copy.append(name, metadata);
     if (item.overview) copy.append(element('p', 'provider-overview', item.overview));
     if (current === 'prime') {
       const included = element('p', 'prime-availability');
-      included.append(icon('circle-check'), document.createTextNode('Included with Prime'));
+      included.append(icon('check-circle'), document.createTextNode('Included with Prime'));
       copy.append(included);
     }
     copy.append(actions);
@@ -391,6 +389,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
 
   function makeRow(label, titles, portrait, ranked = false) {
     let row = shelves.get(label);
+    if (ranked && row) return row.shelf;
     if (!row) {
       const shelf = element('section', 'provider-shelf');
       shelf.append(element('h3', '', label));
@@ -423,15 +422,17 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       const title = titleOf(item);
       const rank = index + 1;
       card.setAttribute('aria-label', ranked ? `Number ${rank}, ${title}` : `Open ${title}`);
-      const src = (portrait ? art(item.poster_path, 'w342') : art(item.backdrop_path, 'w500'))
+      const src = (portrait ? art(item.poster_path, 'w342') : art(item.backdrop_path, ranked ? 'w780' : 'w500'))
         || art(item.poster_path, 'w342');
+      const artwork = ranked ? element('div', 'prime-rank-art') : card;
+      if (ranked) card.append(artwork);
       if (src) {
         const image = element('img');
         image.src = src;
         image.alt = '';
         image.loading = 'lazy';
         image.onerror = () => image.remove();
-        card.append(image);
+        artwork.append(image);
       }
       card.append(element('span', '', title));
       if (ranked) {
@@ -487,7 +488,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       const ranked = australianTitles.filter(item => Number.isFinite(item.popularity))
         .sort((a, b) => b.popularity - a.popularity).slice(0, 10);
       if (ranked.length === 10 && (region !== 'AU' || (page.movie > 0 && page.tv > 0))) {
-        groups.push(makeRow('Top 10 in Australia', ranked, true, true));
+        groups.push(makeRow('Top 10 in Australia', ranked, false, true));
       }
       add(catalog.series, items.tv);
       add(catalog.featured, items.movie);
