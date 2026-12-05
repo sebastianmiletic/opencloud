@@ -419,6 +419,7 @@
             <form class="provider-search-form" id="providerSearchForm" role="search" hidden>
               <label for="providerQuery" id="providerSearchLabel"></label>
               <div class="provider-search-fields">
+                <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
                 <input type="search" id="providerQuery" required maxlength="100" autocomplete="off">
                 <button class="provider-action" type="submit">Search</button>
               </div>
@@ -428,6 +429,7 @@
             <div id="providerRows"></div>
             <button type="button" class="provider-action" id="providerRetry" hidden>Retry</button>
             <div id="providerPageEnd" aria-hidden="true"></div>
+            <a id="providerCompare" class="provider-attribution" href="https://www.comparetv.com.au/streaming-search-library/" target="_blank" rel="noopener noreferrer" hidden>Compare Australian availability</a>
             <a class="provider-attribution" id="providerAttribution" href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer" hidden>Availability data by JustWatch</a>
           </div>
         </div>
@@ -601,7 +603,6 @@
                 <i class="fas fa-play"></i>
                 Watch Now
               </button>
-              <button type="button" class="btn btn-secondary download-icon-button hidden" id="modalDownloadBtn" aria-label="Download" title="Download"><i class="fas fa-download" aria-hidden="true"></i></button>
               <button id="modalCollectionBtn" class="btn btn-secondary">
                 <i class="fas fa-plus"></i>
                 Add to Collection

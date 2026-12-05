@@ -21,7 +21,7 @@ import { titleArtworkReady } from './title-art.js';
 import { setDisclosure, setAccountMenu } from './accessibility.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, selectEpisodeCheckpoint, episodeProgressKey, isEpisodeComplete, isMovieComplete, isMovieFiledAsWatched, isRecentMovieCheckpoint, hasWatchedMovieMinimum, formatPlaybackTime } from './playback-progress.js';
 import { initHomeLayout } from './home-layout.js';
-import { rankSearchTitles } from './search-ranking.js';
+import { mergeSearchTitles, rankSearchTitles, searchCollectionId } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getCurrentAuthUser } from './auth.js';
@@ -30,7 +30,7 @@ import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
 import { initSportsTeams, sportsTeamCard } from './sports-teams.js';
 import { searchSportsTeams, teamKey } from './sports-teams-data.js';
-import { closeMovieDownload, initMovieDownloads, openMovieDownload, renderMovieDownloads, updateDownloadTrigger } from './movie-downloads.js';
+import { closeMovieDownload, initMovieDownloads, renderMovieDownloads } from './movie-downloads.js';
 import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 import { seasonalShelves } from './seasonal.js';
@@ -263,8 +263,8 @@ export function initNav() {
   });
   initProviderBrowse({
     navigate: navigateToTab,
-    preview: openItemModal,
-    play: openPlayer,
+    preview: (id, type, app) => openItemModal(id, type, app),
+    play: (id, type, app) => openPlayer(id, type, undefined, undefined, app),
     save: addToUserCollection
   });
   const header = document.querySelector('.main-header');
@@ -658,12 +658,18 @@ export function initSearch() {
 }
 
 async function searchCatalog(route, query) {
+  const collectionId = route === 'movie' ? searchCollectionId(query) : null;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 8000);
   try {
-    const data = await fetchWithAuth(`${BASE_URL}/search/${route}?query=${encodeURIComponent(query)}&page=1`,
-      { signal: controller.signal });
-    return Array.isArray(data.results) ? data.results : [];
+    const [data, franchise] = await Promise.all([
+      fetchWithAuth(`${BASE_URL}/search/${route}?query=${encodeURIComponent(query)}&page=1`,
+        { signal: controller.signal }),
+      collectionId ? fetchWithAuth(`${BASE_URL}/collection/${collectionId}?language=en-US`,
+        { signal: controller.signal }).catch(() => null) : null
+    ]);
+    return mergeSearchTitles(Array.isArray(franchise?.parts) ? franchise.parts : [],
+      Array.isArray(data?.results) ? data.results : []);
   } finally {
     clearTimeout(timer);
   }
@@ -1837,13 +1843,15 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
 }
 
 /* Item Modal */
-export async function openItemModal(id, type) {
+let modalRequest = 0;
+export async function openItemModal(id, type, app = '') {
   if (!itemModal) return;
+  const request = ++modalRequest;
   closeModalFolderDropdown();
   closeMovieDownload();
   try {
     const data = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
-    setCurrentModalItem({ ...data, media_type: type });
+    if (request !== modalRequest) return;
 
     const title = type === 'movie' ? data.title : data.name;
     const year = type === 'movie' ? data.release_date?.slice(0, 4) : data.first_air_date?.slice(0, 4);
@@ -1851,6 +1859,8 @@ export async function openItemModal(id, type) {
     const backdrop = data.backdrop_path ? `${IMG_BASE}original${data.backdrop_path}` : '';
     const genres = data.genres?.map(g => `<span class="genre-tag">${g.name}</span>`).join('') || '';
     const omdbRating = await getOMDBRating(title, year);
+    if (request !== modalRequest) return;
+    setCurrentModalItem({ ...data, media_type: type });
     const rating = omdbRating != null ? omdbRating.toFixed(1) : (data.vote_average != null ? data.vote_average.toFixed(1) : 'N/A');
 
     const modalTitle = document.getElementById('modalTitle');
@@ -1885,11 +1895,6 @@ export async function openItemModal(id, type) {
       }
     }
 
-    const download = document.getElementById('modalDownloadBtn');
-    const downloadable = { id, type, title, poster: data.poster_path, seasons: data.seasons };
-    download.classList.toggle('hidden', !['movie', 'tv'].includes(type));
-    updateDownloadTrigger(downloadable, download);
-    download.onclick = event => openMovieDownload(downloadable, event.currentTarget);
     const watchBtn = document.getElementById('modalWatchBtn');
     const savedProg = watchProgress[String(id)];
     const series = type === 'tv' ? selectEpisodeCheckpoint(savedProg) : null;
@@ -1900,7 +1905,7 @@ export async function openItemModal(id, type) {
       const action = target ? `${seconds > 0 ? 'Resume' : 'Play'} S${target.season} E${target.episode}`
         : seconds > 0 ? 'Resume Movie' : 'Watch Now';
       watchBtn.innerHTML = `<i class="fas fa-play" aria-hidden="true"></i> ${action}`;
-      watchBtn.onclick = () => openPlayer(id, type, target?.season, target?.episode);
+      watchBtn.onclick = () => openPlayer(id, type, target?.season, target?.episode, app);
     }
 
     renderModalCollectionButton(document.getElementById('modalCollectionBtn'), id, type);
@@ -1908,7 +1913,7 @@ export async function openItemModal(id, type) {
     itemModal.classList.remove('hidden');
     lockScroll();
   } catch (error) {
-    showToast('Failed to load item details', 'error');
+    if (request === modalRequest) showToast('Failed to load item details', 'error');
   }
 }
 
@@ -1920,7 +1925,10 @@ export function initModals() {
   function closeModal(modal) {
     if (!modal) return;
     modal.classList.add('hidden');
-    if (modal === itemModal) closeMovieDownload();
+    if (modal === itemModal) {
+      modalRequest++;
+      closeMovieDownload();
+    }
     // Close any open folder dropdown
     closeModalFolderDropdown();
     // Only unlock scroll if no other modals are open

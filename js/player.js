@@ -1466,7 +1466,11 @@ export function closePlayer() {
   }, 150);
 }
 
-export async function openPlayer(id, type, season, episode) {
+const catalogPlayerNames = {
+  netflix: 'Netflix', disney: 'Disney+', prime: 'Prime Video', hbo: 'HBO Max', apple: 'Apple TV+'
+};
+
+export async function openPlayer(id, type, season, episode, app = '') {
   if (!playerOverlay || !playerFrame) return;
   // Opening another title must not discard its last unsaved media sample.
   flushPlaybackCheckpoint();
@@ -1523,6 +1527,13 @@ export async function openPlayer(id, type, season, episode) {
 
   _sessionStart = 0;
   _sessionSeconds = 0;
+  if (Object.hasOwn(catalogPlayerNames, app)) {
+    playerOverlay.dataset.catalogApp = app;
+    playerOverlay.setAttribute('aria-label', `${catalogPlayerNames[app]} video player`);
+  } else {
+    delete playerOverlay.dataset.catalogApp;
+    playerOverlay.setAttribute('aria-label', 'Video player');
+  }
   document.body.classList.add('player-active');
   playerOverlay.classList.remove('hidden');
   playerOverlay.classList.remove('closing');
