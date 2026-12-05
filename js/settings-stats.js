@@ -15,7 +15,15 @@ let sessionsRequest;
 
 export function initViewingStats() {
   byId('statsRetry').onclick = () => void renderViewingStats();
-  byId('statsRange').onchange = () => void renderViewingStats({ reuse: true });
+  const range = byId('statsRange');
+  for (const button of range.querySelectorAll('button')) {
+    button.onclick = () => {
+      if (button.getAttribute('aria-pressed') === 'true') return;
+      range.querySelector('[aria-pressed="true"]').setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-pressed', 'true');
+      void renderViewingStats({ reuse: true });
+    };
+  }
 }
 
 function elapsed(seconds) {
@@ -66,8 +74,9 @@ function titleButton(label, className, id, type) {
 }
 
 function renderTopTitles(titles) {
+  byId('statsTopEmpty').hidden = titles.length > 0;
   byId('statsTopTitles').replaceChildren(...titles.map(item => {
-    const label = item.title || (item.type === 'tv' ? 'Series' : 'Movie');
+    const label = item.title;
     const row = document.createElement('li');
     const button = titleButton(label, 'stats-title-button', item.id, item.type);
     const title = document.createElement('span');
@@ -124,7 +133,7 @@ export async function renderViewingStats({ reuse = false } = {}) {
   const account = getCurrentAuthUser()?.id;
   const current = () => run === refreshId && account === getCurrentAuthUser()?.id &&
     !byId('settingsModal').classList.contains('hidden') && !byId('statsDashboard').closest('[data-panel]').classList.contains('hidden');
-  const days = Number(byId('statsRange').value);
+  const days = Number(byId('statsRange').querySelector('[aria-pressed="true"]').dataset.days);
   const dashboard = byId('statsDashboard');
   const status = byId('statsStatus');
   status.textContent = 'Loading viewing activity…';

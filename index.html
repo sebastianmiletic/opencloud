@@ -780,6 +780,7 @@
         <div class="player-frame-status-actions hidden" id="playerFrameStatusActions">
           <button type="button" class="btn btn-primary" id="playerFrameRetryBtn"><i class="fas fa-rotate-right" aria-hidden="true"></i> Try again</button>
           <button type="button" class="btn btn-secondary" id="playerFrameChooseBtn">Choose source</button>
+          <a class="btn btn-secondary" id="playerWhereToWatch" hidden>Where to watch</a>
         </div>
       </div>
       <iframe id="playerFrame" title="Open Cloud video player" loading="eager" referrerpolicy="origin" allowfullscreen allow="fullscreen; autoplay; encrypted-media; picture-in-picture"></iframe>
@@ -951,12 +952,11 @@
             <section class="stats-dashboard" id="statsDashboard" aria-labelledby="statsTitle" aria-busy="false">
               <div class="stats-header">
                 <h3 id="statsTitle">Viewing activity</h3>
-                <label for="statsRange" class="sr-only">Viewing activity date range</label>
-                <select id="statsRange">
-                  <option value="7">Last 7 days</option>
-                  <option value="30" selected>Last 30 days</option>
-                  <option value="90">Last 90 days</option>
-                </select>
+                <div class="stats-range" id="statsRange" role="group" aria-label="Viewing activity date range">
+                  <button type="button" data-days="7" aria-pressed="false" aria-label="Last 7 days">7 days</button>
+                  <button type="button" data-days="30" aria-pressed="true" aria-label="Last 30 days">30 days</button>
+                  <button type="button" data-days="90" aria-pressed="false" aria-label="Last 90 days">90 days</button>
+                </div>
               </div>
               <p class="stats-note" id="statsStatus" role="status"></p>
               <button class="btn btn-secondary hidden" type="button" id="statsRetry">Retry stats</button>
@@ -981,6 +981,7 @@
                     <p id="statsMix"></p>
                   </div>
                   <ol class="stats-title-list" id="statsTopTitles"></ol>
+                  <p id="statsTopEmpty" hidden>Titles appear here after at least a minute of playback.</p>
                 </section>
               </div>
               <section class="stats-section" id="statsPicks" aria-labelledby="statsPicksTitle" hidden>

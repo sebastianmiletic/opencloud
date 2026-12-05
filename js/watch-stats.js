@@ -33,7 +33,8 @@ export function aggregateStats(sessions, now = new Date()) {
     const titleKey = `${session.media_type}:${session.tmdb_id}`;
     const viewed = titles.get(titleKey) || { id: session.tmdb_id, type: session.media_type, title: '', seconds: 0 };
     viewed.seconds += seconds;
-    if (!viewed.title) viewed.title = session.title || '';
+    const title = typeof session.title === 'string' ? session.title.trim() : '';
+    if (!viewed.title && title && !/^TMDB[\s:#-]*\d+$/i.test(title)) viewed.title = title;
     titles.set(titleKey, viewed);
     if (session.media_type === 'movie') {
       movies.add(session.tmdb_id);
@@ -44,7 +45,10 @@ export function aggregateStats(sessions, now = new Date()) {
   }
   stats.movies = movies.size;
   stats.episodes = episodes.size;
-  stats.topTitles = [...titles.values()].sort((a, b) => b.seconds - a.seconds).slice(0, 5);
+  stats.topTitles = [...titles.values()]
+    .filter(item => item.seconds >= 60 && item.title)
+    .sort((a, b) => b.seconds - a.seconds)
+    .slice(0, 5);
   const activeDays = Object.keys(stats.daily).sort();
   stats.activeDays = activeDays.length;
   let consecutive = 0;

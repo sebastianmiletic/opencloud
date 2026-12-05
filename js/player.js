@@ -6,12 +6,13 @@ import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
 import { getProviderCandidates, getProviderUrlFor, getSettings, PROVIDERS } from './config.js';
 import { fetchWithAuth } from './api.js';
+import { watchRegion } from './provider-browse.js';
 import { BASE_URL, IMG_BASE } from './config.js';
 import { showToast, lockScroll, unlockScroll } from './utils.js';
 import { recordWatchSession } from './supabase.js';
 import { measuredWatchSeconds } from './watch-stats.js';
 import { getWatchProgress, saveWatchProgress, syncWatchProgressCheckpoint, addToUserHistory } from './storage.js';
-import { invokeDesktop, isTauri, openExternal } from './desktop.js';
+import { invokeDesktop, isElectron, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
 import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-frame-lifecycle.js';
@@ -27,6 +28,7 @@ const playerFrameStatusMessage = document.getElementById('playerFrameStatusMessa
 const playerFrameStatusActions = document.getElementById('playerFrameStatusActions');
 const playerFrameRetryBtn = document.getElementById('playerFrameRetryBtn');
 const playerFrameChooseBtn = document.getElementById('playerFrameChooseBtn');
+const playerWhereToWatch = document.getElementById('playerWhereToWatch');
 const playerTitleText = document.getElementById('playerTitleText');
 const playerSeriesTitle = document.getElementById('playerSeriesTitle');
 const playerEpisodeTitle = document.getElementById('playerEpisodeTitle');
@@ -166,6 +168,18 @@ function showPlayerFrameFailure(reason = 'This source did not respond.') {
   if (playerFrameStatusTitle) playerFrameStatusTitle.textContent = `${providerName(_currentProviderKey)} could not start`;
   if (playerFrameStatusMessage) playerFrameStatusMessage.textContent = reason;
   playerFrameStatusActions?.classList.remove('hidden');
+  if (playerWhereToWatch) {
+    const { id, type } = playerState;
+    const validTitle = Number.isSafeInteger(Number(id)) && Number(id) > 0 && ['movie', 'tv'].includes(type);
+    playerWhereToWatch.hidden = !validTitle;
+    if (validTitle) {
+      const page = new URL(`https://www.themoviedb.org/${type}/${Number(id)}/watch`);
+      page.searchParams.set('locale', watchRegion());
+      playerWhereToWatch.href = page.href;
+    } else {
+      playerWhereToWatch.removeAttribute('href');
+    }
+  }
 }
 
 function confirmPlayerFrameReady(providerKey = _currentProviderKey, sessionToken = _playerFrameSessionToken) {
@@ -1197,6 +1211,13 @@ export function initPlayer() {
   playerFrameRetryBtn?.addEventListener('click', () => {
     _attemptedProviders.delete(_currentProviderKey);
     loadPlayerIframe();
+  });
+  playerWhereToWatch?.addEventListener('click', event => {
+    flushPlaybackCheckpoint();
+    if (isTauri() || isElectron()) {
+      event.preventDefault();
+      void openExternal(playerWhereToWatch.href).catch(() => showToast('Could not open viewing options', 'error'));
+    }
   });
   playerFrameChooseBtn?.addEventListener('click', () => {
     openProviderMenu('selected');

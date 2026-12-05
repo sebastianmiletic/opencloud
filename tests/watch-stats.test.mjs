@@ -50,3 +50,21 @@ test('viewing ranges use local calendar days and count longest streak and time b
     ['tv', 'First Series', 2600], ['movie', 'First Film', 2400]
   ]);
 });
+
+test('most watched skips brief sessions and technical titles, while retaining playback totals', () => {
+  const entry = (id, title, seconds) => ({
+    tmdb_id: id, media_type: 'movie', duration_seconds: seconds, title,
+    started_at: '2026-12-03T01:00:00Z'
+  });
+  const stats = aggregateStats([
+    entry(771, 'TMDB 771', 9),
+    entry(1458300, 'TMDB 1458300', 4),
+    entry(605, 'TMDB 605', 2),
+    entry(50, 'TMDB 50', 7500),
+    entry(99, 'A real title', 32),
+    entry(11, 'TMDB 11', 45),
+    entry(11, 'Star Wars', 26)
+  ]);
+  assert.deepEqual(stats.topTitles.map(item => [item.title, item.seconds]), [['Star Wars', 71]]);
+  assert.equal(stats.totalSeconds, 7618);
+});

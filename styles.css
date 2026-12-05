@@ -2633,10 +2633,14 @@ body.player-active .main-header * {
 
 .player-frame-status-actions {
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   gap: 0.6rem;
   margin-top: 0.55rem;
 }
 
+#playerWhereToWatch { text-decoration: none; }
+#playerWhereToWatch[hidden],
 .player-frame-status-actions.hidden {
   display: none;
 }
@@ -3873,14 +3877,32 @@ body.device-phone .player-header-btn span {
   gap: .35rem .9rem;
 }
 .stats-header h3 { font-size: 1.3rem; letter-spacing: -.025em; }
-.stats-header select {
-  padding: .4rem .55rem;
+.stats-range {
+  display: inline-flex;
+  gap: .2rem;
+  padding: .2rem;
   border: 1px solid var(--border-color);
-  border-radius: .55rem;
+  border-radius: .65rem;
   background: var(--bg-secondary);
-  color: var(--text-primary);
-  font: inherit;
 }
+.stats-range button {
+  min-height: 2.1rem;
+  padding: .3rem .55rem;
+  border: 0;
+  border-radius: .45rem;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: .75rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+.stats-range button:hover { color: var(--text-primary); }
+.stats-range button[aria-pressed="true"] {
+  color: var(--text-primary);
+  background: var(--bg-hover);
+}
+#statsTopEmpty { padding-top: .35rem; }
 .stats-dashboard .stats-note { margin-block: .65rem .85rem; }
 .stats-dashboard [hidden] { display: none; }
 .stats-totals {
