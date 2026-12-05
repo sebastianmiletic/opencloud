@@ -173,13 +173,41 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const listButton = document.getElementById('providerList');
   const historyButton = document.getElementById('providerHistory');
   const tabs = [...view.querySelectorAll('.provider-nav-links [data-provider-type]')];
+  const brandShelf = document.getElementById('providerBrands');
   const brands = [...view.querySelectorAll('[data-provider-brand]')];
+  const brandVideos = [...brandShelf.querySelectorAll('video')];
   const regionNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
   const attribution = document.getElementById('providerAttribution');
   const launch = document.getElementById('providerLaunch');
   const introVideo = document.getElementById('providerIntroVideo');
   const covered = [view.querySelector('.provider-navigation'), spotlight, view.querySelector('.provider-shelves')];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const visibleBrandVideos = new Set();
+  const brandObserver = new IntersectionObserver(entries => {
+    for (const { target, intersectionRatio } of entries) {
+      if (intersectionRatio >= 0.15) visibleBrandVideos.add(target);
+      else visibleBrandVideos.delete(target);
+    }
+    updateBrandPlayback();
+  }, { threshold: 0.15 });
+  for (const video of brandVideos) {
+    brandObserver.observe(video);
+    video.addEventListener('playing', () => video.classList.add('is-playing'));
+    video.addEventListener('pause', () => video.classList.remove('is-playing'));
+    video.addEventListener('error', () => video.classList.remove('is-playing'));
+  }
+  document.addEventListener('visibilitychange', updateBrandPlayback);
+  function updateBrandPlayback() {
+    const allowMotion = !brandShelf.hidden && launch.hidden && !document.hidden && !reducedMotion.matches
+      && !view.classList.contains('hidden');
+    for (const video of brandVideos) {
+      if (allowMotion && visibleBrandVideos.has(video)) {
+        if (video.paused) void video.play().catch(() => {});
+      } else if (!video.paused) {
+        video.pause();
+      }
+    }
+  }
   let intro;
   let canPlayPrime6k = false;
   if (!fireTV && navigator.mediaCapabilities?.decodingInfo) {
@@ -248,6 +276,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     introVideo.removeAttribute('src');
     introVideo.load();
     for (const section of covered) section.inert = false;
+    updateBrandPlayback();
     if (restoreFocus) observePageEnd();
     if (restoreFocus && !view.classList.contains('hidden')) heading.focus({ preventScroll: true });
   }
@@ -288,6 +317,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     launch.setAttribute('aria-label', `${watchApps[app].name} intro`);
     launch.hidden = false;
     for (const section of covered) section.inert = true;
+    updateBrandPlayback();
     launch.focus({ preventScroll: true });
     introVideo.muted = false;
     playClip(prefer6k ? primeIntro6k : standard);
@@ -302,6 +332,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   });
   reducedMotion.addEventListener('change', event => {
     if (event.matches) stopIntro();
+    updateBrandPlayback();
   });
 
   function showHboSports() {
@@ -464,7 +495,8 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       const title = titleOf(item);
       const rank = index + 1;
       card.setAttribute('aria-label', ranked ? `Number ${rank}, ${title}` : `Open ${title}`);
-      const src = (portrait ? art(item.poster_path, 'w342') : art(item.backdrop_path, current === 'prime' ? 'w780' : 'w500'))
+      const src = (portrait ? art(item.poster_path, current === 'disney' ? 'w500' : 'w342')
+        : art(item.backdrop_path, current === 'prime' ? 'w780' : 'w500'))
         || art(item.poster_path, 'w342');
       const artwork = ranked ? element('div', 'prime-rank-art') : card;
       if (ranked) card.append(artwork);
@@ -662,7 +694,8 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     searchButton.setAttribute('aria-pressed', String(type === 'search'));
     listButton.setAttribute('aria-pressed', String(type === 'list'));
     historyButton.setAttribute('aria-pressed', String(type === 'history'));
-    document.getElementById('providerBrands').hidden = current !== 'disney' || type !== 'all';
+    brandShelf.hidden = current !== 'disney' || type !== 'all';
+    updateBrandPlayback();
     for (const tab of tabs) tab.setAttribute('aria-pressed', String(!brand && mode === tab.dataset.providerType));
     for (const button of brands) button.setAttribute('aria-pressed', String(brand === button));
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
@@ -734,17 +767,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     else window.scrollTo(0, 0);
   };
   for (const button of brands) {
-    const video = button.querySelector('video');
     button.onclick = () => reset('all', brand === button ? null : button);
-    if (!video) continue;
-    button.addEventListener('pointerenter', () => {
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) void video.play().catch(() => {});
-    });
-    button.addEventListener('pointerleave', () => video.pause());
-    button.addEventListener('focus', () => {
-      if (!matchMedia('(prefers-reduced-motion: reduce)').matches) void video.play().catch(() => {});
-    });
-    button.addEventListener('blur', () => video.pause());
   }
   const modal = document.getElementById('itemModal');
   const viewObserver = new MutationObserver(() => {
@@ -754,7 +777,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     generation++;
     clearTimeout(searchTimer);
     stopIntro(false);
-    for (const button of brands) button.querySelector('video')?.pause();
+    updateBrandPlayback();
   });
   viewObserver.observe(view, { attributes: true, attributeFilter: ['class'] });
   if (modal) new MutationObserver(() => {

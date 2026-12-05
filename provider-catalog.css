@@ -62,13 +62,228 @@
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 7rem), 1fr));
 }
 .provider-strip.provider-catalog-grid .provider-title-card { width: 100%; }
-.provider-view[data-watch-app="disney"] .provider-navigation #providerHistory { display: inline-flex; }
-.provider-brand-hulu { padding: .35rem; color: oklch(0.86 0.155 154); font: 700 .9rem Inter, sans-serif; }
+.provider-view[data-watch-app="disney"]:not(.hidden) {
+  --disney-surface: oklch(0.16 0.027 269);
+  --disney-glass: oklch(0.25 0.042 268 / .65);
+  --disney-edge: oklch(0.84 0.045 261 / .28);
+  --disney-accent: oklch(0.87 0.095 248);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  background: var(--disney-surface);
+  color: oklch(0.97 0.009 263);
+  color-scheme: dark;
+}
+[data-watch-app="disney"] > :is(.provider-navigation, .provider-main) { grid-area: 1 / 1; }
+.provider-view[data-watch-app="disney"] .provider-navigation {
+  align-self: start;
+  flex-wrap: nowrap;
+  min-height: 4.35rem;
+  padding: .48rem var(--provider-gutter);
+  gap: .65rem;
+  background: linear-gradient(180deg, oklch(0.14 0.033 269 / .94), oklch(0.16 0.029 269 / .62));
+}
+body:not(.device-fire-tv) .provider-view[data-watch-app="disney"] .provider-navigation {
+  -webkit-backdrop-filter: blur(12px);
+  backdrop-filter: blur(12px);
+}
+[data-watch-app="disney"] .provider-navigation button {
+  flex-shrink: 0;
+  padding-inline: .65rem;
+  border-radius: .65rem;
+  color: oklch(0.9 0.025 261);
+}
+[data-watch-app="disney"] .provider-navigation :is(button:hover, button:focus-visible, button[aria-pressed="true"]) {
+  background: var(--disney-glass);
+  color: var(--disney-accent);
+}
+[data-watch-app="disney"] .provider-navigation button[hidden] { display: none; }
+[data-watch-app="disney"] .provider-navigation .provider-wordmark {
+  min-width: 4.4rem;
+  margin-inline-end: .35rem;
+  padding-inline: .2rem;
+}
+[data-watch-app="disney"] [data-provider-wordmark="disney"] { width: 4.55rem; height: 2.4rem; }
+[data-watch-app="disney"] .provider-nav-links {
+  min-width: 0;
+  gap: .3rem;
+  padding: .2rem;
+  overflow: auto hidden;
+  scrollbar-width: none;
+}
+[data-watch-app="disney"] #providerSearch { margin-inline-start: auto; }
+[data-watch-app="disney"] .provider-main:not(:has(.provider-hero)) { padding-top: 5.75rem; }
+.provider-view[data-watch-app="disney"] .provider-hero {
+  min-height: clamp(29rem, 66vh, 46rem);
+  background-position: center 27%;
+}
+.provider-view[data-watch-app="disney"] .provider-hero::before {
+  background:
+    linear-gradient(0deg, var(--disney-surface) 1%, oklch(0.16 0.027 269 / .45) 25%, transparent 65%),
+    linear-gradient(90deg, oklch(0.14 0.029 269 / .95), oklch(0.15 0.027 269 / .62) 33%, transparent 80%);
+}
+[data-watch-app="disney"] .provider-hero-copy { padding-block: 6.5rem 4.75rem; }
+[data-watch-app="disney"] .provider-hero-title .title-release-art {
+  max-width: min(100%, 27rem);
+  max-height: clamp(5rem, 16vh, 9.5rem);
+}
+[data-watch-app="disney"] .provider-overview { line-height: 1.5; }
+[data-watch-app="disney"] .provider-hero-actions { gap: .55rem; }
+[data-watch-app="disney"] .provider-action {
+  min-height: 2.8rem;
+  border: 1px solid var(--disney-edge);
+  border-radius: .75rem;
+  background: var(--disney-glass);
+}
+[data-watch-app="disney"] .provider-play {
+  border-color: transparent;
+  background: oklch(0.96 0.022 258);
+  color: oklch(0.19 0.042 267);
+}
+[data-watch-app="disney"] .provider-save { width: 2.8rem; }
+[data-watch-app="disney"] .provider-shelves { position: relative; }
+[data-watch-app="disney"] .provider-main:has(.provider-hero) .provider-shelves { margin-top: -1.3rem; }
+[data-watch-app="disney"] .provider-shelf { margin-block: 1.65rem; }
+[data-watch-app="disney"] .provider-shelf h3 {
+  font-size: clamp(1.08rem, 2vw, 1.55rem);
+  letter-spacing: -.024em;
+}
+[data-watch-app="disney"] .provider-strip {
+  gap: .9rem;
+  padding: .6rem .26rem .85rem;
+  scrollbar-width: none;
+}
+[data-watch-app="disney"] .provider-strip[data-art="poster"] .provider-title-card {
+  flex-basis: clamp(8.3rem, 14vw, 14rem);
+}
+[data-watch-app="disney"] .provider-strip.provider-catalog-grid[data-art="poster"] {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.25rem), 1fr));
+}
+[data-watch-app="disney"] .provider-title-card {
+  border-radius: .85rem;
+  background: oklch(0.22 0.038 268);
+}
+[data-watch-app="disney"] .provider-title-card span {
+  padding: 1.4rem .6rem .55rem;
+  background: linear-gradient(transparent, oklch(0.13 0.032 270 / .94));
+  font-size: .84rem;
+}
+[data-watch-app="disney"] .provider-title-card img + span { opacity: 0; }
+[data-watch-app="disney"] .provider-title-card:is(:hover, :focus-visible) img + span { opacity: 1; }
+[data-watch-app="disney"] :is(.provider-navigation button, .provider-title-card, .provider-brand):focus-visible {
+  outline: 2px solid var(--disney-accent);
+  outline-offset: 2px;
+}
+[data-watch-app="disney"] .provider-search-fields {
+  padding: .35rem;
+  border: 1px solid var(--disney-edge);
+  border-radius: 1rem;
+  background: var(--disney-glass);
+}
+[data-watch-app="disney"] .provider-search-fields:focus-within { border-color: var(--disney-accent); }
+[data-watch-app="disney"] #providerQuery { border: 0; background: transparent; }
+
+.provider-brands:not([hidden]) {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: clamp(.5rem, 1vw, .95rem);
+}
+.provider-brand {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  padding: .35rem;
+  border: 1px solid var(--disney-edge);
+  border-radius: .85rem;
+  background: linear-gradient(140deg, oklch(0.29 0.047 269), oklch(0.20 0.034 269));
+  cursor: pointer;
+  transition: transform 180ms ease-out, border-color 180ms ease-out;
+}
+.provider-brand::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: linear-gradient(0deg, oklch(0.13 0.028 271 / .52), transparent 90%);
+}
+.provider-brand img {
+  width: 65%;
+  height: 64%;
+  object-fit: contain;
+  filter: drop-shadow(0 2px 6px oklch(0.12 0.027 271 / .7));
+}
+.provider-brand video {
+  position: absolute;
+  inset: 0;
+  z-index: -2;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.provider-brand video.is-playing { opacity: .74; }
+.provider-brand:is(:hover, :focus-visible, [aria-pressed="true"]) {
+  border-color: var(--disney-accent);
+  transform: translateY(-.17rem);
+}
+.provider-brand-hulu { color: oklch(0.88 0.151 151); font: 700 .9rem Inter, system-ui, sans-serif; }
+.provider-brand-hulu::before {
+  content: "";
+  position: absolute;
+  z-index: -2;
+  inset: -45%;
+  background: radial-gradient(ellipse, oklch(0.55 0.16 153 / .55), transparent 58%);
+  transform: translate(-20%, 15%);
+}
+.provider-brands:has(video.is-playing) .provider-brand-hulu::before {
+  animation: disney-studio-light 7s ease-in-out infinite alternate;
+}
+@keyframes disney-studio-light { to { transform: translate(24%, -18%); } }
+@media (max-width: 900px) {
+  [data-watch-app="disney"] .provider-navigation button { padding-inline: .46rem; }
+  [data-watch-app="disney"] .provider-navigation .provider-wordmark { min-width: 3.6rem; }
+  [data-watch-app="disney"] [data-provider-wordmark="disney"] { width: 3.65rem; }
+}
 @media (max-width: 700px) {
-  .provider-view[data-watch-app="disney"] .provider-navigation { gap: .15rem; }
-  .provider-view[data-watch-app="disney"] .provider-navigation button:not(.provider-wordmark) {
-    width: clamp(1.9rem, 10vw, 2.8rem);
+  .provider-view[data-watch-app="disney"] .provider-navigation {
+    min-height: 3.55rem;
+    gap: .12rem;
+    padding-inline: .46rem;
   }
+  [data-watch-app="disney"] .provider-nav-links { gap: .12rem; padding: .18rem; }
+  [data-watch-app="disney"] .provider-navigation button {
+    position: relative;
+    min-width: 2.3rem;
+    padding-inline: .34rem;
+  }
+  [data-watch-app="disney"] .provider-navigation button span {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .provider-view[data-watch-app="disney"] .provider-hero { min-height: 28rem; background-position: 61% 22%; }
+  .provider-view[data-watch-app="disney"] .provider-hero::before {
+    background:
+      linear-gradient(0deg, var(--disney-surface) 2%, oklch(0.16 0.027 269 / .77) 31%, transparent 86%),
+      linear-gradient(90deg, oklch(0.16 0.027 269 / .37), transparent);
+  }
+  [data-watch-app="disney"] .provider-hero-copy { padding-block: 10rem 3rem; }
+  [data-watch-app="disney"] .provider-main:has(.provider-hero) .provider-shelves { margin-top: -.55rem; }
+  .provider-brands:not([hidden]) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  [data-watch-app="disney"] .provider-strip.provider-catalog-grid[data-art="poster"] {
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 7.25rem), 1fr));
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .provider-brand { transition: none; }
+  .provider-brand:is(:hover, :focus-visible, [aria-pressed="true"]) { transform: none; }
+  .provider-brands .provider-brand-hulu::before { animation: none; }
 }
 @keyframes catalog-hero-in { from { opacity: .75; } to { opacity: 1; } }
 
