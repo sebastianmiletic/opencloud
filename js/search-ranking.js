@@ -1,16 +1,16 @@
-function normalize(value) {
+export function normalizeSearchText(value) {
   return String(value || '').normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase()
     .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 function canonical(value) {
-  return normalize(value).replace(/\bepisode (?:[ivxlcdm]+|\d+)\b/g, '').replace(/\s+/g, ' ').trim();
+  return normalizeSearchText(value).replace(/\bepisode (?:[ivxlcdm]+|\d+)\b/g, '').replace(/\s+/g, ' ').trim();
 }
 
 const starWars = [11, 1891, 1892, 1893, 1894, 1895, 140607, 181808, 181812];
 
 export function searchCollectionId(query) {
-  return normalize(query) === 'star wars' ? 10 : null;
+  return normalizeSearchText(query) === 'star wars' ? 10 : null;
 }
 
 export function mergeSearchTitles(...lists) {
@@ -20,14 +20,14 @@ export function mergeSearchTitles(...lists) {
 }
 
 export function rankSearchTitles(results, query) {
-  const term = normalize(query);
+  const term = normalizeSearchText(query);
   if (!term) return [...results];
   const words = new Set(term.split(' '));
   const saga = searchCollectionId(query) === 10;
   const canonicalTerm = canonical(term);
   function score(item) {
     const title = item.title || item.name;
-    const name = normalize(title);
+    const name = normalizeSearchText(title);
     const sagaPosition = saga && item.media_type !== 'tv' ? starWars.indexOf(Number(item.id)) : -1;
     if (sagaPosition >= 0) return 1200 - sagaPosition;
     if (name === term) return 1000;
