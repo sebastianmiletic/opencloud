@@ -188,6 +188,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   let lastPage;
   let generation = 0;
   let items;
+  let primeAustralia;
   let library;
   let searchTimer;
   let searchTerm = '';
@@ -360,20 +361,25 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     show(0);
   }
 
-  function makeRow(label, titles, portrait) {
+  function makeRow(label, titles, portrait, ranked = false) {
     const shelf = element('section', 'provider-shelf');
     const heading = element('h3', '', label);
     shelf.append(heading);
     const strip = element('div', 'provider-strip');
     strip.dataset.art = portrait ? 'poster' : 'wide';
+    if (ranked) {
+      strip.classList.add('prime-ranking');
+      shelf.append(element('p', 'prime-ranking-source', 'Ranked by TMDB popularity'));
+    }
     if (expandedCatalogs.includes(current) && (mode !== 'all' || brand)) {
       strip.classList.add('provider-catalog-grid');
     }
-    for (const item of titles) {
+    for (const [index, item] of titles.entries()) {
       const card = element('button', 'provider-title-card');
       card.type = 'button';
       const title = titleOf(item);
-      card.setAttribute('aria-label', `Open ${title}`);
+      const rank = index + 1;
+      card.setAttribute('aria-label', ranked ? `Number ${rank}, ${title}` : `Open ${title}`);
       const src = (portrait ? art(item.poster_path, 'w342') : art(item.backdrop_path, 'w500'))
         || art(item.poster_path, 'w342');
       if (src) {
@@ -385,6 +391,11 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
         card.append(image);
       }
       card.append(element('span', '', title));
+      if (ranked) {
+        const number = element('strong', 'prime-rank', String(rank));
+        number.setAttribute('aria-hidden', 'true');
+        card.append(number);
+      }
       card.onclick = () => void preview(item.id, item.media_type);
       strip.append(card);
     }
@@ -429,6 +440,10 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       add(catalog.series, items.tv);
       for (const [genre, label] of genres) add(label, all.filter(item => item.genre_ids?.includes(genre)));
     } else if (current === 'prime' && mode === 'all') {
+      const australianTitles = region === 'AU' ? all : primeAustralia || [];
+      const ranked = australianTitles.filter(item => Number.isFinite(item.popularity))
+        .sort((a, b) => b.popularity - a.popularity).slice(0, 10);
+      if (ranked.length === 10) groups.push(makeRow('Top 10 in Australia', ranked, true, true));
       add(catalog.series, items.tv);
       add(catalog.featured, items.movie);
       for (const [genre, label] of [[28, 'Action'], [18, 'Drama'], [35, 'Comedy']]) {
@@ -487,6 +502,15 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
         draw();
       }
     }
+    const australianChart = current === 'prime' && scope === 'all' && region !== 'AU' && !primeAustralia
+      ? Promise.all(titleTypes.map(async type => {
+        const data = await catalogRequest(catalogUrl(provider, type, 1, 'AU', selection), retry);
+        if (!Array.isArray(data?.results)) throw new Error('Australian chart unavailable');
+        return data.results.filter(item => Number.isSafeInteger(item.id)).map(item => ({ ...item, media_type: type }));
+      })).then(lists => {
+        if (accepts()) primeAustralia = lists.flat();
+      }).catch(() => {})
+      : Promise.resolve();
     const results = await Promise.allSettled(types.map(async type => {
       const previous = items[type].length;
       // A global search page can contain only unrelated services. Look a few
@@ -497,6 +521,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
         if (items[type].length > previous) break;
       }
     }));
+    await australianChart;
     if (!accepts()) return;
     draw();
     failed = results.some(result => result.status === 'rejected');
@@ -524,6 +549,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     page = { movie: 0, tv: 0 };
     lastPage = { movie: catalogPageLimit, tv: catalogPageLimit };
     items = { movie: [], tv: [] };
+    primeAustralia = null;
     library = type === 'list' ? [...userCollection] : type === 'history'
       ? [...userHistory].sort((a, b) => new Date(b.watched_at) - new Date(a.watched_at)) : [];
     spotlight.replaceChildren();
