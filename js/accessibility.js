@@ -284,10 +284,12 @@ function handleFireRemote(event) {
       document.querySelector('#recommendationSeed[aria-expanded="true"]'),
       document.querySelector('#searchToggle[aria-expanded="true"]'),
       document.querySelector('#sportsTeamView:not(.hidden) #sportsTeamBack'),
-      document.querySelector('#providerLaunch:not([hidden]) #providerIntroSkip'),
+      document.querySelector('#providerLaunch:not([hidden])'),
       document.querySelector('#providerView:not(.hidden) #providerBack')
     ].find(isVisible);
-    if (dismiss?.id === 'homeView') {
+    if (dismiss?.id === 'providerLaunch') {
+      dismiss.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    } else if (dismiss?.id === 'homeView') {
       document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     } else if (dismiss && !activeDialog()) dismiss.click();
     else if (dismiss && ['playerFullscreenBtn', 'playerCaptionsBtn', 'playerHealth'].includes(dismiss.id)) dismiss.click();

@@ -1,4 +1,4 @@
-import { nativeFireTV } from './fire-tv.js';
+import { fireTV, nativeFireTV } from './fire-tv.js';
 import { fetchWithAuth } from './api.js';
 import { BASE_URL, IMG_BASE } from './config.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
@@ -64,9 +64,12 @@ const scopedModes = ['search', 'list', 'history'];
 const browseModes = ['all', 'movie', 'tv', 'originals'];
 const expandedCatalogs = ['netflix', 'disney'];
 const providerIntros = {
-  netflix: new URL('../assets/watch-apps/intros/netflix.mp4', import.meta.url).href,
-  disney: new URL('../assets/watch-apps/intros/disney-plus.mp4', import.meta.url).href,
-  prime: new URL('../assets/watch-apps/intros/prime-video.mp4', import.meta.url).href
+  netflix: fireTV ? new URL('../assets/watch-apps/intros/netflix-hd.mp4', import.meta.url).href
+    : new URL('../assets/watch-apps/intros/netflix.mp4', import.meta.url).href,
+  disney: fireTV ? new URL('../assets/watch-apps/intros/disney-plus-hd.mp4', import.meta.url).href
+    : new URL('../assets/watch-apps/intros/disney-plus.mp4', import.meta.url).href,
+  prime: fireTV ? new URL('../assets/watch-apps/intros/prime-video-hd.mp4', import.meta.url).href
+    : new URL('../assets/watch-apps/intros/prime-video.mp4', import.meta.url).href
 };
 const catalogPageLimit = 500;
 const hboShelves = [
@@ -172,7 +175,6 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const attribution = document.getElementById('providerAttribution');
   const launch = document.getElementById('providerLaunch');
   const introVideo = document.getElementById('providerIntroVideo');
-  const skipIntro = document.getElementById('providerIntroSkip');
   const covered = [view.querySelector('.provider-navigation'), spotlight, view.querySelector('.provider-shelves')];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let intro;
@@ -222,14 +224,13 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     launch.setAttribute('aria-label', `${watchApps[app].name} intro`);
     launch.hidden = false;
     for (const section of covered) section.inert = true;
-    skipIntro.focus({ preventScroll: true });
-    introVideo.muted = true;
+    launch.focus({ preventScroll: true });
+    introVideo.muted = false;
     introVideo.src = src;
     void introVideo.play().catch(finish);
     return true;
   }
 
-  skipIntro.onclick = () => stopIntro();
   launch.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -286,7 +287,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     }
     const year = typeof date === 'string' ? date.slice(0, 4) : '';
     metadata.append(element('span', '', [year, item.media_type === 'tv' ? 'Series' : 'Movie',
-      current === 'disney' && rating > 0 ? rating.toFixed(1) : ''].filter(Boolean).join(' · ')));
+      ['disney', 'prime'].includes(current) && rating > 0 ? rating.toFixed(1) : ''].filter(Boolean).join(' · ')));
     const actions = element('div', 'provider-hero-actions');
     const watch = element('button', 'provider-action provider-play');
     watch.type = 'button';
@@ -317,10 +318,15 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     }
     copy.append(name, metadata);
     if (item.overview) copy.append(element('p', 'provider-overview', item.overview));
+    if (current === 'prime') {
+      const included = element('p', 'prime-availability');
+      included.append(icon('circle-check'), document.createTextNode('Included with Prime'));
+      copy.append(included);
+    }
     copy.append(actions);
     hero.append(copy);
     container.replaceChildren(hero);
-    if (expandedCatalogs.includes(current)) addTitleArtwork(name, item.media_type, item.id);
+    if (Object.hasOwn(providerIntros, current)) addTitleArtwork(name, item.media_type, item.id);
   }
 
   function makeFeaturedGallery(movies, shows) {
@@ -423,8 +429,8 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       add(catalog.series, items.tv);
       for (const [genre, label] of genres) add(label, all.filter(item => item.genre_ids?.includes(genre)));
     } else if (current === 'prime' && mode === 'all') {
-      add(catalog.featured, items.movie);
       add(catalog.series, items.tv);
+      add(catalog.featured, items.movie);
       for (const [genre, label] of [[28, 'Action'], [18, 'Drama'], [35, 'Comedy']]) {
         add(label, all.filter(item => item.genre_ids?.includes(genre)));
       }
