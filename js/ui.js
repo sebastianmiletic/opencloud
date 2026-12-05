@@ -33,7 +33,8 @@ import { initSportsTeams, sportsTeamCard } from './sports-teams.js';
 import { searchSportsTeams, teamKey } from './sports-teams-data.js';
 import { closeMovieDownload, initMovieDownloads, renderMovieDownloads } from './movie-downloads.js';
 import { addTitleArtwork } from './title-art.js';
-import { initProviderBrowse } from './provider-browse.js';
+import { initProviderBrowse, watchRegion } from './provider-browse.js';
+import { appleTitleMetadata, loadAppleTitleDetails } from './apple-title-details.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 import { seasonalShelves } from './seasonal.js';
 
@@ -1920,15 +1921,17 @@ export async function openItemModal(id, type, app = '') {
   closeModalFolderDropdown();
   closeMovieDownload();
   try {
-    const data = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
+    const fetchDetails = () => fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
+    const apple = app === 'apple';
+    const data = await (apple ? loadAppleTitleDetails(type, id).catch(fetchDetails) : fetchDetails());
     if (request !== modalRequest) return;
 
     const title = type === 'movie' ? data.title : data.name;
     const year = type === 'movie' ? data.release_date?.slice(0, 4) : data.first_air_date?.slice(0, 4);
     const poster = data.poster_path ? `${IMG_BASE}w300${data.poster_path}` : '';
-    const backdrop = data.backdrop_path ? `${IMG_BASE}original${data.backdrop_path}` : '';
+    const backdrop = data.backdrop_path ? `${IMG_BASE}${apple ? 'w1280' : 'original'}${data.backdrop_path}` : '';
     const genres = data.genres?.map(g => `<span class="genre-tag">${g.name}</span>`).join('') || '';
-    const omdbRating = await getOMDBRating(title, year);
+    const omdbRating = apple ? null : await getOMDBRating(title, year);
     if (request !== modalRequest) return;
     setCurrentModalItem({ ...data, media_type: type });
     const rating = omdbRating != null ? omdbRating.toFixed(1) : (data.vote_average != null ? data.vote_average.toFixed(1) : 'N/A');
@@ -1954,6 +1957,15 @@ export async function openItemModal(id, type, app = '') {
         addTitleArtwork(artwork, type, id);
       }
     }
+    itemModal.dataset.catalogApp = app;
+    itemModal.toggleAttribute('data-has-backdrop', Boolean(backdrop));
+    const metadata = apple ? appleTitleMetadata(data, type, watchRegion()) : {};
+    const certification = document.getElementById('modalCertification');
+    const appleGenres = document.getElementById('modalAppleGenres');
+    certification.textContent = metadata.certification || '';
+    certification.hidden = !metadata.certification;
+    appleGenres.textContent = metadata.genres || '';
+    appleGenres.hidden = !metadata.genres;
     if (modalYear) modalYear.textContent = year || 'Unknown';
     if (modalRating) {
       const span = modalRating.querySelector('span');

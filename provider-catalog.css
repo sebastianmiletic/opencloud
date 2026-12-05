@@ -34,6 +34,11 @@ body:has(.provider-launch:not([hidden])) { overflow: hidden; }
 }
 .provider-launch[data-intro-app="apple"] {
   background: #000;
+  overflow: hidden;
+}
+.provider-launch[data-intro-app="apple"] video {
+  background: #000;
+  transform: translateY(calc(-1 * min(9vh, 5.0625vw)));
 }
 .provider-launch:focus { outline: none; }
 
@@ -1283,15 +1288,24 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 [data-watch-app="apple"] .provider-hero {
   display: block;
   min-height: var(--apple-hero-height);
-  background-position: center 35%;
   border-radius: 0;
+}
+.apple-hero-art {
+  position: absolute;
+  inset: 0;
+  background-size: cover;
+  background-position: center 35%;
   mask-image: linear-gradient(to bottom, black 66%, rgb(0 0 0 / .78) 82%, transparent 100%);
   -webkit-mask-image: linear-gradient(to bottom, black 66%, rgb(0 0 0 / .78) 82%, transparent 100%);
 }
-[data-watch-app="apple"] .provider-hero::before {
-  display: block;
+[data-watch-app="apple"] .provider-hero::before { display: none; }
+.apple-hero-art::before {
+  content: '';
+  position: absolute;
+  inset: 0;
   background:
     linear-gradient(to bottom, oklch(0.10 0.01 255 / .62), transparent 30%),
+    linear-gradient(25deg, oklch(0.10 0.01 255 / .83), transparent 62%),
     linear-gradient(to bottom, transparent 43%, color-mix(in oklab, var(--apple-fade-base) 19%, transparent) 63%,
       color-mix(in oklab, var(--apple-fade-base) 62%, transparent) 84%, var(--apple-fade-base));
 }
@@ -1371,7 +1385,7 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   .provider-view[data-watch-app="apple"] .provider-navigation:has(.provider-inline-search:not([hidden])) .provider-wordmark {
     visibility: visible;
   }
-  [data-watch-app="apple"] .provider-hero { background-position: center; }
+  .apple-hero-art { background-position: center; }
   [data-watch-app="apple"] .provider-inline-search:not([hidden]) {
     inset: auto;
     width: 100%;
@@ -1385,4 +1399,118 @@ body.device-fire-tv [data-watch-app="apple"] .provider-main::after { filter: non
   [data-watch-app="apple"] :is(.provider-nav-links, .provider-nav-links button, .provider-main),
   [data-watch-app="apple"] .provider-nav-links::before { transition: none; }
   [data-watch-app="apple"] .provider-inline-search { animation: none; }
+}
+
+.apple-hero-copy {
+  position: absolute;
+  z-index: 1;
+  inset: auto var(--provider-gutter) clamp(3.3rem, 8vh, 6rem);
+  width: min(30rem, calc(100% - 2 * var(--provider-gutter)));
+  pointer-events: none;
+  color: oklch(0.98 0.005 255);
+  text-shadow: 0 2px .6rem oklch(0.10 0.015 255 / .9);
+}
+.apple-hero-copy .provider-hero-title { margin: 0 0 .65rem; }
+.apple-hero-copy .title-release-art {
+  max-width: min(100%, 25rem);
+  max-height: clamp(4.4rem, 14vh, 8.2rem);
+  object-position: left bottom;
+}
+.apple-hero-meta,
+#itemModal[data-catalog-app="apple"] .modal-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .55rem;
+  margin-block: .3rem .5rem;
+  font-size: .83rem;
+  color: oklch(0.91 0.01 256);
+}
+.apple-hero-meta span:empty,
+.apple-certification[hidden],
+#modalAppleGenres[hidden] { display: none; }
+.apple-certification {
+  padding: .08rem .38rem;
+  border: 1px solid currentColor;
+  border-radius: .25rem;
+  font-size: .73rem;
+  font-weight: 640;
+  white-space: nowrap;
+}
+.apple-hero-overview {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  max-width: 48ch;
+  margin: .6rem 0 0;
+  font-size: .94rem;
+  line-height: 1.45;
+}
+.apple-hero-overview[hidden] { display: none; }
+.provider-hero-entering .apple-hero-copy {
+  animation: provider-copy-reveal 360ms cubic-bezier(.2,.7,.25,1) both;
+}
+.provider-hero-outgoing .apple-hero-copy { animation: provider-copy-exit 180ms ease-in both; }
+
+#itemModal[data-catalog-app="apple"] .modal-overlay { background: oklch(0.08 0.013 257 / .66); }
+#itemModal[data-catalog-app="apple"] > .modal-content {
+  width: min(39rem, calc(100vw - 1.5rem));
+  overflow: auto;
+  border: 1px solid oklch(0.91 0.018 258 / .33);
+  border-radius: 1.75rem;
+  background: linear-gradient(155deg, oklch(0.48 0.023 252 / .52), oklch(0.17 0.021 258 / .92) 60%);
+  box-shadow: inset 0 1px oklch(0.96 0.013 257 / .21), 0 1.4rem 5rem oklch(0.04 0.008 257 / .67);
+  color: oklch(0.98 0.006 255);
+}
+body:not(.device-fire-tv) #itemModal[data-catalog-app="apple"] > .modal-content {
+  backdrop-filter: blur(24px) saturate(140%);
+  -webkit-backdrop-filter: blur(24px) saturate(140%);
+}
+#itemModal[data-catalog-app="apple"] .modal-backdrop {
+  height: clamp(10rem, 29vh, 16rem);
+  opacity: .87;
+  background-position: center 38%;
+  mask-image: linear-gradient(black 19%, transparent);
+  -webkit-mask-image: linear-gradient(black 19%, transparent);
+}
+#itemModal[data-catalog-app="apple"] .modal-details {
+  padding: clamp(1.2rem, 4.5vw, 2rem);
+  padding-top: clamp(6rem, 19vh, 11rem);
+}
+#itemModal[data-catalog-app="apple"]:not([data-has-backdrop]) .modal-details {
+  padding-top: 2.6rem;
+}
+#itemModal[data-catalog-app="apple"] :is(#modalPoster, #modalRating, #modalType, #modalGenres) { display: none !important; }
+#itemModal[data-catalog-app="apple"] #modalTitle { font-size: clamp(1.55rem, 4vw, 2.35rem); }
+#itemModal[data-catalog-app="apple"] .catalog-modal-title .title-release-art {
+  max-width: min(100%, 20rem);
+  max-height: 5.75rem;
+}
+#itemModal[data-catalog-app="apple"] .modal-overview {
+  max-width: 57ch;
+  margin-block: .7rem 1.15rem;
+  color: oklch(0.91 0.015 256);
+  line-height: 1.55;
+}
+#itemModal[data-catalog-app="apple"] :is(.modal-close, .btn-secondary) {
+  border-color: oklch(0.95 0.01 258 / .28);
+  background: oklch(0.85 0.014 257 / .16);
+  color: oklch(0.98 0.006 255);
+}
+#itemModal[data-catalog-app="apple"] .modal-close:hover {
+  background: oklch(0.98 0.006 255);
+  color: oklch(0.15 0.012 255);
+}
+#itemModal[data-catalog-app="apple"] .modal-actions .btn { border-radius: 999px; }
+#itemModal[data-catalog-app="apple"] #modalWatchBtn {
+  background: oklch(0.98 0.006 255);
+  color: oklch(0.15 0.012 255);
+}
+@media (max-width: 760px) {
+  .apple-hero-copy .title-release-art { max-width: min(100%, 17.5rem); max-height: 5rem; }
+  .apple-hero-overview { font-size: .85rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .provider-hero-entering .apple-hero-copy, .provider-hero-outgoing .apple-hero-copy { animation: none; }
 }

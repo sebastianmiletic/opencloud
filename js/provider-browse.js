@@ -7,6 +7,7 @@ import { userCollection } from './state.js';
 import { genreDiscoverParams, searchGenre } from './genre-search.js';
 import { mergeSearchTitles, normalizeSearchText, rankSearchTitles, searchCollectionId } from './search-ranking.js';
 import { addTitleArtwork, warmTitleArtwork } from './title-art.js';
+import { appleTitleMetadata, loadAppleTitleDetails } from './apple-title-details.js';
 import { backdropTint } from './hero.js';
 import { showToast } from './utils.js';
 
@@ -543,8 +544,34 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       hit.type = 'button';
       hit.setAttribute('aria-label', `Open ${title}`);
       hit.onclick = () => void preview(item.id, item.media_type, 'apple');
-      hero.append(hit);
+      const artwork = element('div', 'apple-hero-art');
+      artwork.style.backgroundImage = hero.style.backgroundImage;
+      hero.style.removeProperty('background-image');
+      const copy = element('div', 'apple-hero-copy');
+      const name = element('h3', 'provider-hero-title');
+      name.append(element('span', 'title-text-fallback', title));
+      const meta = element('div', 'apple-hero-meta');
+      const genres = element('span');
+      const cert = element('span', 'apple-certification');
+      cert.hidden = true;
+      meta.append(genres, cert);
+      const overview = element('p', 'apple-hero-overview', item.overview);
+      overview.hidden = !item.overview;
+      copy.append(name, meta, overview);
+      hero.append(artwork, hit, copy);
       mountSpotlight(hero, container);
+      addTitleArtwork(name, item.media_type, item.id);
+      void loadAppleTitleDetails(item.media_type, item.id).then(data => {
+        if (!copy.isConnected) return;
+        const metadata = appleTitleMetadata(data, item.media_type, region);
+        genres.textContent = metadata.genres;
+        cert.textContent = metadata.certification;
+        cert.hidden = !metadata.certification;
+        if (data.overview) {
+          overview.textContent = data.overview;
+          overview.hidden = false;
+        }
+      }).catch(() => {});
       const reflection = art(item.backdrop_path, 'w780');
       main.style.setProperty('--apple-reflection', reflection ? `url("${reflection}")` : 'none');
       void backdropTint(item.backdrop_path).then(colors => {
@@ -684,7 +711,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const stage = element('div', 'provider-editorial-stage');
     const controls = galleryDots(featured, 'Choose a featured title');
     const rail = controls[0].parentElement;
-    if (current !== 'apple') for (const item of featured) void warmTitleArtwork(item.media_type, item.id).catch(() => {});
+    for (const item of featured) void warmTitleArtwork(item.media_type, item.id).catch(() => {});
     let slideRun = 0;
     function show(index) {
       featuredKey = titleKey(featured[index]);
