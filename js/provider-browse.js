@@ -71,6 +71,7 @@ const providerIntros = {
   prime: fireTV ? new URL('../assets/watch-apps/intros/prime-video-hd.mp4', import.meta.url).href
     : new URL('../assets/watch-apps/intros/prime-video.mp4', import.meta.url).href
 };
+const primeIntro6k = new URL('../assets/watch-apps/intros/prime-video-6k.mp4', import.meta.url).href;
 const catalogPageLimit = 500;
 const hboShelves = [
   ['Action', [28, 10759], true],
@@ -180,6 +181,21 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const covered = [view.querySelector('.provider-navigation'), spotlight, view.querySelector('.provider-shelves')];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let intro;
+  let canPlayPrime6k = false;
+  if (!fireTV && navigator.mediaCapabilities?.decodingInfo) {
+    void navigator.mediaCapabilities.decodingInfo({
+      type: 'file',
+      video: {
+        contentType: 'video/mp4; codecs="av01.0.17M.08"',
+        width: 6144,
+        height: 3456,
+        bitrate: 9000000,
+        framerate: 60
+      }
+    }).then(({ supported, smooth, powerEfficient }) => {
+      canPlayPrime6k = supported && smooth && powerEfficient;
+    }).catch(() => {});
+  }
   if (nativeFireTV) attribution.removeAttribute('href');
   const region = watchRegion();
   const regionLabel = regionNames?.of(region) || region;
@@ -237,15 +253,34 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   }
 
   function startIntro(app) {
-    const src = providerIntros[app];
-    if (!src || reducedMotion.matches) return false;
+    const standard = providerIntros[app];
+    if (!standard || reducedMotion.matches) return false;
+    const largeDisplay = screen.width * devicePixelRatio >= 2880;
+    const prefer6k = app === 'prime' && canPlayPrime6k && largeDisplay && !navigator.connection?.saveData;
     const controller = new AbortController();
-    const session = intro = { controller, timeout: setTimeout(() => stopIntro(), 2500) };
+    const session = intro = { controller, timeout: null };
+    let source;
+    let started = false;
     const finish = () => { if (intro === session) stopIntro(); };
     const options = { signal: controller.signal, once: true };
+    function handleFailure() {
+      if (intro !== session) return;
+      if (!started && source === primeIntro6k) playClip(standard);
+      else finish();
+    }
+    function playClip(src) {
+      source = src;
+      clearTimeout(session.timeout);
+      session.timeout = setTimeout(handleFailure, 2500);
+      introVideo.src = src;
+      void introVideo.play().catch(() => {
+        if (source === src) handleFailure();
+      });
+    }
     introVideo.addEventListener('ended', finish, options);
-    introVideo.addEventListener('error', finish, options);
+    introVideo.addEventListener('error', handleFailure, { signal: controller.signal });
     introVideo.addEventListener('playing', () => {
+      started = true;
       clearTimeout(session.timeout);
       // Cap the intro if a stream stalls partway through.
       session.timeout = setTimeout(finish, 8500);
@@ -255,8 +290,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     for (const section of covered) section.inert = true;
     launch.focus({ preventScroll: true });
     introVideo.muted = false;
-    introVideo.src = src;
-    void introVideo.play().catch(finish);
+    playClip(prefer6k ? primeIntro6k : standard);
     return true;
   }
 
