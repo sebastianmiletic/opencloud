@@ -386,19 +386,21 @@
             <form id="providerInlineForm" role="search">
               <label class="sr-only" for="providerInlineQuery" id="providerInlineLabel">Search catalog</label>
               <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-              <input id="providerInlineQuery" type="search" placeholder="Titles or genres" maxlength="100" autocomplete="off" aria-controls="providerInlineResults">
+              <input id="providerInlineQuery" type="search" placeholder="Titles or genres" maxlength="100" autocomplete="off" aria-controls="providerSearchContent">
               <button type="button" id="providerInlineClose" aria-label="Close search"><i class="fas fa-xmark" aria-hidden="true"></i></button>
             </form>
-            <div id="providerInlinePanel" hidden>
-              <p id="providerInlineStatus" role="status"></p>
-              <div id="providerInlineResults"></div>
-              <button type="button" id="providerInlineMore" class="provider-action" hidden>More matches</button>
-            </div>
           </div>
         </nav>
         <div class="provider-main">
           <h2 id="providerTitle" class="sr-only" tabindex="-1"></h2>
-          <img class="prime-catalog-mark" src="./assets/watch-apps/prime-video.svg" alt="" width="85" height="27">
+          <div id="providerSearchContent" hidden>
+            <div id="providerSearchHero"></div>
+            <div class="provider-shelves">
+              <p id="providerInlineStatus" role="status"></p>
+              <div id="providerSearchRows"></div>
+              <button type="button" id="providerInlineMore" class="provider-action" hidden>More matches</button>
+            </div>
+          </div>
           <div id="providerSpotlight"></div>
           <div class="provider-shelves">
             <div id="providerBrands" class="provider-brands" role="group" aria-label="Disney+ brands">
