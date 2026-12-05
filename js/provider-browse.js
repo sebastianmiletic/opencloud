@@ -14,7 +14,7 @@ const watchApps = {
   prime: { ids: [119, 2100], name: 'Prime Video', network: 1024, featured: 'Movies included with Prime', series: 'Series included with Prime' },
   disney: { ids: [337], name: 'Disney+', network: 2739, featured: 'Popular movies', series: 'Popular series' },
   hbo: { ids: [1899], name: 'HBO Max', network: '49|3186', featured: 'Movies on HBO Max', series: 'Series on HBO Max' },
-  apple: { ids: [350], name: 'Apple TV+', network: 2552, featured: 'Movies on Apple TV+', series: 'Series on Apple TV+' }
+  apple: { ids: [350], name: 'Apple TV+', network: 2552, originalsCompanies: '194232', featured: 'Movies on Apple TV+', series: 'Series on Apple TV+' }
 };
 
 const primeChannels = {
@@ -68,7 +68,7 @@ export function watchRegion(locale = navigator.language, zone = Intl.DateTimeFor
 }
 
 const titleTypes = ['movie', 'tv'];
-const browseModes = ['all', 'movie', 'tv', 'originals'];
+const browseModes = ['all', 'apple-plus', 'movie', 'tv', 'originals'];
 const expandedCatalogs = ['netflix', 'disney'];
 const providerIntros = {
   hbo: new URL('../assets/watch-apps/intros/hbo-max.mp4', import.meta.url).href,
@@ -253,6 +253,9 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const resumeSection = document.getElementById('providerResume');
   const resumeRow = document.getElementById('providerResumeRow');
   const picksSection = document.getElementById('providerPicks');
+  const upNext = document.getElementById('providerUpNext');
+  const applePlus = document.getElementById('providerApplePlus');
+  const homeLabel = navLinks.querySelector('[data-provider-type="all"] span');
   const accountMenu = document.querySelector('#accountBtn').closest('.account-menu');
   const accountHome = accountMenu.parentElement;
   const accountSlot = document.getElementById('providerAccountSlot');
@@ -331,6 +334,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   let generation = 0;
   let items;
   let primeAustralia;
+  let primeRanking;
+  let appleResumeKeys = new Set();
   let primeMoviePages;
   let library;
   let busyGeneration = -1;
@@ -482,6 +487,10 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     view.setAttribute('aria-busy', 'false');
   }
 
+  function landingMode(type = mode) {
+    return type === 'all' || type === 'apple-plus';
+  }
+
   function spotlightImage(item) {
     return art(item.backdrop_path, fireTV ? 'w1280' : 'original') || art(item.poster_path, 'w780');
   }
@@ -495,6 +504,15 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       hero.style.backgroundImage = layers.join(', ');
     }
     const title = titleOf(item);
+    if (current === 'apple') {
+      const hit = element('button', 'apple-hero-hit');
+      hit.type = 'button';
+      hit.setAttribute('aria-label', `Open ${title}`);
+      hit.onclick = () => void preview(item.id, item.media_type, 'apple');
+      hero.append(hit);
+      mountSpotlight(hero, container);
+      return;
+    }
     const copy = element('div', 'provider-hero-copy');
     const name = element('h3', 'provider-hero-title');
     name.append(element('span', 'title-text-fallback', title));
@@ -541,7 +559,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     if (info) {
       info.type = 'button';
       info.setAttribute('aria-label', 'More Info');
-      info.append(icon(prime ? 'info' : 'info-circle'));
+      info.append(icon('info-circle'));
       if (!prime) {
         info.append(element('span', '', 'More Info'));
         actions.append(info);
@@ -580,6 +598,11 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       copy.append(included);
     }
     hero.append(copy);
+    mountSpotlight(hero, container);
+    addTitleArtwork(name, item.media_type, item.id);
+  }
+
+  function mountSpotlight(hero, container) {
     if (container === spotlight) container.replaceChildren(hero);
     else {
       const previous = container.querySelector('.provider-hero:not(.provider-hero-outgoing)');
@@ -594,15 +617,16 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       } else previous?.remove();
       container.append(hero);
     }
-    addTitleArtwork(name, item.media_type, item.id);
   }
 
   function makeFeaturedGallery(movies, shows) {
     const newest = newReleases([...featuredLatest, ...movies, ...shows]);
-    const featured = distinctTitles([
-      featuredResume, featuredEndgame, movies[0], shows[0], newest[0], movies[1], shows[1],
-      ...newest.slice(1, 4), ...movies, ...shows
-    ].filter(item => item?.backdrop_path || item?.poster_path)).slice(0, 7);
+    const candidates = mode === 'apple-plus'
+      ? [newest[0], shows[0], movies[0], ...newest.slice(1), ...shows, ...movies]
+      : [featuredResume, featuredEndgame, movies[0], shows[0], newest[0], movies[1], shows[1],
+        ...newest.slice(1, 4), ...movies, ...shows];
+    const featured = distinctTitles(candidates.filter(item => current === 'apple'
+      ? item?.backdrop_path : item?.backdrop_path || item?.poster_path)).slice(0, 7);
     const signature = featured.map(item => {
       const next = item.resume?.next;
       return `${titleKey(item)}${item.resume ? `:resume:${next?.season}:${next?.episode}` : ''}`;
@@ -619,7 +643,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const stage = element('div', 'provider-editorial-stage');
     const controls = galleryDots(featured, 'Choose a featured title');
     const rail = controls[0].parentElement;
-    for (const item of featured) void warmTitleArtwork(item.media_type, item.id).catch(() => {});
+    if (current !== 'apple') for (const item of featured) void warmTitleArtwork(item.media_type, item.id).catch(() => {});
     let slideRun = 0;
     function show(index) {
       featuredKey = titleKey(featured[index]);
@@ -689,6 +713,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
 
   function makeRow(label, titles, portrait, ranked = false, registry = shelves) {
     const searching = registry === searchShelves;
+    const reconcile = searching || (current === 'prime' && !ranked) || (current === 'apple' && label === 'Up Next');
     let row = registry.get(label);
     if (ranked && row) return row.shelf;
     if (!row) {
@@ -717,11 +742,21 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       registry.set(label, row);
     }
     const { shelf, strip, cards } = row;
+    if (reconcile) {
+      const active = new Set(titles.map(titleKey));
+      for (const [key, card] of cards) {
+        if (!active.has(key)) {
+          card.remove();
+          cards.delete(key);
+        }
+      }
+    }
     for (const [index, item] of titles.entries()) {
       const key = `${item.media_type}:${item.id}`;
       if (cards.has(key)) continue;
       const card = element('button', 'provider-title-card');
       card.type = 'button';
+      card.dataset.titleKey = key;
       const title = titleOf(item);
       const playMark = icon('play');
       playMark.classList.add('provider-card-play');
@@ -736,7 +771,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         const image = element('img');
         image.src = src;
         image.alt = '';
-        image.loading = searching && index < 8 ? 'eager' : 'lazy';
+        image.loading = (searching && index < 8) || (ranked && index < 5) ? 'eager' : 'lazy';
         image.decoding = 'async';
         const fallback = art(item.poster_path, 'w342') || art(item.backdrop_path, 'w300');
         image.onerror = () => {
@@ -749,9 +784,10 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       caption.append(element('span', 'title-text-fallback', title));
       card.append(caption);
       if (ranked) {
+        card.dataset.rank = String(rank);
         const number = element('strong', 'prime-rank', String(rank));
         number.setAttribute('aria-hidden', 'true');
-        card.append(number);
+        card.prepend(number);
       }
       artwork.append(playMark);
       card.onclick = () => void preview(item.id, item.media_type, current);
@@ -764,7 +800,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       strip.append(card);
       addTitleArtwork(caption, item.media_type, item.id, { priority: index < 7 && registry.size < 3 ? 'hero' : 'tile' });
     }
-    if (searching) {
+    if (reconcile) {
       const focused = strip.contains(document.activeElement) ? document.activeElement : null;
       titles.forEach((item, index) => {
         const card = cards.get(titleKey(item));
@@ -778,21 +814,31 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   function draw() {
     const catalog = providerForApp();
     const all = [...items.movie, ...items.tv];
-    if (mode === 'all' && !brand && (page.movie && page.tv || !spotlight.childElementCount)) {
+    if (landingMode() && !brand && (page.movie && page.tv || !spotlight.childElementCount)) {
       makeFeaturedGallery(items.movie, items.tv);
     }
-    if (view.hasAttribute('data-personalized')) showRecommended(all);
+    const prime = current === 'prime';
+    const focusedTitle = prime && rows.contains(document.activeElement) ? document.activeElement.dataset.titleKey : null;
+    const used = new Set();
     const groups = [];
-    const add = (label, list, portrait = ['disney', 'hbo'].includes(current)) => {
-      if (list.length) groups.push(makeRow(label, list, portrait));
-    };
+    function add(label, list, portrait = ['disney', 'hbo'].includes(current)) {
+      const unique = prime ? list.filter(item => !used.has(titleKey(item))).slice(0, 16) : list;
+      if (!unique.length) return;
+      if (prime) unique.forEach(item => used.add(titleKey(item)));
+      groups.push(makeRow(label, unique, portrait));
+    }
+    if (view.hasAttribute('data-personalized') && !prime) showRecommended(all);
     if (mode === 'list') {
       add('Movies', items.movie);
       add('Series', items.tv);
-    } else if (mode === 'all' && current === 'apple') {
+    } else if (landingMode() && current === 'apple') {
+      showAppleUpNext(all);
+      if (mode === 'apple-plus') {
+        const latest = newReleases(all).slice(0, 14);
+        add('Recently Released', latest, false);
+      }
       add(catalog.series, items.tv, false);
       add(catalog.featured, items.movie, false);
-      add('Drama', all.filter(item => item.genre_ids?.includes(18)).slice(0, 12), true);
     } else if (mode === 'all' && current === 'hbo') {
       add('Popular Movies', items.movie, true);
       const newest = [...items.tv].sort((a, b) => (b.first_air_date || '').localeCompare(a.first_air_date || ''));
@@ -806,15 +852,20 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       add(catalog.series, items.tv);
     } else if (current === 'prime' && mode === 'all') {
       const australianTitles = region === 'AU' ? all : primeAustralia || [];
-      const ranked = australianTitles.filter(item => Number.isFinite(item.popularity))
-        .sort((a, b) => b.popularity - a.popularity).slice(0, 10);
-      if (ranked.length === 10 && (region !== 'AU' || (page.movie > 0 && page.tv > 0))) {
-        groups.push(makeRow('Top 10 in Australia', ranked, false, true));
+      if (!primeRanking && (region !== 'AU' || (page.movie > 0 && page.tv > 0))) {
+        const ranked = australianTitles.filter(item => Number.isFinite(item.popularity))
+          .sort((a, b) => b.popularity - a.popularity).slice(0, 10);
+        if (ranked.length === 10) primeRanking = ranked;
+      }
+      if (primeRanking) {
+        primeRanking.forEach(item => used.add(titleKey(item)));
+        groups.push(makeRow('Top 10 in Australia', primeRanking, false, true));
       }
       add(catalog.series, items.tv);
       add(catalog.featured, items.movie);
+      showRecommended(all, used);
     } else if (mode === 'originals') {
-      add(`${catalog.name} productions`, items.movie, true);
+      add(current === 'apple' ? 'Apple TV+ original films' : `${catalog.name} productions`, items.movie, true);
       add(`${catalog.name} original series`, items.tv, true);
     } else {
       add(mode === 'all' && !brand ? catalog.featured : 'Movies', items.movie);
@@ -824,20 +875,42 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       for (const [label, titles] of supplementalRows) add(label, titles);
       const recent = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
       const releases = newReleases(all).filter(item => (item.release_date || item.first_air_date) >= recent).slice(0, shelfLimit);
-      if (releases.length >= shelfMinimum) add('Recently Released', releases);
+      if (releases.length >= shelfMinimum && mode !== 'apple-plus') add('Recently Released', releases);
+    }
+    if (prime) {
+      for (const shelf of [...rows.children]) if (!groups.includes(shelf)) shelf.remove();
     }
     if (groups.length) loading.hidden = true;
     groups.forEach((group, index) => {
       if (rows.children[index] !== group) rows.insertBefore(group, rows.children[index] || null);
     });
+    if (focusedTitle && !rows.contains(document.activeElement)) {
+      rows.querySelector(`[data-title-key="${CSS.escape(focusedTitle)}"]`)?.focus({ preventScroll: true });
+    }
   }
 
-  function showRecommended(catalog = [...items.movie, ...items.tv]) {
-    if (!view.hasAttribute('data-personalized') || shelves.get('Recommended for you')?.cards.size >= 14) return;
+  function showAppleUpNext(catalog) {
+    const picks = distinctTitles([...(recommended?.picks || []), ...newReleases(catalog)])
+      .filter(item => !appleResumeKeys.has(titleKey(item)) && !recommended?.excluded.has(titleKey(item)))
+      .slice(0, 12);
+    upNext.hidden = !picks.length;
+    if (picks.length) {
+      const shelf = makeRow('Up Next', picks, false);
+      if (!upNext.contains(shelf)) upNext.append(shelf);
+    }
+  }
+
+  function showRecommended(catalog = [...items.movie, ...items.tv], used = new Set()) {
+    if (!view.hasAttribute('data-personalized') || current === 'apple' ||
+        (current !== 'prime' && shelves.get('Recommended for you')?.cards.size >= 14)) return;
     const popular = [...catalog].sort((a, b) => (b.popularity || 0) - (a.popularity || 0));
     const picks = distinctTitles([...(recommended?.picks || []), ...popular])
-      .filter(item => !recommended?.excluded.has(titleKey(item))).slice(0, 14);
-    if (!picks.length) return;
+      .filter(item => !used.has(titleKey(item)) && !recommended?.excluded.has(titleKey(item))).slice(0, 14);
+    if (!picks.length) {
+      if (current === 'prime') picksSection.replaceChildren();
+      return;
+    }
+    picks.forEach(item => used.add(titleKey(item)));
     const shelf = makeRow('Recommended for you', picks, current === 'disney');
     if (!picksSection.contains(shelf)) picksSection.append(shelf);
   }
@@ -860,6 +933,10 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     }
     void resume(app, available, valid).then(results => {
       if (!valid()) return;
+      if (app === 'apple') {
+        appleResumeKeys = new Set((results || []).map(item => `${item.type}:${item.id}`));
+        showAppleUpNext([...items.movie, ...items.tv]);
+      }
       const entry = results?.find(item => item.catalog?.backdrop_path || item.catalog?.poster_path);
       featuredResume = entry ? { ...entry.catalog, id: Number(entry.id), media_type: entry.type, resume: entry } : null;
       if (items.movie.length || items.tv.length) makeFeaturedGallery(items.movie, items.tv);
@@ -869,7 +946,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       recommended = result;
       picksSection.replaceChildren();
       shelves.delete('Recommended for you');
-      showRecommended();
+      if (app === 'prime' || app === 'apple') draw();
+      else showRecommended();
     });
   }
 
@@ -946,7 +1024,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const run = generation;
     const accepts = () => run === generation && !view.classList.contains('hidden');
     const provider = providerForApp();
-    const types = titleTypes.filter(type => mode === 'all' || mode === type ||
+    const types = titleTypes.filter(type => landingMode() || mode === type ||
       (mode === 'originals' && (type === 'tv' || provider.originalsCompanies)));
     const selection = { companies: brand?.dataset.companies, originals: mode === 'originals' };
     const memberships = catalogMembership();
@@ -1018,7 +1096,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const run = generation;
     if (busyGeneration === run || view.classList.contains('hidden')) return;
     busyGeneration = run;
-    const scope = mode;
+    const scope = landingMode() ? 'all' : mode;
     const catalog = watchApps[current];
     const provider = providerForApp();
     const membership = catalogMembership();
@@ -1135,9 +1213,12 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     heroBackdrop = null;
     resumeSection.hidden = true;
     resumeRow.replaceChildren();
+    appleResumeKeys = new Set();
+    upNext.hidden = true;
+    upNext.replaceChildren();
     picksSection.replaceChildren();
     recommended = null;
-    view.toggleAttribute('data-personalized', type === 'all' && !group);
+    view.toggleAttribute('data-personalized', landingMode(type) && !group);
     failed = false;
     mode = type;
     view.dataset.catalogMode = type;
@@ -1148,6 +1229,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     lastPage = { movie: catalogPageLimit, tv: catalogPageLimit };
     items = { movie: [], tv: [] };
     primeAustralia = null;
+    primeRanking = null;
     primeMoviePages = primeAustraliaMovieRanges.map(() => catalogPageLimit);
     library = type === 'list' ? userCollection.map(item => ({ ...item, id: Number(item.id) })) : [];
     spotlight.replaceChildren();
@@ -1163,18 +1245,26 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     for (const button of brands) button.setAttribute('aria-pressed', String(brand === button));
     originals.hidden = current === 'prime';
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
+    const apple = current === 'apple';
+    applePlus.hidden = !apple;
+    seriesTab.hidden = moviesTab.hidden = apple;
+    homeLabel.textContent = apple ? 'Watch Now' : 'Home';
     for (const [label, standard, prime] of navLabels) label.textContent = current === 'prime' ? prime : standard;
-    if (current === 'prime' && searchButton.parentElement !== navLinks) {
+    if (apple) listButton.querySelector('span').textContent = 'Library';
+    const linkedSearch = apple || current === 'prime';
+    if (linkedSearch !== (searchButton.parentElement === navLinks)) {
+      if (linkedSearch) navLinks.append(searchButton);
+      else navLinks.after(searchButton);
+    }
+    if (current === 'prime' && (moviesTab.compareDocumentPosition(seriesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
       seriesTab.before(moviesTab);
-      navLinks.append(searchButton);
-    } else if (current !== 'prime' && searchButton.parentElement === navLinks) {
+    } else if (current !== 'prime' && (seriesTab.compareDocumentPosition(moviesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
       moviesTab.before(seriesTab);
-      navLinks.after(searchButton);
     }
     const name = watchApps[current].name;
     const suffix = group ? group.dataset.brandName || group.querySelector('img')?.alt
       : { tv: current === 'prime' ? 'TV Shows' : 'Series', movie: 'Movies', originals: 'Originals',
-        list: current === 'prime' ? 'Saved' : 'My List', sports: 'Live Sports' }[type];
+        list: current === 'prime' ? 'Saved' : apple ? 'Library' : 'My List', sports: 'Live Sports' }[type];
     heading.textContent = suffix || name;
     heading.classList.toggle('sr-only', !suffix || type === 'sports');
     window.scrollTo(0, 0);
@@ -1200,7 +1290,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
           void loadSupplementalRows();
         }
       }).catch(() => showCatalogError(scopeRun));
-      if (type === 'all' && !group) {
+      if (landingMode(type) && !group) {
         seedFeatured();
         precheckSaved();
         refreshPersonalShelves();
@@ -1421,7 +1511,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     button.onclick = () => reset('all', brand === button ? null : button);
   }
   spotlight.addEventListener('focusout', () => queueMicrotask(() => {
-    if (mode === 'all' && !brand && !view.classList.contains('hidden')) makeFeaturedGallery(items.movie, items.tv);
+    if (landingMode() && !brand && !view.classList.contains('hidden')) makeFeaturedGallery(items.movie, items.tv);
   }));
   const modal = document.getElementById('itemModal');
   const viewObserver = new MutationObserver(() => {

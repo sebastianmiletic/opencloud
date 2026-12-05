@@ -176,6 +176,10 @@
               <img class="apple-app-icon" src="./assets/watch-apps/apple-tv-plus.svg" alt="" width="154" height="154" decoding="async">
               <span>Apple TV+</span>
             </button>
+            <button type="button" class="watch-app-card" data-watch-app="espn" aria-disabled="true" title="The ESPN catalog is coming later">
+              <img class="espn-app-icon" src="./assets/watch-apps/espn.svg" alt="" width="154" height="154" decoding="async">
+              <span>ESPN</span>
+            </button>
           </div>
         </section>
 
@@ -369,19 +373,22 @@
             <img data-provider-wordmark="netflix" src="./assets/watch-apps/netflix-wordmark.svg" alt="Netflix">
             <img data-provider-wordmark="disney" src="./assets/watch-apps/disney/disney-plus-logo.png" alt="Disney+">
             <span data-provider-wordmark="hbo">HBO Max</span>
-            <img data-provider-wordmark="apple" src="./assets/watch-apps/apple-tv-plus.svg" alt="Apple TV+">
+            <img data-provider-wordmark="apple" src="./assets/watch-apps/apple-tv.svg" alt="Apple TV">
           </button>
           <div class="provider-nav-links">
             <button type="button" data-provider-type="all" aria-pressed="true"><i class="fas fa-house" aria-hidden="true"></i><span>Home</span></button>
             <button type="button" data-provider-type="tv" aria-pressed="false"><i class="fas fa-tv" aria-hidden="true"></i><span>Series</span></button>
             <button type="button" data-provider-type="movie" aria-pressed="false"><i class="fas fa-film" aria-hidden="true"></i><span>Movies</span></button>
+            <button type="button" id="providerApplePlus" data-provider-type="apple-plus" aria-label="Apple TV+" aria-pressed="false" hidden>
+              <img src="./assets/watch-apps/apple-tv-plus.svg" alt="">
+            </button>
             <button type="button" id="providerOriginals"><i class="fas fa-star" aria-hidden="true"></i><span>Originals</span></button>
             <button type="button" id="providerSports" hidden><i class="fas fa-bolt" aria-hidden="true"></i><span>Live Sports</span></button>
             <button type="button" id="providerList"><i class="far fa-bookmark" aria-hidden="true"></i><span>My List</span></button>
           </div>
           <button type="button" id="providerSearch" aria-label="Search catalog" aria-expanded="false" aria-controls="providerInlineSearch"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
           <div id="primeChannels" class="prime-channels" role="group" aria-label="Prime Video channels" hidden>
-            <button type="button" data-prime-channel="prime" aria-label="Prime Video" aria-pressed="true"><img src="./assets/watch-apps/prime-video.svg" alt=""></button>
+            <button type="button" data-prime-channel="prime" aria-label="Prime Video home"><img src="./assets/watch-apps/prime-video.svg" alt=""></button>
           </div>
           <div id="providerAccountSlot"></div>
           <div class="provider-inline-search" id="providerInlineSearch" hidden>
@@ -434,6 +441,7 @@
               <span></span><span></span><span></span><span></span><span></span><span></span>
             </div>
             <section id="providerSportsPanel" class="provider-sports-panel" aria-labelledby="providerSportsTitle" hidden></section>
+            <div id="providerUpNext" hidden></div>
             <section class="provider-shelf provider-resume" id="providerResume" aria-labelledby="providerResumeTitle" hidden>
               <h3 id="providerResumeTitle">Continue Watching</h3>
               <div id="providerResumeRow" class="provider-strip" role="region" aria-label="Continue Watching" tabindex="0"></div>
