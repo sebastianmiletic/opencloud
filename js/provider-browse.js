@@ -394,7 +394,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const candidates = [shows[0], movies[0], shows[1], movies[1], ...shows.slice(2), ...movies.slice(2)]
       .filter(item => item?.backdrop_path).slice(0, 4);
     const featured = candidates.length ? candidates : [...shows, ...movies].slice(0, 1);
-    if (featured.length < 2) {
+    if (featured.length < 2 || current === 'disney') {
       if (featured[0]) makeSpotlight(featured[0]);
       return;
     }

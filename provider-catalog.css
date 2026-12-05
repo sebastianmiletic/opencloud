@@ -70,35 +70,7 @@
     width: clamp(1.9rem, 10vw, 2.8rem);
   }
 }
-.provider-view[data-watch-app="disney"] .provider-editorial-stage .provider-hero {
-  animation: catalog-hero-in .22s ease-out both;
-}
-[data-watch-app="disney"] .provider-feature-options {
-  display: flex;
-  gap: .5rem;
-  padding: .4rem var(--provider-gutter) .9rem;
-  overflow: auto;
-}
-[data-watch-app="disney"] .provider-feature-option {
-  flex: 0 0 auto;
-  position: relative;
-  max-width: 13rem;
-  min-height: 2.4rem;
-  padding: .4rem .7rem;
-  border: 1px solid oklch(0.42 0.022 253);
-  border-radius: .45rem;
-  background: oklch(0.23 0.026 258);
-  color: oklch(0.91 0.018 254);
-  font: 600 .78rem Inter, sans-serif;
-  cursor: pointer;
-}
-[data-watch-app="disney"] .provider-feature-option[aria-pressed="true"] {
-  border-color: oklch(0.8 0.11 211);
-}
 @keyframes catalog-hero-in { from { opacity: .75; } to { opacity: 1; } }
-@media (prefers-reduced-motion: reduce) {
-  .provider-view[data-watch-app="disney"] .provider-editorial-stage .provider-hero { animation: none; }
-}
 
 .provider-navigation :is(.fa-house, .fa-bookmark)::before {
   content: "";
