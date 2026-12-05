@@ -378,11 +378,20 @@
             <button type="button" data-provider-type="movie" aria-pressed="false"><i class="fas fa-film" aria-hidden="true"></i><span>Movies</span></button>
             <button type="button" id="providerOriginals"><i class="fas fa-star" aria-hidden="true"></i><span>Originals</span></button>
             <button type="button" id="providerSports" hidden><i class="fas fa-bolt" aria-hidden="true"></i><span>Live Sports</span></button>
-            <button type="button" id="providerHistory"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>History</span></button>
             <button type="button" id="providerList"><i class="far fa-bookmark" aria-hidden="true"></i><span>My List</span></button>
           </div>
           <button type="button" id="providerSearch" aria-label="Search catalog"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span>Search</span></button>
           <div id="providerAccountSlot"></div>
+          <div class="provider-inline-search" id="providerInlineSearch" hidden>
+            <form id="providerInlineForm" role="search" aria-label="Search Netflix">
+              <label class="sr-only" for="providerInlineQuery">Search Netflix</label>
+              <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+              <input id="providerInlineQuery" type="search" placeholder="Search movies and series" maxlength="100" autocomplete="off">
+            </form>
+            <p id="providerInlineStatus" role="status"></p>
+            <div id="providerInlineResults"></div>
+            <button type="button" id="providerInlineMore" class="provider-action" hidden>More matches</button>
+          </div>
         </nav>
         <div class="provider-main">
           <h2 id="providerTitle" class="sr-only" tabindex="-1"></h2>
@@ -435,7 +444,6 @@
             <div id="providerRows"></div>
             <button type="button" class="provider-action" id="providerRetry" hidden>Retry</button>
             <div id="providerPageEnd" aria-hidden="true"></div>
-            <a class="provider-attribution" id="providerAttribution" href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer" hidden>JustWatch</a>
           </div>
         </div>
       </section>
@@ -565,6 +573,7 @@
     <footer class="site-footer">
       <a id="siteGithub" href="https://github.com/sebastianmiletic/opencloud" aria-label="OpenCloud on GitHub"><i class="fab fa-github" aria-hidden="true"></i><span>GitHub</span></a>
       <p>OpenCloud helps you discover titles and track your viewing. External services deliver playback directly to your device.</p>
+      <a class="catalog-data-credit" href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer" aria-label="Title availability data from JustWatch">Title availability data</a>
     </footer>
   </div>
 

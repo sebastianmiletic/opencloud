@@ -1,5 +1,4 @@
-.provider-launch[hidden],
-.provider-attribution[hidden] { display: none; }
+.provider-launch[hidden] { display: none; }
 
 .provider-launch {
   position: fixed;
@@ -20,13 +19,6 @@
 }
 .provider-launch:focus { outline: none; }
 
-.provider-attribution {
-  display: inline-block;
-  margin-block: .35rem 1rem;
-  color: oklch(0.81 0.025 252);
-  font-size: .78rem;
-  text-underline-offset: .2rem;
-}
 .provider-view[data-watch-app="netflix"] .provider-navigation {
   min-width: 0;
   background: transparent;
@@ -282,7 +274,6 @@
   .provider-brand:is(:hover, :focus-visible, [aria-pressed="true"]) { transform: none; }
   .provider-brands .provider-brand-hulu::before { animation: none; }
 }
-@keyframes catalog-hero-in { from { opacity: .75; } to { opacity: 1; } }
 
 .provider-navigation :is(.fa-house, .fa-bookmark)::before {
   content: "";
@@ -532,8 +523,6 @@
 }
 [data-watch-app="prime"] #providerQuery::placeholder { color: var(--prime-muted); }
 [data-watch-app="prime"] #providerStatus { color: var(--prime-muted); }
-[data-watch-app="prime"] .provider-editorial { position: relative; }
-[data-watch-app="prime"] .provider-editorial-stage .provider-hero { animation: catalog-hero-in .2s ease-out both; }
 [data-watch-app="prime"] .provider-feature-options {
   position: relative;
   z-index: 2;
@@ -685,7 +674,6 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
     transition: none;
   }
   [data-watch-app="prime"] .provider-title-card:is(:hover, :focus-visible) { transform: none; }
-  [data-watch-app="prime"] .provider-editorial-stage .provider-hero { animation: none; }
 }
 
 #providerPageEnd { height: 1px; }
@@ -791,7 +779,6 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   font-size: .75rem;
   font-weight: 500;
 }
-.provider-attribution + .provider-attribution { margin-inline-start: 1rem; }
 @media (max-width: 700px) {
   .provider-view[data-catalog-mode="search"] #providerRows .provider-strip {
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 9rem), 1fr));
@@ -799,13 +786,14 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 }
 
 /* Catalog sessions style the OpenCloud controls around the video. */
-#playerOverlay[data-catalog-app="netflix"] { --catalog-player-radius: .35rem; --catalog-player-accent: oklch(0.77 0.17 23); --catalog-player-tint: 25; }
+#playerOverlay[data-catalog-app="netflix"] { --catalog-player-radius: .35rem; --catalog-player-accent: oklch(0.65 0.22 25); --catalog-player-tint: 25; }
 #playerOverlay[data-catalog-app="disney"] { --catalog-player-radius: .65rem; --catalog-player-accent: oklch(0.87 0.11 248); --catalog-player-tint: 263; }
 #playerOverlay[data-catalog-app="prime"] { --catalog-player-radius: .8rem; --catalog-player-accent: oklch(0.86 0.12 222); --catalog-player-tint: 237; }
 #playerOverlay[data-catalog-app="hbo"] { --catalog-player-radius: .9rem; --catalog-player-accent: oklch(0.83 0.12 310); --catalog-player-tint: 302; }
 #playerOverlay[data-catalog-app="apple"] { --catalog-player-radius: 1.15rem; --catalog-player-accent: oklch(0.95 0.012 254); --catalog-player-tint: 253; }
 #playerOverlay[data-catalog-app] .player-header-bar {
   background: linear-gradient(180deg, oklch(0.17 0.04 var(--catalog-player-tint) / .98), oklch(0.115 0.018 var(--catalog-player-tint) / .96));
+  box-shadow: inset 0 -2px oklch(0.59 0.11 var(--catalog-player-tint) / .38);
 }
 #playerOverlay[data-catalog-app] :is(.player-back-btn, .player-header-btn, .player-health) {
   border-radius: var(--catalog-player-radius);
@@ -863,12 +851,12 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   color: inherit;
   background: transparent;
 }
-[data-watch-app="disney"] .provider-nav-links button[aria-pressed="true"]::after {
-  content: "";
-  position: absolute;
-  inset: auto .25rem .18rem;
-  height: 1px;
-  background: currentColor;
+[data-watch-app="disney"] .provider-nav-links button {
+  transition: text-shadow 200ms ease, color 200ms ease;
+}
+[data-watch-app="disney"] .provider-nav-links button[aria-pressed="true"] {
+  color: white;
+  text-shadow: 0 0 .45rem oklch(0.91 0.08 250 / .85), 0 0 1.15rem oklch(0.75 0.13 255 / .65);
 }
 [data-watch-app="disney"] .provider-nav-links button i,
 [data-watch-app="disney"] #providerSearch span { display: none; }
@@ -878,11 +866,12 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   justify-self: start;
   margin: 0;
   z-index: 1;
-  min-width: 2.6rem;
+  min-width: 2.85rem;
 }
+[data-watch-app="disney"] #providerSearch i { font-size: 1.35rem; }
 [data-watch-app="disney"] #providerAccountSlot {
   justify-self: end;
-  padding-inline-start: 2.8rem;
+  padding-inline-start: 3.65rem;
 }
 [data-watch-app="disney"] .provider-navigation .account-btn {
   padding: 0;
@@ -892,32 +881,27 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   background: transparent;
 }
 [data-watch-app="disney"] .account-btn > i { display: none; }
-[data-watch-app="disney"] #accountAvatar { width: 2.35rem; height: 2.35rem; }
+[data-watch-app="disney"] #accountAvatar { width: 2.35rem; height: 2.35rem; font-size: 1.2rem; }
 [data-watch-app="disney"] .account-dropdown button { justify-content: start; width: 100%; text-align: start; }
 [data-watch-app="disney"] .account-dropdown button span { position: static; clip-path: none; width: auto; height: auto; }
 .provider-view[data-watch-app="disney"] .provider-hero {
   min-height: clamp(33rem, 78vh, 51rem);
 }
 [data-watch-app="disney"] .provider-hero-copy { padding-bottom: clamp(6rem, 12vh, 8.5rem); }
-[data-watch-app="disney"] .provider-editorial { position: relative; }
-[data-watch-app="disney"] .provider-editorial-stage .provider-hero { animation: catalog-hero-in .25s ease-out both; }
-[data-watch-app="disney"] .provider-hero-dots {
-  position: absolute;
-  z-index: 2;
-  inset: auto var(--provider-gutter) 1.95rem;
-  justify-content: center;
-}
-[data-watch-app="disney"] .provider-play {
+[data-watch-app="disney"] :is(.provider-play, .provider-save) {
   gap: .75rem;
-  background: oklch(0.48 0.017 260 / .55);
-  color: oklch(0.98 0.006 260);
-  border-color: oklch(0.88 0.027 260 / .45);
+  border: 0;
+  background: oklch(0.51 0.012 260 / .58);
+  color: white;
+}
+[data-watch-app="disney"] :is(.provider-play, .provider-save):is(:hover, :focus-visible):not(:disabled) {
+  background: oklch(0.62 0.012 260 / .65);
+  color: white;
 }
 [data-watch-app="disney"] .provider-brand-hulu img { width: 53%; }
 .provider-resume[hidden], .provider-resume.layout-resume-empty { display: none; }
 .provider-resume .up-next-card { width: clamp(12rem, 22vw, 18rem); }
 .provider-view:not(.layout-editing) .resume-remove { display: none; }
-.provider-shelves > .provider-attribution { font-size: .69rem; }
 @media (max-width: 900px) {
   [data-watch-app="disney"] .provider-nav-links { justify-self: stretch; }
 }
@@ -938,8 +922,186 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   [data-watch-app="disney"] .provider-main:not(:has(.provider-hero)) { padding-top: 7.5rem; }
   .provider-view[data-watch-app="disney"] .provider-hero { min-height: 32rem; }
   [data-watch-app="disney"] .provider-hero-copy { padding-bottom: 4.75rem; }
-  [data-watch-app="disney"] .provider-hero-dots { bottom: 1rem; }
+}
+
+.site-footer .catalog-data-credit {
+  min-height: auto;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font-size: .75rem;
+  opacity: .78;
+  text-underline-offset: .2rem;
+}
+.catalog-modal-title .title-release-art {
+  width: auto;
+  height: auto;
+  max-width: min(100%, 28rem);
+  max-height: 6.5rem;
+  object-fit: contain;
+}
+.provider-title-card .provider-card-caption > .title-text-fallback:not(.sr-only) {
+  position: static;
+  padding: 0;
+  background: none;
+}
+.provider-title-card .provider-card-caption .title-release-art {
+  width: auto;
+  height: auto;
+  max-width: min(100%, 9.5rem);
+  max-height: 2.5rem;
+  object-fit: contain;
+}
+.provider-hero-title .title-release-art {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 30rem);
+  max-height: clamp(5rem, 16vh, 10rem);
+  object-fit: contain;
+}
+
+.provider-editorial { position: relative; }
+.provider-editorial-stage { position: relative; isolation: isolate; }
+.provider-editorial-stage .provider-hero-outgoing {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+}
+.provider-hero-entering { animation: provider-hero-reveal 540ms cubic-bezier(.25,.7,.3,1) both; }
+.provider-hero-entering .provider-hero-copy {
+  animation: provider-copy-reveal 400ms cubic-bezier(.2,.7,.25,1) both;
+}
+@keyframes provider-hero-reveal { from { opacity: 0; } to { opacity: 1; } }
+@keyframes provider-copy-reveal {
+  from { opacity: 0; transform: translateY(.55rem); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.provider-hero-dots.hero-dots {
+  position: absolute;
+  z-index: 2;
+  inset: auto var(--provider-gutter) 2rem;
+  justify-content: center;
+}
+[data-watch-app="disney"] .provider-hero-dots.hero-dots { bottom: 3.25rem; }
+.provider-editorial:has(.provider-hero-dots) .provider-hero-copy { padding-bottom: clamp(5.25rem, 11vh, 8.5rem); }
+.provider-view[data-watch-app="disney"] .provider-hero-copy { padding-bottom: clamp(6rem, 12vh, 8.5rem); }
+
+.provider-view:is([data-catalog-mode="tv"], [data-catalog-mode="movie"], [data-catalog-mode="originals"]) .provider-shelf {
+  margin-block: clamp(1.4rem, 3.4vw, 2.85rem);
+}
+.provider-view:is([data-catalog-mode="tv"], [data-catalog-mode="movie"], [data-catalog-mode="originals"]) .provider-strip > .provider-title-card {
+  flex-basis: clamp(14rem, 22vw, 22rem);
+}
+.provider-view:is([data-catalog-mode="tv"], [data-catalog-mode="movie"], [data-catalog-mode="originals"]) .provider-strip[data-art="poster"] > .provider-title-card {
+  flex-basis: clamp(8.5rem, 15vw, 13rem);
+}
+.provider-main:not(:has(.provider-hero)) .provider-shelves { padding-top: 1rem; }
+
+.provider-title-card .provider-card-play, .provider-hero .provider-play .fa-play {
+  --oc-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='black' d='M7 3.5v17l15-8.5z'/%3E%3C/svg%3E");
+}
+.provider-title-card .provider-card-play {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  padding: 0;
+  color: white;
+  font-size: clamp(1.25rem, 2.6vw, 2rem);
+  text-shadow: 0 2px .65rem oklch(0.12 0.01 260 / .8);
+  opacity: 0;
+  transform: translate(-50%, -45%) scale(.92);
+  transition: opacity 180ms ease, transform 220ms ease;
+  pointer-events: none;
+}
+.provider-title-card:is(:hover, :focus-visible) .provider-card-play {
+  opacity: 1;
+  transform: translate(-50%, -50%);
+}
+.provider-resume .up-next-play {
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+  color: white;
+  text-shadow: 0 2px .6rem black;
+  backdrop-filter: none;
+}
+.prime-rank-art { position: relative; }
+
+.provider-inline-search[hidden], #providerInlineMore[hidden] { display: none; }
+.provider-inline-search {
+  position: absolute;
+  inset: calc(100% + .2rem) var(--provider-gutter) auto auto;
+  width: min(32rem, calc(100vw - 2 * var(--provider-gutter)));
+  max-height: min(72vh, 37rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .72rem;
+  border: 1px solid oklch(0.9 0.01 260 / .18);
+  border-radius: .65rem;
+  background: oklch(0.17 0.012 260 / .96);
+  box-shadow: 0 .8rem 2.5rem oklch(0.08 0.01 260 / .65);
+  color: white;
+  animation: provider-copy-reveal 200ms ease both;
+}
+#providerInlineForm {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+  padding-inline: .75rem;
+  border: 1px solid oklch(0.86 0.012 260 / .45);
+  border-radius: .28rem;
+  background: oklch(0.18 0.008 260);
+}
+#providerInlineForm:focus-within { border-color: oklch(0.73 0.18 25); }
+#providerInlineQuery {
+  min-width: 0;
+  width: 100%;
+  min-height: 2.7rem;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+#providerInlineStatus:not(:empty) { margin: .7rem .25rem .25rem; color: oklch(0.82 0.012 260); }
+#providerInlineResults:empty { display: none; }
+#providerInlineResults { display: grid; gap: .3rem; margin-top: .55rem; }
+.provider-navigation .provider-inline-result {
+  display: grid;
+  grid-template-columns: 6rem minmax(0, 1fr);
+  justify-content: start;
+  gap: .75rem;
+  min-height: 3.4rem;
+  padding: .3rem;
+  text-align: start;
+  white-space: normal;
+}
+.provider-navigation .provider-inline-result:is(:hover, :focus-visible) { background: #333; color: white; }
+.provider-inline-result img { width: 6rem; aspect-ratio: 16 / 9; object-fit: cover; border-radius: .2rem; background: #262626; }
+.provider-inline-result span:only-child { grid-column: 1 / -1; }
+#providerInlineMore { margin-top: .4rem; padding-inline: .7rem; }
+
+#playerOverlay[data-catalog-app] :is(.player-back-btn, .player-header-btn)[aria-expanded="true"] {
+  background: oklch(0.34 0.08 var(--catalog-player-tint));
+  color: var(--catalog-player-accent);
+}
+#playerOverlay[data-catalog-app] .player-captions-panel input { accent-color: var(--catalog-player-accent); }
+#playerOverlay[data-catalog-app="netflix"] #playerUpNextPlay { color: white; }
+
+@media (max-width: 680px) {
+  .provider-editorial:has(.provider-hero-dots) .provider-hero-copy { padding-bottom: 4.5rem; }
+  [data-watch-app="disney"] .provider-hero-dots.hero-dots { bottom: 1.8rem; }
+  .provider-navigation .provider-inline-result { grid-template-columns: 4.75rem minmax(0, 1fr); }
+  .provider-inline-result img { width: 4.75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-watch-app="disney"] .provider-editorial-stage .provider-hero { animation: none; }
+  .provider-hero-entering, .provider-hero-entering .provider-hero-copy, .provider-inline-search { animation: none; }
+  .provider-title-card .provider-card-play, [data-watch-app="disney"] .provider-nav-links button { transition: none; }
 }

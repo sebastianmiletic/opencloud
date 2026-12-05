@@ -51,6 +51,7 @@
       "docs/**/*",
       "index.html",
       "styles.css",
+      "provider-catalog.css",
       "sports.css",
       "beta.css",
       "sw.js",

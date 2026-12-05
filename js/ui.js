@@ -31,6 +31,7 @@ import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
 import { initSportsTeams, sportsTeamCard } from './sports-teams.js';
 import { searchSportsTeams, teamKey } from './sports-teams-data.js';
 import { closeMovieDownload, initMovieDownloads, renderMovieDownloads } from './movie-downloads.js';
+import { addTitleArtwork } from './title-art.js';
 import { initProviderBrowse } from './provider-browse.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 import { seasonalShelves } from './seasonal.js';
@@ -264,7 +265,7 @@ export function initNav() {
   initProviderBrowse({
     navigate: navigateToTab,
     preview: (id, type, app) => openItemModal(id, type, app),
-    play: (id, type, app) => openPlayer(id, type, undefined, undefined, app),
+    play: (id, type, app, next) => openPlayer(id, type, next?.season, next?.episode, app),
     save: addToUserCollection,
     resume: loadCatalogContinueWatching,
     recommend: loadCatalogRecommendations
@@ -1648,6 +1649,7 @@ async function loadCatalogContinueWatching(app, available, current) {
   if (!current()) return;
   renderContinueWatching(row, results, app);
   section.hidden = !results.length;
+  return results;
 }
 
 async function loadCatalogRecommendations(available, current) {
@@ -1917,7 +1919,19 @@ export async function openItemModal(id, type, app = '') {
     const modalGenres = document.getElementById('modalGenres');
     const modalPoster = document.getElementById('modalPoster');
 
-    if (modalTitle) modalTitle.textContent = title;
+    if (modalTitle) {
+      modalTitle.textContent = title;
+      if (app) {
+        const artwork = document.createElement('span');
+        artwork.className = 'catalog-modal-title';
+        const fallback = document.createElement('span');
+        fallback.className = 'title-text-fallback';
+        fallback.textContent = title;
+        artwork.append(fallback);
+        modalTitle.replaceChildren(artwork);
+        addTitleArtwork(artwork, type, id);
+      }
+    }
     if (modalYear) modalYear.textContent = year || 'Unknown';
     if (modalRating) {
       const span = modalRating.querySelector('span');

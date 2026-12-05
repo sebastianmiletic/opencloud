@@ -13,7 +13,7 @@ OpenCloud brings movie and TV discovery, a personal collection, playback progres
 - **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Continue Watching shows the season and episode and restores your saved position.
 - **Search** updates the page as you type, with large artwork tiles for titles and separate people and game results.
 - **Home editing** starts when you press and hold an empty spot on Home. Drag tiles to reorder them or tap × on a Continue Watching tile to hide it. Your layout follows your OpenCloud account.
-- **Watch by App** browses Netflix, Disney+, and Prime Video availability for your region, including service-specific search and saved titles. The Prime Video view takes inspiration from [Konseptt’s Prime-inspired catalog demo](https://github.com/Konseptt/amazon-prime-clone).
+- **Watch by App** browses Netflix, Disney+, and Prime Video availability for your region, including service-specific search and saved titles. Streaming availability data is supplied by [JustWatch](https://www.justwatch.com/) via TMDB. The Prime Video view takes inspiration from [Konseptt’s Prime-inspired catalog demo](https://github.com/Konseptt/amazon-prime-clone).
 - **Because you watched** suggests movies and shows based on your viewing. Select the underlined title to choose another starting point.
 - **TV mode** uses the remote’s arrows and OK button to navigate. If your browser doesn’t identify itself as a TV, choose **Settings → General → Device Layout → Google TV / Android TV**.
 - **My Collection** organizes saved titles into folders, with a featured tile and quick actions on hover or keyboard focus.

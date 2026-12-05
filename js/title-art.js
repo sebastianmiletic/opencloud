@@ -11,7 +11,7 @@ const artworkRequests = new WeakMap();
 function confirmedLogo(logo) {
   const ratio = Number(logo?.aspect_ratio) || Number(logo?.width) / Number(logo?.height);
   return /^\/[\w-]+\.(?:png|svg)$/i.test(logo?.file_path || '') &&
-    ['en', null].includes(logo.iso_639_1) && ratio >= 0.9 && ratio <= 6 &&
+    ['en', null].includes(logo.iso_639_1) && ratio >= 0.9 && ratio <= 12 &&
     (logo.width >= 300 || /\.svg$/i.test(logo.file_path));
 }
 
