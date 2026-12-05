@@ -94,7 +94,24 @@ export function createWebServer({ env = process.env, root = path.join(project, '
       if (!(await stat(file)).isFile()) return send(404, '{}');
       const body = await readFile(file);
       const caching = pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
-      send(200, body, mime[path.extname(file)] || 'application/octet-stream', caching);
+      const type = mime[path.extname(file)] || 'application/octet-stream';
+      if (type === 'video/mp4') {
+        res.setHeader('Accept-Ranges', 'bytes');
+        const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
+        if (req.method === 'GET' && range && (range[1] || range[2]) && !req.headers['if-range']) {
+          const start = range[1] ? Number(range[1]) : Math.max(0, body.length - Number(range[2]));
+          const end = range[1] && range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+          if (start > end || start >= body.length) {
+            res.setHeader('Content-Range', `bytes */${body.length}`);
+            return send(416, '');
+          }
+          res.setHeader('Content-Range', `bytes ${start}-${end}/${body.length}`);
+          res.setHeader('Content-Length', end - start + 1);
+          return send(206, body.subarray(start, end + 1), type, caching);
+        }
+        res.setHeader('Content-Length', body.length);
+      }
+      send(200, body, type, caching);
     } catch { send(404, '{}'); }
   });
 }

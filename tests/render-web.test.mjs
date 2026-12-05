@@ -8,6 +8,7 @@ import { createWebServer, publicConfig, upstreamFor } from '../web/server.mjs';
 test('Render serves build assets and public config without leaking server credentials', async () => {
   const root = await mkdtemp(path.join(tmpdir(), 'opencloud-web-'));
   await writeFile(path.join(root, 'index.html'), '<h1>OpenCloud</h1>');
+  await writeFile(path.join(root, 'intro.mp4'), 'video fixture');
   await writeFile(path.join(root, '.env'), 'secret');
   const env = { TMDB_BEARER_TOKEN: 'private-tmdb', OMDB_API_KEY: 'private-omdb', SUPABASE_URL: 'https://example.supabase.co', SUPABASE_ANON_KEY: 'public-anon' };
   let requests = 0;
@@ -21,6 +22,16 @@ test('Render serves build assets and public config without leaking server creden
   const base = `http://127.0.0.1:${server.address().port}`;
   try {
     assert.equal((await fetch(base + '/')).status, 200);
+    for (const [range, expected, contentRange] of [['bytes=0-1', 'vi', 'bytes 0-1/13'], ['bytes=-3', 'ure', 'bytes 10-12/13']]) {
+      const media = await fetch(base + '/intro.mp4', { headers: { Range: range } });
+      assert.equal(media.status, 206);
+      assert.equal(media.headers.get('content-type'), 'video/mp4');
+      assert.equal(media.headers.get('content-range'), contentRange);
+      assert.equal(await media.text(), expected);
+    }
+    const outOfRange = await fetch(base + '/intro.mp4', { headers: { Range: 'bytes=40-' } });
+    assert.equal(outOfRange.status, 416);
+    assert.equal(outOfRange.headers.get('content-range'), 'bytes */13');
     const config = await (await fetch(base + '/env.js')).text();
     assert.ok(config.includes('public-anon'));
     assert.ok(!config.includes('private-'));

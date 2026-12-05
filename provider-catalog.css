@@ -2,50 +2,33 @@
 .provider-attribution[hidden] { display: none; }
 
 .provider-launch {
-  --launch-accent: oklch(0.66 0.235 24);
-  position: relative;
-  display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: .9rem;
-  min-height: clamp(16rem, 54vh, 36rem);
-  overflow: hidden;
-  isolation: isolate;
-  color: oklch(0.96 0.008 255);
-  background: oklch(0.13 0.013 260);
-}
-.provider-launch::before {
-  content: '';
-  position: absolute;
-  z-index: -1;
+  position: fixed;
   inset: 0;
-  background: radial-gradient(ellipse at 50% 60%, color-mix(in oklch, var(--launch-accent) 22%, transparent), transparent 61%);
-  animation: provider-launch-wash .55s ease-out both;
+  z-index: 8000;
+  display: grid;
+  place-items: center;
+  background: oklch(0.08 0.005 260);
+  color: oklch(0.96 0.008 255);
+  overscroll-behavior: contain;
 }
-[data-watch-app="disney"] .provider-launch { --launch-accent: oklch(0.76 0.132 209); }
-.provider-launch-line {
-  width: 7rem;
-  height: .16rem;
-  border-radius: 1rem;
-  background: var(--launch-accent);
-  transform-origin: left;
-  animation: provider-launch-line .55s cubic-bezier(.17,.84,.36,1) both;
+.provider-launch video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: oklch(0.08 0.005 260);
 }
-[data-watch-app="disney"] .provider-launch-line {
-  transform-origin: center;
-  width: 6rem;
-  height: 1.2rem;
-  border-top: .15rem solid var(--launch-accent);
-  border-radius: 50%;
-  background: transparent;
-  filter: drop-shadow(0 0 .38rem var(--launch-accent));
-  animation-name: provider-launch-arc;
+.provider-launch #providerIntroSkip {
+  position: absolute;
+  inset: auto max(1rem, env(safe-area-inset-right)) max(1rem, env(safe-area-inset-bottom)) auto;
+  min-height: 2.75rem;
+  padding: .55rem .95rem;
+  border: 1px solid oklch(0.68 0.02 260 / .65);
+  border-radius: 1.5rem;
+  color: inherit;
+  background: oklch(0.16 0.015 260 / .92);
 }
-.provider-launch-name { font-size: clamp(1.6rem, 4vw, 3rem); font-weight: 750; letter-spacing: -.035em; }
-.provider-launch-label { font-size: .85rem; color: oklch(0.78 0.025 255); }
-@keyframes provider-launch-line { from { transform: scaleX(.1); opacity: .25; } to { transform: scaleX(1); opacity: 1; } }
-@keyframes provider-launch-arc { from { transform: translateY(.8rem) rotate(-14deg); opacity: 0; } to { transform: none; opacity: 1; } }
-@keyframes provider-launch-wash { from { opacity: 0; } to { opacity: 1; } }
+.provider-launch #providerIntroSkip:hover { background: oklch(0.29 0.018 260); }
 
 .provider-attribution {
   display: inline-block;
@@ -98,6 +81,5 @@
 }
 @keyframes catalog-hero-in { from { opacity: .75; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .provider-launch::before, .provider-launch .provider-launch-line,
   .provider-view[data-watch-app="disney"] .provider-editorial-stage .provider-hero { animation: none; }
 }

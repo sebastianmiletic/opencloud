@@ -63,6 +63,11 @@ const titleTypes = ['movie', 'tv'];
 const scopedModes = ['search', 'list', 'history'];
 const browseModes = ['all', 'movie', 'tv', 'originals'];
 const expandedCatalogs = ['netflix', 'disney'];
+const providerIntros = {
+  netflix: new URL('../assets/watch-apps/intros/netflix.mp4', import.meta.url).href,
+  disney: new URL('../assets/watch-apps/intros/disney-plus.mp4', import.meta.url).href,
+  prime: new URL('../assets/watch-apps/intros/prime-video.mp4', import.meta.url).href
+};
 const catalogPageLimit = 500;
 const hboShelves = [
   ['Action', [28, 10759], true],
@@ -166,6 +171,11 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const regionNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
   const attribution = document.getElementById('providerAttribution');
   const launch = document.getElementById('providerLaunch');
+  const introVideo = document.getElementById('providerIntroVideo');
+  const skipIntro = document.getElementById('providerIntroSkip');
+  const covered = [view.querySelector('.provider-navigation'), spotlight, view.querySelector('.provider-shelves')];
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let intro;
   if (nativeFireTV) attribution.removeAttribute('href');
   const region = watchRegion();
   const regionLabel = regionNames?.of(region) || region;
@@ -181,6 +191,54 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   let searchTerm = '';
   let busyGeneration = -1;
   let failed = false;
+
+  function stopIntro(restoreFocus = true) {
+    if (!intro) return;
+    clearTimeout(intro.timeout);
+    intro.controller.abort();
+    intro = null;
+    launch.hidden = true;
+    introVideo.pause();
+    introVideo.removeAttribute('src');
+    introVideo.load();
+    for (const section of covered) section.inert = false;
+    if (restoreFocus && !view.classList.contains('hidden')) heading.focus({ preventScroll: true });
+  }
+
+  function startIntro(app) {
+    const src = providerIntros[app];
+    if (!src || reducedMotion.matches) return false;
+    const controller = new AbortController();
+    const session = intro = { controller, timeout: setTimeout(() => stopIntro(), 2500) };
+    const finish = () => { if (intro === session) stopIntro(); };
+    const options = { signal: controller.signal, once: true };
+    introVideo.addEventListener('ended', finish, options);
+    introVideo.addEventListener('error', finish, options);
+    introVideo.addEventListener('playing', () => {
+      clearTimeout(session.timeout);
+      // Cap the intro if a stream stalls partway through.
+      session.timeout = setTimeout(finish, 8500);
+    }, options);
+    launch.setAttribute('aria-label', `${watchApps[app].name} intro`);
+    launch.hidden = false;
+    for (const section of covered) section.inert = true;
+    skipIntro.focus({ preventScroll: true });
+    introVideo.muted = true;
+    introVideo.src = src;
+    void introVideo.play().catch(finish);
+    return true;
+  }
+
+  skipIntro.onclick = () => stopIntro();
+  launch.addEventListener('keydown', event => {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      stopIntro();
+    }
+  });
+  reducedMotion.addEventListener('change', event => {
+    if (event.matches) stopIntro();
+  });
 
   function showHboSports() {
     const coverage = hboSportsCoverage[region];
@@ -421,7 +479,6 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       lastPage[type] = Math.min(catalogPageLimit, Number(data.total_pages) || next);
       if (!launch.hidden && items[type].length) {
         draw();
-        launch.hidden = true;
       }
     }
     const results = await Promise.allSettled(types.map(async type => {
@@ -449,7 +506,6 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     more.hidden = !(hasMore || failed);
     more.disabled = false;
     view.setAttribute('aria-busy', 'false');
-    launch.hidden = true;
     busyGeneration = -1;
   }
 
@@ -483,7 +539,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       : { list: 'My List', history: 'History', sports: 'Live Sports' }[type];
     heading.textContent = suffix ? `${name} · ${suffix}` : name;
     window.scrollTo(0, 0);
-    if (type !== 'all' || group) launch.hidden = true;
+    if (type !== 'all' || group) stopIntro(false);
     if (type === 'sports') {
       showHboSports();
     } else if (type === 'search' && !searchTerm) {
@@ -502,21 +558,20 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   entry.addEventListener('click', event => {
     const app = event.target.closest('[data-watch-app]')?.dataset.watchApp;
     if (!Object.hasOwn(watchApps, app)) return;
+    stopIntro(false);
     query.value = '';
     searchTerm = '';
     current = app;
     view.dataset.watchApp = app;
     attribution.hidden = !expandedCatalogs.includes(app);
     navigate('provider');
-    launch.querySelector('.provider-launch-name').textContent = watchApps[app].name;
-    launch.hidden = !expandedCatalogs.includes(app);
     reset();
-    heading.focus({ preventScroll: true });
+    if (!startIntro(app)) heading.focus({ preventScroll: true });
   });
   document.getElementById('providerBack').onclick = () => {
     clearTimeout(searchTimer);
     generation++;
-    launch.hidden = true;
+    stopIntro(false);
     navigate('home');
     entry.querySelector(`[data-watch-app="${current}"]`)?.focus();
   };
@@ -564,7 +619,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     if (!view.classList.contains('hidden')) return;
     generation++;
     clearTimeout(searchTimer);
-    launch.hidden = true;
+    stopIntro(false);
     for (const button of brands) button.querySelector('video')?.pause();
   });
   viewObserver.observe(view, { attributes: true, attributeFilter: ['class'] });
