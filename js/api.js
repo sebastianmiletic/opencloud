@@ -17,7 +17,7 @@ export async function fetchWithAuth(url, options = {}) {
     signal: options.signal,
     headers: { 'Authorization': `Bearer ${API_KEY}`, 'Accept': 'application/json' }
   }).then(async res => {
-    if (!res.ok) throw new Error(`Fetch failed: ${res.status}`);
+    if (!res.ok) throw Object.assign(new Error(`Fetch failed: ${res.status}`), { status: res.status });
     const value = await res.json();
     responseCache.set(cacheKey, { timestamp: Date.now(), value });
     return value;

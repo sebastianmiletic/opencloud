@@ -7,6 +7,38 @@ const preferredLogos = new Map([
 ]);
 
 const artworkRequests = new WeakMap();
+const logoRequests = new Map();
+const artworkQueue = [];
+let activeArtwork = 0;
+
+function runArtworkQueue() {
+  while (activeArtwork < 4 && artworkQueue.length) {
+    const { type, id, key, resolve, reject } = artworkQueue.shift();
+    activeArtwork++;
+    void loadTitleLogo(type, id).then(resolve, error => {
+      logoRequests.delete(key);
+      reject(error);
+    }).finally(() => {
+      activeArtwork--;
+      runArtworkQueue();
+    });
+  }
+}
+
+function preloadTitleArtwork(type, id, priority = 'hero') {
+  const key = `${type}:${id}`;
+  if (!logoRequests.has(key)) {
+    const request = new Promise((resolve, reject) => {
+      const job = { type, id, key, resolve, reject };
+      if (priority === 'tile') artworkQueue.push(job);
+      else artworkQueue.unshift(job);
+    });
+    logoRequests.set(key, request);
+    if (logoRequests.size > 1600) logoRequests.delete(logoRequests.keys().next().value);
+    queueMicrotask(runArtworkQueue);
+  }
+  return logoRequests.get(key);
+}
 
 function confirmedLogo(logo) {
   const ratio = Number(logo?.aspect_ratio) || Number(logo?.width) / Number(logo?.height);
@@ -31,21 +63,31 @@ export async function loadTitleLogo(type, id) {
   return path ? IMG_BASE + (/\.svg$/i.test(path) ? 'original' : 'w780') + path : null;
 }
 
-export function addTitleArtwork(heading, type, id) {
-  if (!heading) return;
-  const request = loadTitleLogo(type, id).then(async src => {
+export async function warmTitleArtwork(type, id) {
+  const src = await preloadTitleArtwork(type, id);
+  if (!src) return;
+  const image = new Image();
+  image.decoding = 'async';
+  image.src = src;
+  if (image.decode) await image.decode();
+}
+
+export function addTitleArtwork(heading, type, id, { priority = 'hero' } = {}) {
+  if (!heading || !['movie', 'tv'].includes(type) || !/^\d+$/.test(id)) return;
+  const request = preloadTitleArtwork(type, id, priority).then(async src => {
     if (!src || !heading.isConnected) return;
     const image = document.createElement('img');
     image.className = 'title-release-art';
     image.alt = '';
     image.decoding = 'async';
     image.src = src;
-    await image.decode();
+    if (image.decode) await image.decode();
     if (!heading.isConnected) return;
     heading.querySelector('.title-text-fallback')?.classList.add('sr-only');
     heading.append(image);
   }).catch(() => {});
   artworkRequests.set(heading, request);
+  return request;
 }
 
 export function titleArtworkReady(heading) {

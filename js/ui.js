@@ -264,6 +264,13 @@ export function initNav() {
     if (currentTab !== 'home') navigateToTab('home');
   });
   initProviderBrowse({
+    resumeTarget: async item => {
+      const progress = getWatchProgress()[item.id];
+      const saved = selectEpisodeCheckpoint(progress);
+      if (!saved) return { season: 1, episode: 1 };
+      const show = await fetchWithAuth(`${BASE_URL}/tv/${item.id}?language=en-US`).catch(() => null);
+      return show ? resolveUpNextEpisode(show, progress) : saved;
+    },
     navigate: navigateToTab,
     preview: (id, type, app) => openItemModal(id, type, app),
     play: (id, type, app, next) => openPlayer(id, type, next?.season, next?.episode, app),
@@ -327,7 +334,7 @@ function navigateToTab(tab) {
   updateActiveNav();
   const target = document.querySelector('#mainContent > section:not(.hidden)');
   if (!target?.hasAttribute('data-launching') && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    target?.animate([{ opacity: 0.82, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'ease-out' });
+    target?.animate?.([{ opacity: 0.82, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'ease-out' });
   }
   window.scrollTo(0, 0);
 }
@@ -1405,11 +1412,12 @@ function renderSearchGallery(results, query, customTitle = null) {
           <span class="collection-art-fallback" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
         </span>
-        ${live ? `<span class="search-card-copy"><strong>${escapeHtml(title)}</strong><small>${item.media_type === 'tv' ? 'TV show' : 'Movie'}${item.release_date || item.first_air_date ? ` · ${escapeHtml((item.release_date || item.first_air_date).slice(0, 4))}` : ''}</small></span>` : ''}
+        ${live ? `<span class="search-card-copy"><strong><span class="title-text-fallback">${escapeHtml(title)}</span></strong><small>${item.media_type === 'tv' ? 'TV show' : 'Movie'}${item.release_date || item.first_air_date ? ` · ${escapeHtml((item.release_date || item.first_air_date).slice(0, 4))}` : ''}</small></span>` : ''}
       </button>`;
   }).join('');
 
   searchGrid.querySelectorAll('.grid-item').forEach(card => {
+    addTitleArtwork(card.querySelector('.search-card-copy strong'), card.dataset.type, card.dataset.id, { priority: 'tile' });
     card.addEventListener('click', () => {
       openItemModal(parseInt(card.dataset.id), card.dataset.type);
     });
@@ -1729,7 +1737,7 @@ function renderContinueWatching(container, items, app) {
         ${progress ? `<span class="up-next-progress" aria-hidden="true" style="--watched:${progress}%"></span>` : ''}
       </span>
       <span class="up-next-copy">
-        <strong>${escapeHtml(title)}</strong>
+        <strong><span class="title-text-fallback">${escapeHtml(title)}</span></strong>
         <span class="up-next-meta">
           <span class="up-next-episode">${escapeHtml(detail)}</span>
           ${state ? `<span class="up-next-state">${escapeHtml(state)}</span>` : ''}
@@ -1738,6 +1746,7 @@ function renderContinueWatching(container, items, app) {
     </button><button type="button" class="resume-remove" hidden aria-label="${escapeAttribute(`Remove ${title} from Continue Watching`)}"></button></div>`;
   }).join('');
   container.querySelectorAll('.up-next-card').forEach(card => {
+    addTitleArtwork(card.querySelector('.up-next-copy strong'), card.dataset.type, card.dataset.id, { priority: 'tile' });
     card.addEventListener('click', () => openPlayer(Number(card.dataset.id), card.dataset.type,
       Number(card.dataset.season) || undefined, Number(card.dataset.episode) || undefined, app));
   });
@@ -1888,12 +1897,14 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
           <span class="card-poster-placeholder" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
           ${progressBadge}
+          <span class="home-card-title"><span class="title-text-fallback">${escapeHtml(title)}</span></span>
         </span>
         ${progressBar}
       </button>`;
   }).join('');
 
   container.querySelectorAll('.category-card').forEach(card => {
+    addTitleArtwork(card.querySelector('.home-card-title'), card.dataset.type, card.dataset.id, { priority: 'tile' });
     card.addEventListener('click', () => {
       openItemModal(parseInt(card.dataset.id), card.dataset.type);
     });
@@ -2346,7 +2357,7 @@ export function renderUserCollection() {
         </span>
         <span class="collection-title-reveal" aria-hidden="true">
           <span class="collection-title-details">
-            <span class="collection-title-name">${escapeHtml(title)}</span>
+            <span class="collection-title-name"><span class="title-text-fallback">${escapeHtml(title)}</span></span>
             <span class="collection-title-meta">
               ${ratingLabel ? `<span><i class="fas fa-star"></i> ${ratingLabel}</span>` : ''}
               <span>${escapeHtml(metadata)}</span>
@@ -2377,6 +2388,7 @@ export function renderUserCollection() {
     }).catch(() => {});
   }
   collectionGrid.querySelectorAll('.grid-item').forEach(card => {
+    addTitleArtwork(card.querySelector('.collection-title-name'), card.dataset.type, card.dataset.id, { priority: 'tile' });
     card.addEventListener('click', () => {
       void openItemModal(Number(card.dataset.id), card.dataset.type);
     });

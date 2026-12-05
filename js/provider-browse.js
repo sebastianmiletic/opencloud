@@ -6,7 +6,7 @@ import { isElectron, isTauri, openExternal } from './desktop.js';
 import { userCollection } from './state.js';
 import { genreDiscoverParams, searchGenre } from './genre-search.js';
 import { mergeSearchTitles, normalizeSearchText, rankSearchTitles, searchCollectionId } from './search-ranking.js';
-import { addTitleArtwork } from './title-art.js';
+import { addTitleArtwork, warmTitleArtwork } from './title-art.js';
 import { showToast } from './utils.js';
 
 const watchApps = {
@@ -71,6 +71,7 @@ const titleTypes = ['movie', 'tv'];
 const browseModes = ['all', 'movie', 'tv', 'originals'];
 const expandedCatalogs = ['netflix', 'disney'];
 const providerIntros = {
+  hbo: new URL('../assets/watch-apps/intros/hbo-max.mp4', import.meta.url).href,
   netflix: fireTV ? new URL('../assets/watch-apps/intros/netflix-hd.mp4', import.meta.url).href
     : new URL('../assets/watch-apps/intros/netflix.mp4', import.meta.url).href,
   disney: fireTV ? new URL('../assets/watch-apps/intros/disney-plus-hd.mp4', import.meta.url).href
@@ -134,10 +135,14 @@ const hboShelves = [
   ['Romance', [10749], true]
 ];
 
-function catalogRequest(url, fresh = false) {
+async function catalogRequest(url, fresh = false, retryTransient = false) {
   let timeout;
   return Promise.race([
-    fetchWithAuth(url, { fresh }),
+    fetchWithAuth(url, { fresh }).catch(async error => {
+      if (!retryTransient || ![429, 502, 503, 504].includes(error.status)) throw error;
+      await new Promise(resolve => setTimeout(resolve, 650));
+      return fetchWithAuth(url, { fresh });
+    }),
     new Promise((_, reject) => { timeout = setTimeout(() => reject(new Error('Catalog request timed out')), 12000); })
   ]).finally(() => clearTimeout(timeout));
 }
@@ -148,7 +153,7 @@ async function availableTitles(results, type, providerIds, region, isCurrent, fr
   let incomplete = false;
   for (let i = 0; i < candidates.length && isCurrent(); i += 5) {
     const batch = await Promise.allSettled(candidates.slice(i, i + 5).map(async item => {
-      const data = await catalogRequest(`${BASE_URL}/${type}/${item.id}/watch/providers`, fresh);
+      const data = await catalogRequest(`${BASE_URL}/${type}/${item.id}/watch/providers`, fresh, true);
       if (!data?.results) throw new Error('Availability unavailable');
       return data.results[region]?.flatrate?.some(({ provider_id }) => providerIds.includes(provider_id))
         ? item : null;
@@ -207,12 +212,13 @@ function hboLink(label, url) {
   return link;
 }
 
-export function initProviderBrowse({ navigate, preview, play, save, resume, recommend }) {
+export function initProviderBrowse({ navigate, preview, play, save, resume, recommend, resumeTarget }) {
   const view = document.getElementById('providerView');
   const entry = document.getElementById('watchApps');
   const heading = document.getElementById('providerTitle');
   const spotlight = document.getElementById('providerSpotlight');
   const status = document.getElementById('providerStatus');
+  const loading = document.getElementById('providerLoading');
   const rows = document.getElementById('providerRows');
   const retryButton = document.getElementById('providerRetry');
   const pageEnd = document.getElementById('providerPageEnd');
@@ -236,7 +242,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const inlineMore = document.getElementById('providerInlineMore');
   const navLinks = view.querySelector('.provider-nav-links');
   const channelGroup = document.getElementById('primeChannels');
-  const channelButtons = [...channelGroup.querySelectorAll('button')];
+  const primeHome = channelGroup.querySelector('button');
   const tabs = [...navLinks.querySelectorAll('[data-provider-type]')];
   const moviesTab = navLinks.querySelector('[data-provider-type="movie"]');
   const seriesTab = navLinks.querySelector('[data-provider-type="tv"]');
@@ -313,7 +319,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   let inlinePage;
   let inlineMatches;
   let inlineBusy = false;
-  let channel = null;
+  const cachedPages = new Map();
   let supplementalRows = new Map();
   let searchIndex;
   const savedMembership = new Map();
@@ -335,8 +341,21 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     if (entries.some(entry => entry.isIntersecting)) loadNext();
   }, { rootMargin: '0px 0px 320px' });
 
+  function showCatalogError(run) {
+    if (run !== generation || view.classList.contains('hidden')) return;
+    loading.hidden = true;
+    view.setAttribute('aria-busy', 'false');
+    status.textContent = 'Titles could not load. Try again.';
+    retryButton.hidden = retryButton.disabled = false;
+    failed = true;
+    busyGeneration = -1;
+  }
+
   function loadNext() {
-    if (canPage && searchContent.hidden && launch.hidden && !view.classList.contains('hidden')) void load();
+    if (canPage && searchContent.hidden && launch.hidden && !view.classList.contains('hidden')) {
+      const run = generation;
+      void load().catch(() => showCatalogError(run));
+    }
   }
 
   window.addEventListener('scroll', () => {
@@ -360,19 +379,23 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   }
 
   function stopIntro(restoreFocus = true) {
-    if (!intro) return;
-    clearTimeout(intro.timeout);
-    intro.controller.abort();
-    intro = null;
+    const wasPlaying = !launch.hidden;
+    if (intro) {
+      clearTimeout(intro.timeout);
+      intro.controller.abort();
+      intro = null;
+    }
     launch.hidden = true;
-    introVideo.pause();
-    introVideo.removeAttribute('src');
-    introVideo.load();
     view.removeAttribute('data-launching');
     for (const section of covered) section.inert = false;
+    if (wasPlaying) {
+      introVideo.pause();
+      introVideo.removeAttribute('src');
+      introVideo.load();
+    }
     updateBrandPlayback();
-    if (restoreFocus) observePageEnd(true);
-    if (restoreFocus && !view.classList.contains('hidden')) {
+    if (restoreFocus && wasPlaying) observePageEnd(true);
+    if (restoreFocus && wasPlaying && !view.classList.contains('hidden')) {
       animateCatalogPage();
       heading.focus({ preventScroll: true });
     }
@@ -496,24 +519,42 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const watch = element('button', 'provider-action provider-play');
     watch.type = 'button';
     const playIcon = icon('play');
-    const playLabel = element('span', '', item.resume ? 'Continue Watching' : current === 'netflix' ? 'Play' : 'Watch Now');
-    watch.append(...(current === 'disney' ? [playLabel, playIcon] : [playIcon, playLabel]));
-    watch.onclick = () => void play(item.id, item.media_type, current, item.resume?.next);
+    const app = current;
+    const prime = app === 'prime';
+    let target = item.resume?.next;
+    const label = () => prime
+      ? (item.media_type === 'tv' ? `Play S${target?.season || 1} E${target?.episode || 1}` : 'Play Movie')
+      : item.resume ? 'Continue Watching' : app === 'netflix' ? 'Play' : 'Watch Now';
+    const playLabel = element('span', 'provider-play-label', label());
+    const circle = prime ? element('span', 'prime-play-icon') : null;
+    circle?.append(playIcon);
+    watch.append(...(app === 'disney' ? [playLabel, playIcon] : [prime ? circle : playIcon, playLabel]));
+    if (prime && item.media_type === 'tv' && !target) {
+      void resumeTarget(item).then(next => {
+        target = next;
+        playLabel.textContent = label();
+      }).catch(() => {});
+    }
+    watch.onclick = () => void play(item.id, item.media_type, app, target);
     actions.append(watch);
-    if (current !== 'disney') {
-      const info = element('button', 'provider-action provider-info');
+    const info = app === 'disney' ? null : element('button', 'provider-action provider-info');
+    if (info) {
       info.type = 'button';
-      info.append(icon('info-circle'), element('span', '', 'More Info'));
-      info.onclick = () => void preview(item.id, item.media_type, current);
-      if (current === 'prime') actions.prepend(info);
-      else actions.append(info);
+      info.setAttribute('aria-label', 'More Info');
+      info.append(icon(prime ? 'info' : 'info-circle'));
+      if (!prime) {
+        info.append(element('span', '', 'More Info'));
+        actions.append(info);
+      }
+      info.onclick = () => void preview(item.id, item.media_type, app);
     }
     const add = element('button', 'provider-action provider-save');
     add.type = 'button';
     const sync = () => {
-      const saved = userCollection.some(entry => entry.id === item.id && entry.media_type === item.media_type);
+      const saved = userCollection.some(entry => Number(entry.id) === Number(item.id) && entry.media_type === item.media_type);
       add.replaceChildren(icon(saved ? 'check' : 'plus'));
-      add.setAttribute('aria-label', saved ? 'In My List' : 'Add to My List');
+      add.setAttribute('aria-label', prime ? (saved ? 'In Collection' : 'Add to Collection')
+        : saved ? 'In My List' : 'Add to My List');
       add.disabled = saved;
     };
     sync();
@@ -527,16 +568,17 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       finally { sync(); }
     };
     actions.append(add);
+    if (prime && info) actions.append(info);
     copy.append(name, metadata);
     if (item.overview) copy.append(element('p', 'provider-overview', item.overview));
     copy.append(actions);
-    if (current === 'prime' && !channel) {
+    if (prime) {
       const included = element('p', 'prime-availability');
       const mark = icon('check');
       mark.classList.add('prime-included-tick');
       included.append(mark, document.createTextNode('Included with Prime'));
       copy.append(included);
-    } else if (channel) copy.append(element('p', 'prime-availability', `Available with ${channel.name} on Prime Video`));
+    }
     hero.append(copy);
     if (container === spotlight) container.replaceChildren(hero);
     else {
@@ -577,6 +619,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const stage = element('div', 'provider-editorial-stage');
     const controls = galleryDots(featured, 'Choose a featured title');
     const rail = controls[0].parentElement;
+    for (const item of featured) void warmTitleArtwork(item.media_type, item.id).catch(() => {});
     let slideRun = 0;
     function show(index) {
       featuredKey = titleKey(featured[index]);
@@ -702,21 +745,9 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         };
         artwork.append(image);
       }
-      {
-        const caption = element('span', 'provider-card-caption', title);
-        card.append(caption);
-        if (!ranked) {
-          let requested = false;
-          const showTitleArtwork = () => {
-            if (requested) return;
-            requested = true;
-            caption.replaceChildren(element('span', 'title-text-fallback', title));
-            addTitleArtwork(caption, item.media_type, item.id);
-          };
-          card.addEventListener('pointerenter', showTitleArtwork, { once: true });
-          card.addEventListener('focus', showTitleArtwork, { once: true });
-        }
-      }
+      const caption = element('span', 'provider-card-caption');
+      caption.append(element('span', 'title-text-fallback', title));
+      card.append(caption);
       if (ranked) {
         const number = element('strong', 'prime-rank', String(rank));
         number.setAttribute('aria-hidden', 'true');
@@ -731,6 +762,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       });
       cards.set(key, card);
       strip.append(card);
+      addTitleArtwork(caption, item.media_type, item.id, { priority: index < 7 && registry.size < 3 ? 'hero' : 'tile' });
     }
     if (searching) {
       const focused = strip.contains(document.activeElement) ? document.activeElement : null;
@@ -773,7 +805,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       add(catalog.featured, items.movie);
       add(catalog.series, items.tv);
     } else if (current === 'prime' && mode === 'all') {
-      const australianTitles = channel ? [] : region === 'AU' ? all : primeAustralia || [];
+      const australianTitles = region === 'AU' ? all : primeAustralia || [];
       const ranked = australianTitles.filter(item => Number.isFinite(item.popularity))
         .sort((a, b) => b.popularity - a.popularity).slice(0, 10);
       if (ranked.length === 10 && (region !== 'AU' || (page.movie > 0 && page.tv > 0))) {
@@ -794,6 +826,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       const releases = newReleases(all).filter(item => (item.release_date || item.first_air_date) >= recent).slice(0, shelfLimit);
       if (releases.length >= shelfMinimum) add('Recently Released', releases);
     }
+    if (groups.length) loading.hidden = true;
     groups.forEach((group, index) => {
       if (rows.children[index] !== group) rows.insertBefore(group, rows.children[index] || null);
     });
@@ -849,14 +882,12 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   }
 
   function catalogMembership() {
-    const key = channel ? `prime:${channel.name}` : current;
-    if (!savedMembership.has(key)) savedMembership.set(key, new Map());
-    return savedMembership.get(key);
+    if (!savedMembership.has(current)) savedMembership.set(current, new Map());
+    return savedMembership.get(current);
   }
 
   function providerForApp(app = current) {
     const catalog = watchApps[app];
-    if (app === 'prime' && channel) return { ...catalog, ...channel, featured: `Movies on ${channel.name}`, series: `Series on ${channel.name}` };
     return app === 'prime' && region !== 'AU' ? { ...catalog, ids: [...catalog.ids, 9] } : catalog;
   }
 
@@ -939,13 +970,11 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         (item.poster_path || item.backdrop_path)).map(item => ({ ...item, media_type: type }));
     }
     if (current === 'prime' && types.includes('tv') && !brand) {
-      const originals = channel ? [channel] : [
-        { ...provider, originals: 'Prime Originals' }, primeChannels.paramount, primeChannels.max
-      ];
+      const originals = [{ ...provider, originals: 'Prime Originals' }, primeChannels.paramount, primeChannels.max];
       const today = new Date().toISOString().slice(0, 10);
       for (const service of originals) {
         add(service.originals, () => discover('tv', { with_networks: service.network, 'first_air_date.lte': today }, service, {}),
-          1, service === channel || service.originals === 'Prime Originals');
+          1, service.originals === 'Prime Originals');
       }
     }
     for (const label of browseShelves) {
@@ -980,7 +1009,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       }
     }
     // Limit background discovery pressure while allowing early shelves to render independently.
-    await Promise.allSettled(Array.from({ length: 3 }, async () => {
+    await Promise.allSettled(Array.from({ length: 2 }, async () => {
       while (jobs.length && accepts()) await jobs.shift()().catch(() => {});
     }));
   }
@@ -997,6 +1026,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const retry = failed;
     const previousCount = items.movie.length + items.tv.length;
     const hadRows = rows.childElementCount > 0;
+    const previousPage = page.movie + page.tv;
     const types = (scope === 'all' || scope === 'list' || (scope === 'originals' && provider.originalsCompanies)
       ? titleTypes : [scope === 'originals' ? 'tv' : scope])
       .filter(type => page[type] < lastPage[type]);
@@ -1006,7 +1036,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     canPage = false;
     retryButton.disabled = true;
     view.setAttribute('aria-busy', 'true');
-    status.textContent = 'Loading titles…';
+    loading.hidden = hadRows;
+    status.textContent = hadRows ? '' : 'Loading titles…';
     const accepts = () => run === generation && !view.classList.contains('hidden');
     async function loadPage(type) {
       const next = page[type] + 1;
@@ -1017,10 +1048,10 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         const batch = saved.slice((next - 1) * 20, next * 20);
         incomplete = await verifyMembership(batch, type, provider, membership, accepts, retry);
         data = { results: batch.filter(item => membership.get(titleKey(item))), total_pages: Math.ceil(saved.length / 20) };
-      } else if (current === 'prime' && !channel && region === 'AU' && type === 'movie' && ['all', 'movie'].includes(scope)) {
+      } else if (current === 'prime' && region === 'AU' && type === 'movie' && ['all', 'movie'].includes(scope)) {
         const partitions = await Promise.all(primeAustraliaMovieRanges.map(async (dates, index) => {
           if (next > primeMoviePages[index]) return null;
-          const result = await catalogRequest(catalogUrl(provider, type, next, region, selection, dates), retry);
+          const result = await catalogRequest(catalogUrl(provider, type, next, region, selection, dates), retry, true);
           if (!Array.isArray(result?.results)) throw new Error('Catalog partition unavailable');
           return result;
         }));
@@ -1034,7 +1065,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
           total_pages: Math.max(...primeMoviePages)
         };
       } else {
-        data = await catalogRequest(catalogUrl(provider, type, next, region, selection), retry);
+        data = await catalogRequest(catalogUrl(provider, type, next, region, selection), retry, true);
       }
       if (!Array.isArray(data?.results)) throw new Error('Catalog unavailable');
       if (!accepts()) return;
@@ -1049,10 +1080,15 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         page[type] = next;
         lastPage[type] = Math.min(catalogPageLimit, Number(data.total_pages) || next);
       }
-      if (batch.length && (scope !== 'all' || current !== 'prime')) draw();
+      if (batch.length) {
+        if (scope !== 'list' && !brand && scope !== 'originals' && next === 1) {
+          cachedPages.set(`${current}:${type}`, batch);
+        }
+        draw();
+      }
       if (incomplete) throw new Error('List availability check incomplete');
     }
-    const australianChart = current === 'prime' && !channel && scope === 'all' && region !== 'AU' && !primeAustralia
+    const australianChart = current === 'prime' && scope === 'all' && region !== 'AU' && !primeAustralia
       ? Promise.all(titleTypes.map(async type => {
         const data = await catalogRequest(catalogUrl(catalog, type, 1, 'AU', selection), retry);
         if (!Array.isArray(data?.results)) throw new Error('Australian chart unavailable');
@@ -1062,17 +1098,14 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       }).catch(() => {})
       : Promise.resolve();
     const results = await Promise.allSettled(types.map(loadPage));
-    await australianChart;
+    void australianChart.then(() => { if (accepts() && primeAustralia) draw(); });
     if (!accepts()) return;
     draw();
-    if (!hadRows && rows.childElementCount && !reducedMotion.matches && !fireTV) {
-      rows.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
-        { duration: 220, easing: 'ease-out' });
-    }
+    loading.hidden = true;
     failed = results.some(result => result.status === 'rejected');
     const hasMore = types.some(type => page[type] < lastPage[type]);
     const count = items.movie.length + items.tv.length;
-    const advanced = count > previousCount;
+    const advanced = count > previousCount || (count > 0 && page.movie + page.tv > previousPage);
     const tryEmptyPage = !count && Math.max(page.movie, page.tv) < 3;
     const maxedOut = expandedCatalogs.includes(current) && browseModes.includes(scope) &&
       types.some(type => page[type] >= catalogPageLimit);
@@ -1086,7 +1119,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     retryButton.disabled = false;
     view.setAttribute('aria-busy', 'false');
     busyGeneration = -1;
-    canPage = hasMore && !failed && (advanced || tryEmptyPage || scope === 'list');
+    canPage = hasMore && !failed && (advanced || page.movie + page.tv > previousPage);
+    if (canPage && !advanced && !count) status.textContent = 'Loading titles…';
     const end = pageEnd.getBoundingClientRect().top + window.scrollY;
     observePageEnd(tryEmptyPage || (scope === 'list' && !advanced) || end > previousEnd + 1);
   }
@@ -1103,7 +1137,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     resumeRow.replaceChildren();
     picksSection.replaceChildren();
     recommended = null;
-    view.toggleAttribute('data-personalized', type === 'all' && !group && !channel);
+    view.toggleAttribute('data-personalized', type === 'all' && !group);
     failed = false;
     mode = type;
     view.dataset.catalogMode = type;
@@ -1124,11 +1158,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     listButton.setAttribute('aria-pressed', String(type === 'list'));
     brandShelf.hidden = current !== 'disney' || type !== 'all';
     updateBrandPlayback();
-    for (const tab of tabs) tab.setAttribute('aria-pressed', String(!brand && (!channel || mode !== 'all') && mode === tab.dataset.providerType));
+    for (const tab of tabs) tab.setAttribute('aria-pressed', String(!brand && mode === tab.dataset.providerType));
     channelGroup.hidden = current !== 'prime';
-    for (const button of channelButtons) {
-      button.setAttribute('aria-pressed', String(channel === (primeChannels[button.dataset.primeChannel] || null)));
-    }
     for (const button of brands) button.setAttribute('aria-pressed', String(brand === button));
     originals.hidden = current === 'prime';
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
@@ -1140,16 +1171,22 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       moviesTab.before(seriesTab);
       navLinks.after(searchButton);
     }
-    const name = channel ? `${channel.name} on Prime Video` : watchApps[current].name;
+    const name = watchApps[current].name;
     const suffix = group ? group.dataset.brandName || group.querySelector('img')?.alt
-      : { list: current === 'prime' ? 'Saved' : 'My List', sports: 'Live Sports' }[type];
-    heading.textContent = suffix ? `${name} · ${suffix}` : name;
-    heading.classList.toggle('sr-only', current !== 'prime' || type !== 'list');
+      : { tv: current === 'prime' ? 'TV Shows' : 'Series', movie: 'Movies', originals: 'Originals',
+        list: current === 'prime' ? 'Saved' : 'My List', sports: 'Live Sports' }[type];
+    heading.textContent = suffix || name;
+    heading.classList.toggle('sr-only', !suffix || type === 'sports');
     window.scrollTo(0, 0);
     if (type !== 'all' || group) stopIntro(false);
     if (type === 'sports') {
+      loading.hidden = true;
       showHboSports();
     } else {
+      if (!group && (type === 'tv' || type === 'movie')) {
+        items[type] = cachedPages.get(`${current}:${type}`) || [];
+        if (items[type].length) draw();
+      }
       if (type === 'list') {
         const membership = catalogMembership();
         for (const item of library) {
@@ -1157,12 +1194,16 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         }
         draw();
       }
-      void load();
-      if (browseModes.includes(type)) void loadSupplementalRows();
+      const scopeRun = generation;
+      void load().then(() => {
+        if (scopeRun === generation && browseModes.includes(type) && !view.classList.contains('hidden')) {
+          void loadSupplementalRows();
+        }
+      }).catch(() => showCatalogError(scopeRun));
       if (type === 'all' && !group) {
         seedFeatured();
         precheckSaved();
-        if (!channel) refreshPersonalShelves();
+        refreshPersonalShelves();
       }
     }
     animateCatalogPage();
@@ -1171,8 +1212,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   let pageAnimation;
   function animateCatalogPage() {
     pageAnimation?.cancel();
-    if (!launch.hidden || reducedMotion.matches || fireTV) return;
-    pageAnimation = view.querySelector('.provider-main').animate([
+    if (!launch.hidden || reducedMotion.matches || fireTV || mode !== 'all') return;
+    pageAnimation = view.querySelector('.provider-main').animate?.([
       { opacity: 0.45, transform: 'translateY(7px)' },
       { opacity: 1, transform: 'translateY(0)' }
     ], { duration: 260, easing: 'cubic-bezier(.2,.7,.25,1)' });
@@ -1306,7 +1347,6 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     if (!Object.hasOwn(watchApps, app)) return;
     stopIntro(false);
     current = app;
-    channel = null;
     view.dataset.watchApp = app;
     const launching = startIntro(app);
     navigate('provider');
@@ -1367,12 +1407,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       closeSearchAndFocus();
     }
   });
-  for (const button of channelButtons) {
-    button.onclick = () => {
-      channel = primeChannels[button.dataset.primeChannel] || null;
-      reset();
-    };
-  }
+  primeHome.onclick = () => reset();
   originals.onclick = () => reset('originals');
   sportsButton.onclick = () => reset('sports');
   for (const tab of view.querySelectorAll('[data-provider-type]')) tab.onclick = () => {
@@ -1411,5 +1446,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   window.addEventListener('opencloud:player-closed', () => {
     if (view.hasAttribute('data-personalized')) refreshPersonalShelves();
   });
-  retryButton.onclick = () => void load();
+  retryButton.onclick = () => {
+    const run = generation;
+    void load().catch(() => showCatalogError(run));
+  };
 }

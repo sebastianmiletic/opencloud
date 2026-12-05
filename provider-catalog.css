@@ -1,5 +1,8 @@
 .provider-launch[hidden] { display: none; }
-#providerView[data-launching] > :is(.provider-navigation, .provider-main) { visibility: hidden; }
+#providerView[data-launching] > :is(.provider-navigation, .provider-main) {
+  opacity: 0;
+  pointer-events: none;
+}
 body:has(.provider-launch:not([hidden])) { overflow: hidden; }
 
 .provider-launch {
@@ -343,8 +346,6 @@ body:has(.provider-launch:not([hidden])) { overflow: hidden; }
   object-fit: contain;
   filter: brightness(0) invert(.96);
 }
-.prime-channels [data-prime-channel="max"] img { width: 2.7rem; }
-.prime-channels [data-prime-channel="paramount"] img { width: 2rem; height: 1.95rem; }
 [data-watch-app="prime"] .provider-nav-links #providerSearch i { display: inline-block; font-size: 1.1rem; }
 [data-watch-app="prime"] #providerSearch span { display: none; }
 [data-watch-app="prime"] .provider-nav-links {
@@ -468,34 +469,50 @@ body:has(.provider-launch:not([hidden])) { overflow: hidden; }
   transition: background-color 180ms ease-out, border-color 180ms ease-out;
 }
 [data-watch-app="prime"] .provider-hero-actions {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+}
+[data-watch-app="prime"] .provider-hero-actions .provider-play {
+  gap: .7rem;
+  background: transparent;
+  border: 0;
+  color: var(--prime-text);
+  padding: 0 .5rem 0 0;
+  text-shadow: 0 2px 7px oklch(0.11 0.014 245 / .65);
+}
+[data-watch-app="prime"] .provider-hero-actions .provider-play:hover { background: transparent; color: white; }
+.prime-play-icon,
+[data-watch-app="prime"] .provider-hero-actions :is(.provider-info, .provider-save) {
   display: grid;
-  width: max-content;
-  max-width: 100%;
-  grid-template-columns: auto auto;
-  justify-items: start;
-  gap: .6rem;
+  place-items: center;
+  width: 2.9rem;
+  height: 2.9rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  transition: background-color 180ms ease, transform 180ms ease;
 }
-[data-watch-app="prime"] .provider-info {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: stretch;
-  min-height: 2.15rem;
-  padding-block: .35rem;
+.prime-play-icon {
+  background: oklch(0.98 0.006 240);
+  color: oklch(0.11 0.01 245);
 }
-[data-watch-app="prime"] .provider-play { grid-area: 2 / 1; justify-self: stretch; }
-[data-watch-app="prime"] .provider-save { grid-area: 2 / 2; }
-[data-watch-app="prime"] .provider-action:is(:hover, :focus-visible):not(:disabled) {
-  border-color: var(--prime-accent);
-  filter: none;
+.prime-play-icon .fa-play::before { background-color: currentColor; }
+[data-watch-app="prime"] .provider-hero-actions .provider-play:hover .prime-play-icon {
+  transform: scale(1.06);
 }
-[data-watch-app="prime"] .provider-play {
-  padding-inline: 1.25rem;
-  border-color: transparent;
-  background: var(--prime-accent);
-  color: oklch(0.16 0.036 246);
+[data-watch-app="prime"] .provider-hero-actions :is(.provider-info, .provider-save) {
+  background: oklch(0.91 0.02 244 / .18);
+  border: 1px solid oklch(0.92 0.02 244 / .24);
+  color: oklch(0.98 0.006 244);
 }
-[data-watch-app="prime"] .provider-play:hover { background: oklch(0.9 0.09 222); }
-[data-watch-app="prime"] .provider-save { width: 2.85rem; }
+body:not(.device-fire-tv) [data-watch-app="prime"] .provider-hero-actions :is(.provider-info, .provider-save) {
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+[data-watch-app="prime"] .provider-hero-actions :is(.provider-info, .provider-save):hover:not(:disabled) {
+  background: oklch(0.91 0.02 244 / .3);
+}
 [data-watch-app="prime"] #providerStatus { color: var(--prime-muted); }
 body:has(#providerView[data-watch-app="prime"]:not(.hidden)) #itemModal > .modal-content {
   border: 1px solid oklch(0.91 0.027 241 / .2);
@@ -980,9 +997,15 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 [data-watch-app="prime"] .provider-hero-dots.hero-dots { bottom: 2.5rem; }
 [data-watch-app="prime"] .hero-dot.active::after { background: var(--prime-accent); }
 .provider-hero-dots .hero-dot::after {
-  transition: transform 240ms cubic-bezier(.2,.75,.25,1), background-color 200ms ease;
+  width: .4rem;
+  height: .4rem;
+  transition: transform 220ms cubic-bezier(.2,.75,.25,1), background-color 200ms ease;
 }
-.provider-hero-dots .hero-dot.active::after { transform: scaleX(1.65); }
+.provider-hero-dots .hero-dot.active::after {
+  width: .4rem;
+  height: .4rem;
+  transform: scale(1.35);
+}
 @media (max-width: 1050px) {
   .provider-view[data-watch-app="prime"][data-searching] .provider-main { padding-top: 6.5rem; }
 }
@@ -994,8 +1017,6 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   }
   .provider-navigation .prime-channels button { padding-inline: .3rem; }
   .prime-channels img { width: 2.5rem; }
-  .prime-channels [data-prime-channel="max"] img { width: 2rem; }
-  .prime-channels [data-prime-channel="paramount"] img { width: 1.55rem; }
   [data-watch-app="netflix"] #providerAccountSlot { order: 0; }
   [data-watch-app="netflix"] .provider-inline-search:not([hidden]) { max-width: calc(100% - 8rem); }
 }
@@ -1015,4 +1036,68 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
   .provider-hero-outgoing .provider-hero-copy, .provider-inline-search { animation: none; }
   .provider-title-card .provider-card-play, .provider-hero-dots .hero-dot::after,
   [data-watch-app="disney"] .provider-nav-links button { transition: none; }
+}
+
+.provider-view #providerTitle:not(.sr-only) {
+  margin: 0;
+  padding-inline: var(--provider-gutter);
+  color: inherit;
+  font-size: clamp(1.65rem, 3.5vw, 2.5rem);
+  line-height: 1.15;
+}
+.provider-view[data-searching] #providerTitle { display: none; }
+#providerStatus:not(:empty) {
+  margin: .75rem 0 1.25rem;
+  color: oklch(0.86 0.024 258);
+}
+.provider-loading[hidden] { display: none; }
+.provider-loading {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: .65rem;
+  margin-block: 1rem;
+}
+.provider-loading span {
+  aspect-ratio: 16 / 10;
+  border-radius: .65rem;
+  background: oklch(0.95 0.01 250 / .09);
+}
+@media (max-width: 700px) {
+  .provider-loading { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+.provider-card-caption .title-release-art,
+:is(.home-card-title, .search-card-copy strong, .up-next-copy strong, .collection-title-name) .title-release-art {
+  display: block;
+  width: auto;
+  max-width: min(100%, 11rem);
+  height: auto;
+  max-height: 2.25rem;
+  object-fit: contain;
+}
+.category-card .card-poster .home-card-title .title-release-art {
+  position: static;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: 2.25rem;
+  transform: none;
+}
+.home-card-title {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 1;
+  padding: 1.5rem .6rem .55rem;
+  background: linear-gradient(transparent, oklch(0.1 0.017 255 / .95));
+  color: oklch(0.98 0.006 255);
+  text-align: start;
+  font-size: .78rem;
+  opacity: 0;
+  transition: opacity 170ms ease;
+}
+.category-card:is(:hover, :focus-visible) .home-card-title { opacity: 1; }
+.card-poster:not(:has(> img)) .home-card-title { opacity: 1; }
+[data-watch-app="disney"] .provider-catalog-grid .provider-card-caption { opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .prime-play-icon, .home-card-title { transition: none; }
+  [data-watch-app="prime"] .provider-hero-actions .provider-play:hover .prime-play-icon { transform: none; }
 }
