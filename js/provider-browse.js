@@ -63,8 +63,6 @@ const titleTypes = ['movie', 'tv'];
 const scopedModes = ['search', 'list', 'history'];
 const browseModes = ['all', 'movie', 'tv', 'originals'];
 const expandedCatalogs = ['netflix', 'disney'];
-const defaultRegions = ['AU', 'BR', 'CA', 'DE', 'ES', 'FR', 'GB', 'IN', 'IT', 'JP', 'KR', 'MX', 'NZ', 'PH', 'US'];
-const titleDates = { movie: 'primary_release_date', tv: 'first_air_date' };
 const catalogPageLimit = 500;
 const hboShelves = [
   ['Action', [28, 10759], true],
@@ -102,24 +100,15 @@ async function availableTitles(results, type, providerIds, region, isCurrent, fr
   return { matches, incomplete };
 }
 
-function catalogUrl({ ids, network, originalsCompanies }, type, page, region, { companies, originals, year, sort }) {
-  const date = titleDates[type];
-  const order = { popular: 'popularity.desc', newest: `${date}.desc`, rated: 'vote_average.desc' };
+function catalogUrl({ ids, network, originalsCompanies }, type, page, region, { companies, originals }) {
   const params = new URLSearchParams({
     with_watch_providers: ids.join('|'), watch_region: region, with_watch_monetization_types: 'flatrate',
-    include_adult: 'false', language: 'en-US', sort_by: order[sort] || order.popular, page
+    include_adult: 'false', language: 'en-US', sort_by: 'popularity.desc', page
   });
   if (companies || (originals && type === 'movie' && originalsCompanies)) {
     params.set('with_companies', companies || originalsCompanies);
   }
   if (originals && type === 'tv') params.set('with_networks', network);
-  if (year) {
-    params.set(`${date}.gte`, `${year}-01-01`);
-    params.set(`${date}.lte`, `${year}-12-31`);
-  } else if (sort === 'newest') {
-    params.set(`${date}.lte`, new Date().toISOString().slice(0, 10));
-  }
-  if (sort === 'rated') params.set('vote_count.gte', '25');
   return `${BASE_URL}/discover/${type}?${params}`;
 }
 
@@ -175,19 +164,11 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const tabs = [...view.querySelectorAll('.provider-nav-links [data-provider-type]')];
   const brands = [...view.querySelectorAll('[data-provider-brand]')];
   const regionNames = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames(['en'], { type: 'region' }) : null;
-  const regionSelect = document.getElementById('providerCatalogRegion');
-  const filters = document.getElementById('providerCatalogFilters');
-  const yearSelect = document.getElementById('providerCatalogYear');
-  const sortSelect = document.getElementById('providerCatalogSort');
   const attribution = document.getElementById('providerAttribution');
-  const regionText = document.getElementById('providerRegion');
   const launch = document.getElementById('providerLaunch');
   if (nativeFireTV) attribution.removeAttribute('href');
-  const detectedRegion = watchRegion();
-  let preferredRegion = detectedRegion;
-  let region = detectedRegion;
-  let regionLabel = regionNames?.of(region) || region;
-  let regionsLoaded = false;
+  const region = watchRegion();
+  const regionLabel = regionNames?.of(region) || region;
   let current;
   let mode;
   let brand;
@@ -200,35 +181,6 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   let searchTerm = '';
   let busyGeneration = -1;
   let failed = false;
-
-  function setRegions(codes) {
-    const choices = [...new Set([region, detectedRegion, ...codes])].filter(code => /^[A-Z]{2}$/.test(code));
-    const options = choices.map(code => [regionNames?.of(code) || code, code]);
-    options.sort((a, b) => a[0].localeCompare(b[0]));
-    regionSelect.replaceChildren(...options.map(([name, code]) => new Option(name, code)));
-    regionSelect.value = region;
-  }
-
-  setRegions(defaultRegions);
-  for (let year = new Date().getFullYear(); year >= 1900; year--) {
-    yearSelect.add(new Option(String(year), String(year)));
-  }
-
-  function setRegion(next) {
-    region = next;
-    regionLabel = regionNames?.of(region) || region;
-    regionSelect.value = region;
-    regionText.textContent = `Catalog availability in ${regionLabel}`;
-  }
-
-  function loadRegions() {
-    if (regionsLoaded) return;
-    regionsLoaded = true;
-    void catalogRequest(`${BASE_URL}/watch/providers/regions`).then(data => {
-      if (Array.isArray(data?.results)) setRegions(data.results.map(entry => entry.iso_3166_1));
-      else regionsLoaded = false;
-    }).catch(() => { regionsLoaded = false; });
-  }
 
   function showHboSports() {
     const coverage = hboSportsCoverage[region];
@@ -350,7 +302,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     shelf.append(heading);
     const strip = element('div', 'provider-strip');
     strip.dataset.art = portrait ? 'poster' : 'wide';
-    if (expandedCatalogs.includes(current) && (mode !== 'all' || brand || yearSelect.value)) {
+    if (expandedCatalogs.includes(current) && (mode !== 'all' || brand)) {
       strip.classList.add('provider-catalog-grid');
     }
     for (const item of titles) {
@@ -435,10 +387,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const scope = mode;
     const term = searchTerm;
     const provider = watchApps[current];
-    const regional = region;
-    const selection = { companies: brand?.dataset.companies, originals: scope === 'originals',
-      year: expandedCatalogs.includes(current) ? yearSelect.value : '',
-      sort: expandedCatalogs.includes(current) ? sortSelect.value : '' };
+    const selection = { companies: brand?.dataset.companies, originals: scope === 'originals' };
     const retry = failed;
     const types = (scope === 'all' || scopedModes.includes(scope) || (scope === 'originals' && provider.originalsCompanies)
       ? titleTypes : [scope === 'originals' ? 'tv' : scope])
@@ -456,12 +405,12 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       } else {
         const url = scope === 'search'
           ? `${BASE_URL}/search/${type}?${new URLSearchParams({ query: term, include_adult: 'false', language: 'en-US', page: next })}`
-          : catalogUrl(provider, type, next, regional, selection);
+          : catalogUrl(provider, type, next, region, selection);
         data = await catalogRequest(url, retry);
       }
       if (!Array.isArray(data?.results)) throw new Error('Catalog unavailable');
       const result = scopedModes.includes(scope)
-        ? await availableTitles(data.results, type, provider.ids, regional, accepts, retry)
+        ? await availableTitles(data.results, type, provider.ids, region, accepts, retry)
         : { matches: data.results, incomplete: false };
       if (!accepts()) return;
       const batch = result.matches.filter(item => Number.isSafeInteger(item.id))
@@ -493,7 +442,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const maxedOut = expandedCatalogs.includes(current) && browseModes.includes(scope) &&
       types.some(type => page[type] >= catalogPageLimit);
     status.textContent = failed ? 'Some titles could not load. Try again.' : maxedOut
-      ? 'Refine the catalog by year to see more titles.' : available ? '' : hasMore
+      ? 'Search by title to find more.' : available ? '' : hasMore
       ? 'No matching titles on this page. Load more to keep looking.'
       : 'No titles are available for this selection.';
     more.textContent = failed ? 'Retry' : 'Load more';
@@ -519,8 +468,6 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     rows.replaceChildren();
     more.hidden = true;
     form.hidden = type !== 'search';
-    filters.hidden = !expandedCatalogs.includes(current);
-    yearSelect.disabled = sortSelect.disabled = !browseModes.includes(type);
     sportsButton.hidden = current !== 'hbo';
     sportsButton.setAttribute('aria-pressed', String(type === 'sports'));
     sportsPanel.hidden = type !== 'sports';
@@ -559,11 +506,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     searchTerm = '';
     current = app;
     view.dataset.watchApp = app;
-    setRegion(expandedCatalogs.includes(app) ? preferredRegion : detectedRegion);
-    yearSelect.value = '';
-    sortSelect.value = 'popular';
     attribution.hidden = !expandedCatalogs.includes(app);
-    if (expandedCatalogs.includes(app)) loadRegions();
     navigate('provider');
     launch.querySelector('.provider-launch-name').textContent = watchApps[app].name;
     launch.hidden = !expandedCatalogs.includes(app);
@@ -598,13 +541,6 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     searchTimer = setTimeout(submitSearch, 320);
   };
   originals.onclick = () => reset('originals');
-  const changeFilters = () => {
-    if (!current || view.classList.contains('hidden')) return;
-    preferredRegion = regionSelect.value;
-    setRegion(preferredRegion);
-    reset(mode, brand);
-  };
-  for (const control of [regionSelect, yearSelect, sortSelect]) control.addEventListener('change', changeFilters);
   sportsButton.onclick = () => reset('sports');
   for (const tab of view.querySelectorAll('[data-provider-type]')) tab.onclick = () => {
     if (tab.dataset.providerType !== mode || brand) reset(tab.dataset.providerType);

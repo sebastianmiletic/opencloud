@@ -5856,7 +5856,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   font: inherit;
 }
 #providerStatus:empty { display: none; }
-.provider-region { margin-top: 1.25rem; color: #b9b9c3; font-size: 0.78rem; }
 @media (max-width: 700px) {
   .provider-view[data-watch-app="disney"]:not(.hidden) { display: block; padding-bottom: 3.65rem; }
   .provider-view[data-watch-app="disney"] .provider-navigation {
