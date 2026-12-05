@@ -320,7 +320,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     copy.append(actions);
     hero.append(copy);
     container.replaceChildren(hero);
-    if (current === 'disney') addTitleArtwork(name, item.media_type, item.id);
+    if (expandedCatalogs.includes(current)) addTitleArtwork(name, item.media_type, item.id);
   }
 
   function makeFeaturedGallery(movies, shows) {

@@ -5742,7 +5742,6 @@ input[type="checkbox"] { accent-color: var(--accent); }
   line-height: 1.04;
   overflow-wrap: anywhere;
 }
-[data-watch-app="netflix"] .provider-hero-title { padding-left: 0.8rem; border-left: 0.42rem solid #b91c1c; }
 .provider-hero-meta { display: flex; gap: 0.8rem; align-items: center; font-weight: 650; font-size: 0.86rem; }
 .provider-stars { color: #dc2626; display: flex; gap: 0.18rem; }
 .provider-overview {

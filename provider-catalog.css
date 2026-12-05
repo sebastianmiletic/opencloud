@@ -37,6 +37,32 @@
   font-size: .78rem;
   text-underline-offset: .2rem;
 }
+.provider-view[data-watch-app="netflix"] .provider-navigation {
+  min-width: 0;
+  background: transparent;
+  text-shadow: 0 1px 6px oklch(0.13 0.01 260);
+}
+.provider-view[data-watch-app="netflix"]:not(.hidden):has(#providerSpotlight .provider-hero) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-watch-app="netflix"]:has(#providerSpotlight .provider-hero) > :is(.provider-navigation, .provider-main) {
+  grid-area: 1 / 1;
+}
+[data-watch-app="netflix"] .provider-navigation { align-self: start; }
+[data-watch-app="netflix"] .provider-hero::before {
+  background: linear-gradient(180deg, oklch(0.13 0.01 260 / .76), transparent 26%),
+    linear-gradient(90deg, #141414 0%, #141414a6 30%, transparent 75%),
+    linear-gradient(0deg, #141414 1%, transparent 63%);
+}
+[data-watch-app="netflix"] .provider-hero-copy { padding-top: 6.5rem; }
+[data-watch-app="netflix"] .provider-hero-title .title-release-art {
+  max-width: min(100%, 24rem);
+  max-height: clamp(5.5rem, 17vh, 10rem);
+}
+[data-watch-app="netflix"] :is(.provider-strip, .provider-nav-links) { scrollbar-width: none; }
+[data-watch-app="netflix"] :is(.provider-strip, .provider-nav-links)::-webkit-scrollbar { display: none; }
+
 .provider-strip.provider-catalog-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 10rem), 1fr));
