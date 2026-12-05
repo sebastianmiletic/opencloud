@@ -7,6 +7,7 @@ import { userCollection } from './state.js';
 import { genreDiscoverParams, searchGenre } from './genre-search.js';
 import { mergeSearchTitles, normalizeSearchText, rankSearchTitles, searchCollectionId } from './search-ranking.js';
 import { addTitleArtwork, warmTitleArtwork } from './title-art.js';
+import { backdropTint } from './hero.js';
 import { showToast } from './utils.js';
 
 const watchApps = {
@@ -71,6 +72,7 @@ const titleTypes = ['movie', 'tv'];
 const browseModes = ['all', 'apple-plus', 'movie', 'tv', 'originals'];
 const expandedCatalogs = ['netflix', 'disney'];
 const providerIntros = {
+  apple: new URL('../assets/watch-apps/intros/apple-tv.mp4', import.meta.url).href,
   hbo: new URL('../assets/watch-apps/intros/hbo-max.mp4', import.meta.url).href,
   netflix: fireTV ? new URL('../assets/watch-apps/intros/netflix-hd.mp4', import.meta.url).href
     : new URL('../assets/watch-apps/intros/netflix.mp4', import.meta.url).href,
@@ -262,6 +264,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const launch = document.getElementById('providerLaunch');
   const introVideo = document.getElementById('providerIntroVideo');
   const covered = [view.querySelector('.provider-navigation'), view.querySelector('.provider-main')];
+  const main = covered[1];
   const browseContent = [spotlight, rows.closest('.provider-shelves')];
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const visibleBrandVideos = new Set();
@@ -310,6 +313,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const regionLabel = regionNames?.of(region) || region;
   let current;
   let mode;
+  let appleNavHover;
   let featuredTimer;
   let featuredKey;
   let featuredSignature;
@@ -444,6 +448,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       clearTimeout(session.timeout);
       session.timeout = setTimeout(finish, 8500);
     }, { signal: controller.signal });
+    launch.dataset.introApp = app;
     launch.setAttribute('aria-label', `${watchApps[app].name} intro`);
     view.setAttribute('data-launching', '');
     launch.hidden = false;
@@ -491,6 +496,35 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     return type === 'all' || type === 'apple-plus';
   }
 
+  function updateAppleNavHighlight() {
+    if (current !== 'apple' || view.classList.contains('hidden')) return;
+    const target = appleNavHover || navLinks.querySelector('button:focus-visible') ||
+      navLinks.querySelector('button[aria-pressed="true"]:not([hidden])');
+    if (!target) return;
+    const rail = navLinks.getBoundingClientRect();
+    const button = target.getBoundingClientRect();
+    navLinks.parentElement.style.setProperty('--apple-nav-width', `${rail.width}px`);
+    if (!button.width) return;
+    navLinks.style.setProperty('--apple-highlight-x', `${button.left - rail.left + navLinks.scrollLeft}px`);
+    navLinks.style.setProperty('--apple-highlight-width', `${button.width}px`);
+    navLinks.querySelector('.apple-nav-highlighted')?.classList.remove('apple-nav-highlighted');
+    target.classList.add('apple-nav-highlighted');
+  }
+
+  navLinks.addEventListener('pointerover', event => {
+    if (current !== 'apple' || event.pointerType !== 'mouse') return;
+    appleNavHover = event.target.closest('button');
+    updateAppleNavHighlight();
+  });
+  navLinks.addEventListener('pointerleave', () => {
+    appleNavHover = null;
+    updateAppleNavHighlight();
+  });
+  navLinks.addEventListener('focusin', updateAppleNavHighlight);
+  navLinks.addEventListener('focusout', () => queueMicrotask(updateAppleNavHighlight));
+  const navResize = new ResizeObserver(updateAppleNavHighlight);
+  navResize.observe(navLinks);
+
   function spotlightImage(item) {
     return art(item.backdrop_path, fireTV ? 'w1280' : 'original') || art(item.poster_path, 'w780');
   }
@@ -511,6 +545,13 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       hit.onclick = () => void preview(item.id, item.media_type, 'apple');
       hero.append(hit);
       mountSpotlight(hero, container);
+      const reflection = art(item.backdrop_path, 'w780');
+      main.style.setProperty('--apple-reflection', reflection ? `url("${reflection}")` : 'none');
+      void backdropTint(item.backdrop_path).then(colors => {
+        if (current !== 'apple' || !hero.isConnected || hero.classList.contains('provider-hero-outgoing')) return;
+        main.style.setProperty('--hero-art-color', colors?.left || colors?.right || '');
+        main.style.setProperty('--hero-secondary-color', colors?.right || colors?.left || '');
+      });
       return;
     }
     const copy = element('div', 'provider-hero-copy');
@@ -1246,6 +1287,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     originals.hidden = current === 'prime';
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
     const apple = current === 'apple';
+    appleNavHover = null;
+    navLinks.querySelector('.apple-nav-highlighted')?.classList.remove('apple-nav-highlighted');
     applePlus.hidden = !apple;
     seriesTab.hidden = moviesTab.hidden = apple;
     homeLabel.textContent = apple ? 'Watch Now' : 'Home';
@@ -1256,6 +1299,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       if (linkedSearch) navLinks.append(searchButton);
       else navLinks.after(searchButton);
     }
+    if (apple) updateAppleNavHighlight();
     if (current === 'prime' && (moviesTab.compareDocumentPosition(seriesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
       seriesTab.before(moviesTab);
     } else if (current !== 'prime' && (seriesTab.compareDocumentPosition(moviesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
@@ -1303,10 +1347,10 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   function animateCatalogPage() {
     pageAnimation?.cancel();
     if (!launch.hidden || reducedMotion.matches || fireTV || mode !== 'all') return;
-    pageAnimation = view.querySelector('.provider-main').animate?.([
-      { opacity: 0.45, transform: 'translateY(7px)' },
-      { opacity: 1, transform: 'translateY(0)' }
-    ], { duration: 260, easing: 'cubic-bezier(.2,.7,.25,1)' });
+    const frames = current === 'apple'
+      ? [{ opacity: 0.65 }, { opacity: 1 }]
+      : [{ opacity: 0.45, transform: 'translateY(7px)' }, { opacity: 1, transform: 'translateY(0)' }];
+    pageAnimation = main.animate?.(frames, { duration: 260, easing: 'cubic-bezier(.2,.7,.25,1)' });
   }
 
   function showSearchContent(active) {
@@ -1333,6 +1377,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     clearTimeout(inlineTimer);
     inlineRun++;
     inlineSearch.hidden = true;
+    navLinks.inert = false;
     searchContent.setAttribute('aria-busy', 'false');
     showSearchContent(false);
     inlineMore.hidden = true;
@@ -1465,6 +1510,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       inlineSearch.hidden = false;
       searchButton.setAttribute('aria-expanded', 'true');
       inlineQuery.focus();
+      if (current === 'apple') navLinks.inert = true;
     }
   };
   document.getElementById('providerInlineClose').onclick = closeSearchAndFocus;

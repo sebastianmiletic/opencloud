@@ -22,6 +22,19 @@ body:has(.provider-launch:not([hidden])) { overflow: hidden; }
   object-fit: contain;
   background: oklch(0.08 0.005 260);
 }
+.provider-launch[data-intro-app="hbo"] {
+  background: #000;
+  overflow: hidden;
+}
+.provider-launch[data-intro-app="hbo"] video {
+  background: #000;
+  transform: translateY(calc(-1 * min(14vh, 7.875vw)));
+  mask-image: linear-gradient(black 92%, transparent);
+  -webkit-mask-image: linear-gradient(black 92%, transparent);
+}
+.provider-launch[data-intro-app="apple"] {
+  background: #000;
+}
 .provider-launch:focus { outline: none; }
 
 .provider-view[data-watch-app="netflix"] .provider-navigation {
@@ -1119,7 +1132,7 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 
 .watch-app-card img.espn-app-icon {
   padding: 25% 13%;
-  background: oklch(0.97 0.006 254);
+  background: #000;
   object-fit: contain;
 }
 .watch-app-card[aria-disabled="true"] { cursor: default; }
@@ -1131,50 +1144,93 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 
 .provider-view[data-watch-app="apple"]:not(.hidden) {
   --apple-surface: oklch(0.13 0.012 257);
+  --apple-hero-height: clamp(31rem, 82vh, 57rem);
   background: var(--apple-surface);
   color: oklch(0.97 0.008 255);
 }
-.provider-view[data-watch-app="apple"] .provider-navigation {
+.provider-view[data-watch-app="apple"]:not(.hidden):has(#providerSpotlight:not(.hidden) .provider-hero) {
   display: grid;
-  grid-template-columns: auto minmax(4.6rem, 1fr) auto minmax(5rem, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+}
+[data-watch-app="apple"]:has(#providerSpotlight:not(.hidden) .provider-hero) > :is(.provider-navigation, .provider-main) {
+  grid-area: 1 / 1;
+}
+.provider-view[data-watch-app="apple"] .provider-navigation {
+  --apple-pill-height: 2.85rem;
+  --apple-glass: linear-gradient(155deg,
+    oklch(0.94 0.013 251 / .22), oklch(0.40 0.021 254 / .38) 53%, oklch(0.20 0.013 255 / .43));
+  --apple-glass-edge: oklch(0.96 0.013 251 / .22);
+  --apple-glass-shine: inset 0 1px oklch(0.98 0.01 255 / .22), 0 .32rem 1.2rem oklch(0.08 0.012 255 / .26);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-self: start;
+  align-items: center;
   min-height: 4.55rem;
-  padding: .6rem var(--provider-gutter);
+  padding: .65rem var(--provider-gutter);
   gap: .55rem;
   background: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
 }
-[data-watch-app="apple"] #providerBack { grid-area: 1 / 1; }
-[data-watch-app="apple"] .provider-wordmark {
-  grid-area: 1 / 2;
+[data-watch-app="apple"] #providerBack {
+  grid-area: 1 / 1;
   justify-self: start;
+  padding-inline: .2rem;
+}
+[data-watch-app="apple"] .provider-wordmark {
+  grid-area: 1 / 1;
+  justify-self: start;
+  margin-inline-start: 2rem;
   padding-inline: .15rem;
 }
-[data-watch-app="apple"] .provider-wordmark [data-provider-wordmark="apple"] { width: 4.4rem; height: 2rem; }
+[data-watch-app="apple"] .provider-wordmark [data-provider-wordmark="apple"] {
+  width: 3.5rem;
+  height: 1.65rem;
+}
 [data-watch-app="apple"] .provider-nav-links {
-  grid-area: 1 / 3;
+  grid-area: 1 / 2;
+  position: relative;
   display: flex;
-  align-items: center;
+  align-items: stretch;
+  justify-self: center;
   width: max-content;
   max-width: 100%;
-  padding: .26rem;
-  gap: .12rem;
-  border: 1px solid oklch(0.92 0.01 260 / .16);
+  min-height: var(--apple-pill-height);
+  padding: 0;
+  gap: 0;
   border-radius: 999px;
-  background: oklch(0.43 0.018 255 / .52);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  background: var(--apple-glass);
+  box-shadow: inset 0 0 0 1px var(--apple-glass-edge), var(--apple-glass-shine);
+  backdrop-filter: blur(17px) saturate(155%);
+  -webkit-backdrop-filter: blur(17px) saturate(155%);
+  transition: opacity 150ms ease-out;
+}
+[data-watch-app="apple"] .provider-nav-links::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--apple-highlight-width, 0px);
+  border-radius: inherit;
+  background: oklch(0.98 0.005 252);
+  transform: translateX(var(--apple-highlight-x, 0px));
+  transition: transform 210ms cubic-bezier(.2,.75,.25,1), width 210ms cubic-bezier(.2,.75,.25,1);
+  pointer-events: none;
 }
 [data-watch-app="apple"] .provider-nav-links button {
-  min-height: 2.35rem;
-  padding-inline: .75rem;
+  position: relative;
+  min-height: inherit;
+  padding-inline: .9rem;
   border-radius: 999px;
-  color: inherit;
+  color: oklch(0.98 0.008 252);
   font-weight: 550;
+  transition: color 150ms ease-out;
 }
 [data-watch-app="apple"] .provider-nav-links button:is(:hover, :focus-visible, [aria-pressed="true"]) {
-  background: oklch(0.94 0.01 260 / .17);
-  color: inherit;
+  background: transparent;
+  color: oklch(0.98 0.008 252);
+}
+[data-watch-app="apple"] .provider-nav-links button.apple-nav-highlighted {
+  color: oklch(0.18 0.015 255);
 }
 [data-watch-app="apple"] .provider-nav-links button i,
 [data-watch-app="apple"] #providerSearch span { display: none; }
@@ -1182,20 +1238,63 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 [data-watch-app="apple"] #providerSearch { margin-inline-start: 0; }
 [data-watch-app="apple"] #providerApplePlus img {
   display: block;
-  width: 2.7rem;
-  height: 1.5rem;
+  width: 2.2rem;
+  height: 1.2rem;
   filter: invert(1);
 }
-[data-watch-app="apple"] #providerSpotlight { padding: 0 var(--provider-gutter); }
+[data-watch-app="apple"] #providerApplePlus.apple-nav-highlighted img { filter: none; }
+
+[data-watch-app="apple"] .provider-main {
+  --apple-tint: color-mix(in oklab, var(--hero-art-color) 33%, var(--apple-surface));
+  --apple-tint-end: color-mix(in oklab, var(--hero-secondary-color) 33%, var(--apple-surface));
+  --apple-fade-base: color-mix(in oklab, var(--apple-tint) 50%, var(--apple-tint-end));
+  position: relative;
+  isolation: isolate;
+  transition: --hero-art-color 480ms ease-out, --hero-secondary-color 480ms ease-out;
+}
+[data-watch-app="apple"] .provider-main:has(#providerSpotlight:not(.hidden) .provider-hero)::before,
+[data-watch-app="apple"] .provider-main:has(#providerSpotlight:not(.hidden) .provider-hero)::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  z-index: -1;
+  pointer-events: none;
+}
+[data-watch-app="apple"] .provider-main:has(#providerSpotlight:not(.hidden) .provider-hero)::before {
+  inset-block: 0;
+  background:
+    linear-gradient(to bottom, transparent 25%, var(--apple-surface) 100%),
+    linear-gradient(106deg, var(--apple-tint), var(--apple-tint-end));
+}
+[data-watch-app="apple"] .provider-main:has(#providerSpotlight:not(.hidden) .provider-hero)::after {
+  top: calc(var(--apple-hero-height) - 4rem);
+  height: clamp(20rem, 60vh, 42rem);
+  background: var(--apple-reflection, none) center 40% / cover no-repeat;
+  transform: scaleY(-1);
+  filter: blur(8px);
+  mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / .07) 34%,
+    rgb(0 0 0 / .23) 72%, transparent);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, rgb(0 0 0 / .07) 34%,
+    rgb(0 0 0 / .23) 72%, transparent);
+}
+[data-watch-app="apple"] #providerSpotlight { padding: 0; }
 [data-watch-app="apple"] .provider-editorial,
 [data-watch-app="apple"] #providerSpotlight > .provider-hero { margin: 0; }
 [data-watch-app="apple"] .provider-hero {
   display: block;
-  min-height: clamp(21rem, 65vh, 44rem);
-  background-position: center 38%;
-  border-radius: clamp(.7rem, 1.7vw, 1.35rem);
+  min-height: var(--apple-hero-height);
+  background-position: center 35%;
+  border-radius: 0;
+  mask-image: linear-gradient(to bottom, black 66%, rgb(0 0 0 / .78) 82%, transparent 100%);
+  -webkit-mask-image: linear-gradient(to bottom, black 66%, rgb(0 0 0 / .78) 82%, transparent 100%);
 }
-[data-watch-app="apple"] .provider-hero::before { display: none; }
+[data-watch-app="apple"] .provider-hero::before {
+  display: block;
+  background:
+    linear-gradient(to bottom, oklch(0.10 0.01 255 / .62), transparent 30%),
+    linear-gradient(to bottom, transparent 43%, color-mix(in oklab, var(--apple-fade-base) 19%, transparent) 63%,
+      color-mix(in oklab, var(--apple-fade-base) 62%, transparent) 84%, var(--apple-fade-base));
+}
 .apple-hero-hit {
   display: block;
   position: absolute;
@@ -1208,38 +1307,82 @@ body:not(.device-fire-tv):has(#providerView[data-watch-app="prime"]:not(.hidden)
 }
 .apple-hero-hit:focus-visible { outline: 2px solid oklch(0.98 0.006 255); outline-offset: -5px; }
 [data-watch-app="apple"] .provider-hero-dots.hero-dots {
-  position: static;
-  margin-block: .35rem .15rem;
+  position: absolute;
+  bottom: 1.45rem;
+  margin: 0;
 }
 [data-watch-app="apple"] .provider-hero-dots .hero-dot.active::after { background: oklch(0.98 0.006 255); }
 [data-watch-app="apple"] #providerUpNext + .provider-resume { margin-top: 1.75rem; }
+
 [data-watch-app="apple"] .provider-inline-search {
-  inset: calc(100% + .1rem) max(var(--provider-gutter), calc(50% - 12rem)) auto auto;
-  width: min(24rem, calc(100% - 2 * var(--provider-gutter)));
+  position: relative;
+  grid-area: 1 / 2;
+  inset: auto;
+  align-self: center;
+  width: 100%;
+  height: var(--apple-pill-height);
+  max-width: var(--apple-nav-width, 100%);
+  justify-self: center;
+  color: inherit;
+  animation: apple-glass-enter 190ms ease-out both;
 }
-[data-watch-app="apple"] .provider-navigation:has(.provider-inline-search:not([hidden])) #providerSearch { visibility: visible; }
-[data-watch-app="apple"] #providerSearch[aria-expanded="true"] { background: oklch(0.94 0.01 260 / .17); }
+[data-watch-app="apple"] .provider-navigation:has(.provider-inline-search:not([hidden])) .provider-nav-links {
+  opacity: 0;
+  pointer-events: none;
+}
+[data-watch-app="apple"] #providerInlineForm {
+  height: 100%;
+  min-height: var(--apple-pill-height);
+  padding-inline: .95rem .24rem;
+  border: 0;
+  border-radius: 999px;
+  background: var(--apple-glass);
+  box-shadow: inset 0 0 0 1px var(--apple-glass-edge), var(--apple-glass-shine);
+  backdrop-filter: blur(21px) saturate(165%);
+  -webkit-backdrop-filter: blur(21px) saturate(165%);
+}
+[data-watch-app="apple"] #providerInlineQuery {
+  font-size: .94rem;
+}
+[data-watch-app="apple"] #providerInlineQuery::placeholder { color: oklch(0.90 0.016 252); }
+@keyframes apple-glass-enter {
+  from { opacity: 0; transform: scale(.985); }
+  to { opacity: 1; transform: scale(1); }
+}
+
 @media (max-width: 760px) {
+  .provider-view[data-watch-app="apple"] {
+    --apple-hero-height: clamp(22rem, 65vh, 38rem);
+  }
   .provider-view[data-watch-app="apple"] .provider-navigation {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: .2rem .45rem;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .15rem;
+  }
+  [data-watch-app="apple"] .provider-nav-links,
+  [data-watch-app="apple"] .provider-inline-search {
+    grid-area: 2 / 1;
+    justify-self: center;
   }
   [data-watch-app="apple"] .provider-nav-links {
-    grid-area: 2 / 1 / 3 / -1;
-    justify-self: center;
     overflow-x: auto;
+    scrollbar-width: none;
   }
-  [data-watch-app="apple"] .provider-nav-links button { padding-inline: .55rem; font-size: .8rem; }
-  [data-watch-app="apple"] .provider-wordmark[aria-label] { visibility: visible; }
-  [data-watch-app="apple"] .provider-hero {
-    min-height: clamp(16rem, 47vh, 29rem);
-    background-position: center;
+  [data-watch-app="apple"] .provider-nav-links button { padding-inline: .56rem; font-size: .8rem; }
+  .provider-view[data-watch-app="apple"] .provider-navigation:has(.provider-inline-search:not([hidden])) .provider-wordmark {
+    visibility: visible;
   }
+  [data-watch-app="apple"] .provider-hero { background-position: center; }
   [data-watch-app="apple"] .provider-inline-search:not([hidden]) {
-    inset: .55rem var(--provider-gutter) auto auto;
-    width: min(21rem, calc(100% - 8rem));
+    inset: auto;
+    width: 100%;
+    max-width: var(--apple-nav-width, 100%);
   }
 }
+body.device-fire-tv [data-watch-app="apple"] .provider-main::after { filter: none; }
+
 @media (prefers-reduced-motion: reduce) {
-  .prime-ranking .provider-title-card > .provider-card-caption { transition: none; }
+  .prime-ranking .provider-title-card > .provider-card-caption,
+  [data-watch-app="apple"] :is(.provider-nav-links, .provider-nav-links button, .provider-main),
+  [data-watch-app="apple"] .provider-nav-links::before { transition: none; }
+  [data-watch-app="apple"] .provider-inline-search { animation: none; }
 }
