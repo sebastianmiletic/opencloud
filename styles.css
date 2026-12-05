@@ -5495,11 +5495,6 @@ body.device-tv .live-search-view .search-grid { grid-template-columns: repeat(4,
   background: #eff7ff;
 }
 [data-watch-app="prime"] img[data-provider-wordmark="prime"] { display: block; object-fit: contain; }
-.provider-view[data-watch-app="prime"]:not(.hidden) { background: #101b26; }
-[data-watch-app="prime"] .provider-navigation { background: #142331; }
-[data-watch-app="prime"] .provider-hero::before { background: linear-gradient(90deg, #10212f 0%, #10212fb0 32%, transparent 80%), linear-gradient(0deg, #101b26 0%, transparent 45%); }
-[data-watch-app="prime"] .provider-hero { min-height: clamp(25rem, 58vh, 40rem); }
-[data-watch-app="prime"] .provider-title-card:focus-visible { outline-color: #79d4ff; }
 
 .watch-app-card img.apple-app-icon {
   padding: 24% 15%;

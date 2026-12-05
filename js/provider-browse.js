@@ -407,6 +407,14 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const controls = featured.map(item => {
       const button = element('button', 'provider-feature-option');
       button.type = 'button';
+      if (current === 'prime') {
+        const image = element('img');
+        image.src = art(item.backdrop_path, 'w500');
+        image.alt = '';
+        image.decoding = 'async';
+        image.onerror = () => image.remove();
+        button.append(image);
+      }
       button.append(element('span', '', titleOf(item)));
       return button;
     });
@@ -433,7 +441,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
         strip.classList.add('prime-ranking');
         shelf.append(element('p', 'prime-ranking-source', 'Ranked by TMDB popularity'));
       }
-      if (expandedCatalogs.includes(current) && (mode !== 'all' || brand)) {
+      if ((expandedCatalogs.includes(current) || current === 'prime') && (mode !== 'all' || brand)) {
         strip.classList.add('provider-catalog-grid');
       }
       strip.tabIndex = 0;
@@ -456,7 +464,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       const title = titleOf(item);
       const rank = index + 1;
       card.setAttribute('aria-label', ranked ? `Number ${rank}, ${title}` : `Open ${title}`);
-      const src = (portrait ? art(item.poster_path, 'w342') : art(item.backdrop_path, ranked ? 'w780' : 'w500'))
+      const src = (portrait ? art(item.poster_path, 'w342') : art(item.backdrop_path, current === 'prime' ? 'w780' : 'w500'))
         || art(item.poster_path, 'w342');
       const artwork = ranked ? element('div', 'prime-rank-art') : card;
       if (ranked) card.append(artwork);
@@ -490,8 +498,9 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const catalog = watchApps[current];
     const all = [...items.movie, ...items.tv];
     if (!scopedModes.includes(mode) && !spotlight.childElementCount) {
-      if (mode === 'all' && !brand && current === 'disney') makeFeaturedGallery(items.movie, items.tv);
-      else {
+      if (mode === 'all' && !brand && ['disney', 'prime'].includes(current)) {
+        makeFeaturedGallery(items.movie, items.tv);
+      } else {
         const lead = all.find(item => item.backdrop_path) || all[0];
         if (lead) makeSpotlight(lead);
       }
@@ -585,7 +594,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       if (result.incomplete) throw new Error('Availability check incomplete');
       page[type] = next;
       lastPage[type] = Math.min(catalogPageLimit, Number(data.total_pages) || next);
-      if (!launch.hidden && items[type].length) {
+      if (!launch.hidden && items[type].length && !(current === 'prime' && scope === 'all')) {
         draw();
       }
     }
@@ -661,6 +670,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const suffix = group ? group.dataset.brandName || group.querySelector('img')?.alt
       : { list: 'My List', history: 'History', sports: 'Live Sports' }[type];
     heading.textContent = suffix ? `${name} · ${suffix}` : name;
+    heading.classList.toggle('sr-only', current !== 'prime' || !['list', 'history'].includes(type));
     window.scrollTo(0, 0);
     if (type !== 'all' || group) stopIntro(false);
     if (type === 'sports') {
@@ -686,7 +696,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     searchTerm = '';
     current = app;
     view.dataset.watchApp = app;
-    attribution.hidden = !expandedCatalogs.includes(app);
+    attribution.hidden = !expandedCatalogs.includes(app) && app !== 'prime';
     navigate('provider');
     reset();
     if (!startIntro(app)) heading.focus({ preventScroll: true });
