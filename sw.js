@@ -1,5 +1,5 @@
 /** Open Cloud Service Worker — auto-update from GitHub raw */
-const CACHE_NAME = 'openccloud-v3.9.22';
+const CACHE_NAME = 'openccloud-v3.9.22-catalog';
 const GITHUB_RAW = 'https://raw.githubusercontent.com/sebastianmiletic/opencloud/main/';
 
 /* Only static files that exist in the repo (env.js is server-generated) */
@@ -11,8 +11,8 @@ const FILES_TO_CACHE = [
   '/beta.css',
   '/js/main.js',
   '/js/auth.js',
-  '/js/dev-panel.js',
-  '/js/dev-panel-policy.js',
+  '/js/account-access.js',
+  '/js/installation-id.js',
   '/js/api.js',
   '/js/ui.js',
   '/js/sports.js',

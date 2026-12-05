@@ -512,7 +512,7 @@ function updatePlaybackHealth(detail) {
     || Number(sample.mediaErrorCode) > 0;
   const stoppedAdvancing = _playbackLastAdvancedAt > 0
     && now - _playbackLastAdvancedAt >= 3500
-    && ['heartbeat', 'recovery-attempt'].includes(eventName);
+    && ['progress-sample', 'recovery-attempt'].includes(eventName);
   if (explicitStall || stoppedAdvancing) beginPlaybackStall(sample, eventName);
 }
 

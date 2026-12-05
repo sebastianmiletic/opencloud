@@ -236,3 +236,6 @@
 @media (prefers-reduced-motion: reduce) {
   .provider-view[data-watch-app="prime"] .provider-navigation { transition: none; }
 }
+
+#providerPageEnd { height: 1px; }
+#providerRetry[hidden] { display: none; }

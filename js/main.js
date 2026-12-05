@@ -15,7 +15,7 @@ import { applyAppearanceSettings, hydrateSettingsFromCloud } from './config.js';
 import { initSupabase, isSupabaseReachable, checkSession, signIn, signUp, getUserDisplayName, signOut } from './auth.js';
 import { initUpdater } from './updater.js';
 import { initAccessibility, setAccountMenu } from './accessibility.js';
-import { initDevPanel, initializeSignedInRuntime, showConnectionRequired, stopSignedInRuntime } from './dev-panel.js';
+import { initializeSignedInRuntime, showConnectionRequired, stopSignedInRuntime } from './account-access.js';
 import { initSeasonalTheme } from './seasonal.js';
 
 /* Global error handler */
@@ -347,7 +347,6 @@ async function initApp() {
       showConnectionRequired();
     }
     initAuthModal();
-    initDevPanel();
 
     if (!hasSupabase) {
       initSettings();

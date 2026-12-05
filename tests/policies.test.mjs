@@ -211,7 +211,7 @@ test('Tauri playback preserves provider buffering and uses a secure browser-like
 
   assert.doesNotMatch(blockerSource, /video\.preload\s*=/);
   assert.doesNotMatch(blockerSource, /video\.load\?\./);
-  assert.match(blockerSource, /reportVideoProgress\(video, 'heartbeat'\)/);
+  assert.match(blockerSource, /reportVideoProgress\(video, 'progress-sample'\)/);
   assert.match(tauriSource, /\.use_https_scheme\(true\)/);
   assert.match(tauriSource, /BackgroundThrottlingPolicy::Disabled/);
 });

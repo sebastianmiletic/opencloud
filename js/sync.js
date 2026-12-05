@@ -402,7 +402,7 @@ export async function fetchUserSettings(userId) {
   }
 }
 
-/* ─── Account access and owner Dev RPCs ─── */
+/* ─── Account access ─── */
 
 async function callRpc(name, params = {}) {
   const sb = getClient();
@@ -414,50 +414,6 @@ async function callRpc(name, params = {}) {
 
 export async function getMyAccess() {
   return callRpc('get_my_access');
-}
-
-export async function heartbeatInstallation(installation) {
-  return callRpc('heartbeat_app_activity', {
-    p_install_id: installation.installId,
-    p_session_id: installation.sessionId,
-    p_app_version: installation.appVersion,
-    p_platform: installation.platform,
-    p_architecture: installation.architecture,
-    p_device_kind: installation.deviceKind
-  });
-}
-
-export async function fetchDevSummary() {
-  return callRpc('dev_summary');
-}
-
-export async function fetchDevUsers({ query = '', status = 'all', limit = 100, offset = 0 } = {}) {
-  return callRpc('dev_list_users', {
-    p_query: query,
-    p_status: status,
-    p_limit: limit,
-    p_offset: offset
-  });
-}
-
-export async function fetchDevUserDetail(userId) {
-  return callRpc('dev_user_detail', { p_user_id: userId });
-}
-
-export async function suspendDevUser(userId, reason = '') {
-  return callRpc('dev_suspend_user', { p_user_id: userId, p_reason: reason });
-}
-
-export async function banDevUser(userId, reason = '') {
-  return callRpc('dev_ban_user', { p_user_id: userId, p_reason: reason });
-}
-
-export async function forceSignOutDevUser(userId) {
-  return callRpc('dev_force_sign_out', { p_user_id: userId });
-}
-
-export async function restoreDevUser(userId) {
-  return callRpc('dev_restore_user', { p_user_id: userId });
 }
 
 export async function fetchUserCollection(userId) {
@@ -629,10 +585,7 @@ export async function createProfile(userId, email, username) {
     const { data: existing } = await sb.from('profiles').select('id').eq('id', userId).limit(1);
     if (existing && existing.length > 0) {
       // Row exists — update it (RLS allows own update)
-      const { error } = await sb.from('profiles').update({
-        email,
-        last_seen_at: new Date().toISOString()
-      }).eq('id', userId);
+      const { error } = await sb.from('profiles').update({ email }).eq('id', userId);
       if (error) throw error;
     } else {
       // No row — insert new (RLS allows own insert)

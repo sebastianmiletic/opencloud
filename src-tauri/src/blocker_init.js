@@ -77,7 +77,7 @@
   const trackedVideos = new Set();
   const lastVideoReportAt = new WeakMap();
   const VIDEO_REPORT_INTERVAL_MS = 5000;
-  let videoHeartbeatTimer = null;
+  let videoProgressTimer = null;
   const appliedResumeTargets = new WeakMap();
   const mediaIdentities = new WeakMap();
   let nextMediaId = 0;
@@ -225,20 +225,20 @@
     } catch (_) {}
   };
 
-  const startVideoHeartbeat = () => {
-    if (videoHeartbeatTimer || typeof setInterval !== 'function') return;
-    videoHeartbeatTimer = setInterval(() => {
+  const startVideoProgressSampling = () => {
+    if (videoProgressTimer || typeof setInterval !== 'function') return;
+    videoProgressTimer = setInterval(() => {
       try {
         trackedVideos.forEach((video) => {
           if (!video.isConnected) {
             trackedVideos.delete(video);
           } else if (!video.ended && (!video.paused || video.readyState < 2)) {
-            reportVideoProgress(video, 'heartbeat');
+            reportVideoProgress(video, 'progress-sample');
           }
         });
         if (trackedVideos.size === 0) {
-          clearInterval(videoHeartbeatTimer);
-          videoHeartbeatTimer = null;
+          clearInterval(videoProgressTimer);
+          videoProgressTimer = null;
         }
       } catch (_) {}
     }, 10000);
@@ -318,7 +318,7 @@
     if (!video || instrumentedVideos.has(video)) return;
     instrumentedVideos.add(video);
     trackedVideos.add(video);
-    startVideoHeartbeat();
+    startVideoProgressSampling();
     // Observe the provider's media element without changing its preload or
     // adaptive-streaming decisions. The provider remains in full control of
     // buffering and quality, just as it is in a normal browser tab.

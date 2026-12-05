@@ -103,10 +103,6 @@
                 <i class="fas fa-sliders dropdown-item-icon" aria-hidden="true"></i>
                 <span>Settings</span>
               </button>
-              <button class="dropdown-item hidden" type="button" id="devPanelBtn" aria-controls="devView">
-                <i class="fas fa-terminal dropdown-item-icon" aria-hidden="true"></i>
-                <span>Developer menu</span>
-              </button>
               <button class="dropdown-item" type="button" id="updateCheckBtn">
                 <i class="fas fa-rotate dropdown-item-icon" aria-hidden="true"></i>
                 <span>Check for updates</span>
@@ -429,7 +425,8 @@
             <p id="providerStatus" role="status"></p>
             <section id="providerSportsPanel" class="provider-sports-panel" aria-labelledby="providerSportsTitle" hidden></section>
             <div id="providerRows"></div>
-            <button type="button" class="provider-action" id="providerLoadMore" hidden>Load more</button>
+            <button type="button" class="provider-action" id="providerRetry" hidden>Retry</button>
+            <div id="providerPageEnd" aria-hidden="true"></div>
             <a class="provider-attribution" id="providerAttribution" href="https://www.justwatch.com/" target="_blank" rel="noopener noreferrer" hidden>Availability data by JustWatch</a>
           </div>
         </div>
@@ -554,92 +551,6 @@
           <h2 id="sportsTeamReplaysTitle">Full replays</h2>
           <div data-team-content="replays"></div>
         </section>
-      </section>
-
-      <section id="devView" class="dev-view hidden" aria-labelledby="devTitle">
-        <header class="dev-header">
-          <div>
-            <button type="button" class="dev-back" id="devBackBtn">
-              <i class="fas fa-arrow-left" aria-hidden="true"></i>
-              <span>Back to OpenCloud</span>
-            </button>
-            <h1 id="devTitle" tabindex="-1">Developer menu</h1>
-          </div>
-          <div class="dev-header-actions">
-            <span class="dev-updated" id="devUpdatedAt" aria-live="polite">Not refreshed</span>
-            <button type="button" class="btn btn-secondary" id="devRefreshBtn">
-              <i class="fas fa-rotate" aria-hidden="true"></i>
-              Refresh
-            </button>
-          </div>
-        </header>
-
-        <div class="dev-summary" aria-label="Account summary">
-          <div><span>Accounts</span><strong id="devAccounts">0</strong></div>
-          <div><span>Installations</span><strong id="devInstallations">0</strong></div>
-          <div><span>Online users</span><strong id="devOnlineUsers">0</strong></div>
-          <div><span>Online installs</span><strong id="devOnlineInstallations">0</strong></div>
-          <div><span>Suspended</span><strong id="devSuspended">0</strong></div>
-          <div><span>Banned</span><strong id="devBanned">0</strong></div>
-        </div>
-
-        <div class="dev-toolbar">
-          <label class="dev-search">
-            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
-            <span class="sr-only">Search users</span>
-            <input type="search" id="devSearch" placeholder="Search username or email" autocomplete="off">
-          </label>
-          <label class="dev-filter">
-            <span class="sr-only">Filter by status</span>
-            <select id="devStatusFilter">
-              <option value="all">All accounts</option>
-              <option value="online">Online</option>
-              <option value="offline">Offline</option>
-              <option value="suspended">Suspended</option>
-              <option value="banned">Banned</option>
-            </select>
-          </label>
-        </div>
-
-        <div class="dev-workspace">
-          <div class="dev-table-wrap">
-            <table class="dev-table">
-              <thead>
-                <tr>
-                  <th scope="col">User</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Last seen</th>
-                  <th scope="col">Installations</th>
-                  <th scope="col">Latest client</th>
-                  <th scope="col"><span class="sr-only">Actions</span></th>
-                </tr>
-              </thead>
-              <tbody id="devUserList">
-                <tr><td colspan="6" class="dev-table-state">Open Dev to load accounts.</td></tr>
-              </tbody>
-            </table>
-            <div class="dev-pagination">
-              <span id="devPaginationText" role="status">0 accounts</span>
-              <div>
-                <button type="button" class="btn btn-secondary" id="devPreviousBtn" disabled>Previous</button>
-                <button type="button" class="btn btn-secondary" id="devNextBtn" disabled>Next</button>
-              </div>
-            </div>
-          </div>
-
-          <aside class="dev-detail" id="devDetail" aria-label="Account details" tabindex="-1">
-            <div class="dev-detail-empty">
-              <i class="fas fa-user-shield" aria-hidden="true"></i>
-              <h2>Select an account</h2>
-              <p>Review device, version, app usage, viewing activity, and access history.</p>
-            </div>
-          </aside>
-        </div>
-        <details class="dev-privacy">
-          <summary>About account data</summary>
-          <p>Owner-only analytics include app version, device layout, platform, architecture, active app time, and viewing records already saved to the account. OpenCloud does not expose passwords, authentication tokens, IP addresses, or hardware fingerprints here.</p>
-        </details>
-
       </section>
 
     </main>

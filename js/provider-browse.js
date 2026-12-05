@@ -160,7 +160,9 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const spotlight = document.getElementById('providerSpotlight');
   const status = document.getElementById('providerStatus');
   const rows = document.getElementById('providerRows');
-  const more = document.getElementById('providerLoadMore');
+  const retryButton = document.getElementById('providerRetry');
+  const pageEnd = document.getElementById('providerPageEnd');
+  const shelves = new Map();
   const originals = document.getElementById('providerOriginals');
   const sportsButton = document.getElementById('providerSports');
   const sportsPanel = document.getElementById('providerSportsPanel');
@@ -194,6 +196,31 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   let searchTerm = '';
   let busyGeneration = -1;
   let failed = false;
+  let canPage = false;
+  let observingPageEnd = false;
+  const pageObserver = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) loadNext();
+  }, { rootMargin: '0px 0px 320px' });
+
+  function loadNext() {
+    if (canPage && launch.hidden && !view.classList.contains('hidden')) void load();
+  }
+
+  function observePageEnd(refresh = false) {
+    const observe = canPage && launch.hidden;
+    if (observe === observingPageEnd && !refresh) return;
+    pageObserver.unobserve(pageEnd);
+    if (observe) pageObserver.observe(pageEnd);
+    observingPageEnd = observe;
+  }
+
+  function clearShelves() {
+    shelves.clear();
+    rows.replaceChildren();
+    canPage = false;
+    retryButton.hidden = true;
+    observePageEnd();
+  }
 
   function stopIntro(restoreFocus = true) {
     if (!intro) return;
@@ -205,6 +232,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     introVideo.removeAttribute('src');
     introVideo.load();
     for (const section of covered) section.inert = false;
+    if (restoreFocus) observePageEnd();
     if (restoreFocus && !view.classList.contains('hidden')) heading.focus({ preventScroll: true });
   }
 
@@ -362,19 +390,34 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   }
 
   function makeRow(label, titles, portrait, ranked = false) {
-    const shelf = element('section', 'provider-shelf');
-    const heading = element('h3', '', label);
-    shelf.append(heading);
-    const strip = element('div', 'provider-strip');
-    strip.dataset.art = portrait ? 'poster' : 'wide';
-    if (ranked) {
-      strip.classList.add('prime-ranking');
-      shelf.append(element('p', 'prime-ranking-source', 'Ranked by TMDB popularity'));
+    let row = shelves.get(label);
+    if (!row) {
+      const shelf = element('section', 'provider-shelf');
+      shelf.append(element('h3', '', label));
+      const strip = element('div', 'provider-strip');
+      strip.dataset.art = portrait ? 'poster' : 'wide';
+      if (ranked) {
+        strip.classList.add('prime-ranking');
+        shelf.append(element('p', 'prime-ranking-source', 'Ranked by TMDB popularity'));
+      }
+      if (expandedCatalogs.includes(current) && (mode !== 'all' || brand)) {
+        strip.classList.add('provider-catalog-grid');
+      }
+      strip.tabIndex = 0;
+      strip.setAttribute('role', 'region');
+      strip.setAttribute('aria-label', label);
+      if (!ranked) strip.addEventListener('scroll', () => {
+        const remaining = strip.scrollWidth - strip.clientWidth - strip.scrollLeft;
+        if (strip.scrollLeft > 0 && remaining < 280) loadNext();
+      }, { passive: true });
+      shelf.append(strip);
+      row = { shelf, strip, cards: new Map() };
+      shelves.set(label, row);
     }
-    if (expandedCatalogs.includes(current) && (mode !== 'all' || brand)) {
-      strip.classList.add('provider-catalog-grid');
-    }
+    const { shelf, strip, cards } = row;
     for (const [index, item] of titles.entries()) {
+      const key = `${item.media_type}:${item.id}`;
+      if (cards.has(key)) continue;
       const card = element('button', 'provider-title-card');
       card.type = 'button';
       const title = titleOf(item);
@@ -397,14 +440,14 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
         card.append(number);
       }
       card.onclick = () => void preview(item.id, item.media_type);
+      if (!ranked) card.addEventListener('focus', () => {
+        // Directional remotes can reach the last cards without a scroll event.
+        const position = Array.prototype.indexOf.call(strip.children, card);
+        if (position >= strip.childElementCount - 2) loadNext();
+      });
+      cards.set(key, card);
       strip.append(card);
     }
-    // The source frontends have navigable shelves. These use native scrolling
-    // so touch, keyboard, and browser accessibility share one list.
-    strip.tabIndex = 0;
-    strip.setAttribute('role', 'region');
-    strip.setAttribute('aria-label', label);
-    shelf.append(strip);
     return shelf;
   }
 
@@ -443,7 +486,9 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       const australianTitles = region === 'AU' ? all : primeAustralia || [];
       const ranked = australianTitles.filter(item => Number.isFinite(item.popularity))
         .sort((a, b) => b.popularity - a.popularity).slice(0, 10);
-      if (ranked.length === 10) groups.push(makeRow('Top 10 in Australia', ranked, true, true));
+      if (ranked.length === 10 && (region !== 'AU' || (page.movie > 0 && page.tv > 0))) {
+        groups.push(makeRow('Top 10 in Australia', ranked, true, true));
+      }
       add(catalog.series, items.tv);
       add(catalog.featured, items.movie);
       for (const [genre, label] of [[28, 'Action'], [18, 'Drama'], [35, 'Comedy']]) {
@@ -456,7 +501,9 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
       add(mode === 'all' && !brand ? catalog.featured : 'Movies', items.movie);
       add(mode === 'all' && !brand ? catalog.series : 'Series', items.tv);
     }
-    rows.replaceChildren(...groups);
+    groups.forEach((group, index) => {
+      if (rows.children[index] !== group) rows.insertBefore(group, rows.children[index] || null);
+    });
   }
 
   async function load() {
@@ -468,10 +515,15 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     const provider = watchApps[current];
     const selection = { companies: brand?.dataset.companies, originals: scope === 'originals' };
     const retry = failed;
+    const previousCount = items.movie.length + items.tv.length;
     const types = (scope === 'all' || scopedModes.includes(scope) || (scope === 'originals' && provider.originalsCompanies)
       ? titleTypes : [scope === 'originals' ? 'tv' : scope])
       .filter(type => page[type] < lastPage[type]);
-    more.disabled = true;
+    // A horizontal shelf can grow without moving the bottom of the page.
+    // Only rearm the vertical trigger when the page actually gets taller.
+    const previousEnd = pageEnd.getBoundingClientRect().top + window.scrollY;
+    canPage = false;
+    retryButton.disabled = true;
     view.setAttribute('aria-busy', 'true');
     status.textContent = 'Loading titles…';
     const accepts = () => run === generation && !view.classList.contains('hidden');
@@ -525,19 +577,24 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     if (!accepts()) return;
     draw();
     failed = results.some(result => result.status === 'rejected');
-    const available = Object.values(items).some(list => list.length);
     const hasMore = types.some(type => page[type] < lastPage[type]);
+    const count = items.movie.length + items.tv.length;
+    const advanced = count > previousCount;
+    const tryEmptyPage = !count && scope !== 'search' && Math.max(page.movie, page.tv) < 3;
     const maxedOut = expandedCatalogs.includes(current) && browseModes.includes(scope) &&
       types.some(type => page[type] >= catalogPageLimit);
-    status.textContent = failed ? 'Some titles could not load. Try again.' : maxedOut
-      ? 'Search by title to find more.' : available ? '' : hasMore
-      ? 'No matching titles on this page. Load more to keep looking.'
-      : 'No titles are available for this selection.';
-    more.textContent = failed ? 'Retry' : 'Load more';
-    more.hidden = !(hasMore || failed);
-    more.disabled = false;
+    status.textContent = failed ? 'Some titles could not load. Try again.'
+      : maxedOut ? 'Search by title to find more.'
+      : !advanced && hasMore && !tryEmptyPage
+        ? 'Try a different title to find more matches.'
+        : !count && !hasMore ? 'No titles are available for this selection.' : '';
+    retryButton.hidden = !failed;
+    retryButton.disabled = false;
     view.setAttribute('aria-busy', 'false');
     busyGeneration = -1;
+    canPage = hasMore && !failed && (advanced || tryEmptyPage);
+    const end = pageEnd.getBoundingClientRect().top + window.scrollY;
+    observePageEnd(tryEmptyPage || end > previousEnd + 1);
   }
 
   function reset(type = 'all', group = null) {
@@ -553,8 +610,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
     library = type === 'list' ? [...userCollection] : type === 'history'
       ? [...userHistory].sort((a, b) => new Date(b.watched_at) - new Date(a.watched_at)) : [];
     spotlight.replaceChildren();
-    rows.replaceChildren();
-    more.hidden = true;
+    clearShelves();
     form.hidden = type !== 'search';
     sportsButton.hidden = current !== 'hbo';
     sportsButton.setAttribute('aria-pressed', String(type === 'sports'));
@@ -623,8 +679,7 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   query.oninput = () => {
     clearTimeout(searchTimer);
     generation++;
-    rows.replaceChildren();
-    more.hidden = true;
+    clearShelves();
     searchTimer = setTimeout(submitSearch, 320);
   };
   originals.onclick = () => reset('originals');
@@ -649,6 +704,8 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   const modal = document.getElementById('itemModal');
   const viewObserver = new MutationObserver(() => {
     if (!view.classList.contains('hidden')) return;
+    canPage = false;
+    observePageEnd();
     generation++;
     clearTimeout(searchTimer);
     stopIntro(false);
@@ -663,5 +720,5 @@ export function initProviderBrowse({ navigate, preview, play, save }) {
   window.addEventListener('opencloud:player-closed', () => {
     if (mode === 'history' && !view.classList.contains('hidden')) reset('history');
   });
-  more.onclick = () => void load();
+  retryButton.onclick = () => void load();
 }

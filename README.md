@@ -245,7 +245,7 @@ Open Cloud/
 │   ├── player.js       # Inline iframe player, episode picker, progress, history tracking
 │   ├── config.js       # API keys, providers, settings sync
 │   ├── settings.js     # Settings modal logic (general / themes / sources / blocker / stats / account)
-│   ├── dev-panel.js    # Owner-only Dev workspace, presence, and access enforcement
+│   ├── account-access.js # Signed-in access checks
 │   ├── storage.js      # Supabase-backed storage with in-memory caching
 │   ├── sync.js         # Supabase database CRUD and authenticated RPC calls
 │   ├── state.js        # Central reactive state module
@@ -287,10 +287,9 @@ Open Cloud/
 - **One Account Per Email** — Strictly enforced
 - **Usernames** — Choose a display name during signup
 - **Account Actions** — Change password, change email, delete account
-- **Owner Dev Workspace** — Server-authorized account, installation, version, platform, and live-presence overview
 - **Access Control** — Reversible suspension, forced sign-out, and an immutable access audit trail
-- **Private Profiles** — Users can read only their own profile; owner views use restricted database functions
-- **Online Authorization** — Signed-in clients revalidate access and report minimal installation presence
+- **Private Profiles** — Users can read only their own profile
+- **Online Authorization** — Signed-in clients revalidate account access
 
 ### Settings Tabs
 - **General** — Device layout (laptop / TV / phone), auto-play toggle
@@ -322,13 +321,12 @@ If you want to use your own Supabase project instead of the bundled one:
 
 1. Create a free project at [supabase.com](https://supabase.com)
 2. Go to **Authentication > Providers > Email** and enable it
-3. Turn **Confirm email** OFF
-4. Run `docs/supabase_schema.sql`, then every migration in `supabase/migrations/` in filename order
-5. Provision the sole Dev owner from the SQL Editor with `select private.provision_dev_owner('<owner email>');`
-6. Copy your project URL and anon key into `.env`
-7. Restart the app
+3. Leave **Confirm email** enabled
+4. Run the migrations in `supabase/migrations/` in filename order
+5. Copy your project URL and anon key into `.env`
+6. Restart the app
 
-The owner email is production configuration. Do not commit it, a service-role key, or a user ID to the repository.
+Keep production credentials and user IDs out of the repository.
 
 ---
 

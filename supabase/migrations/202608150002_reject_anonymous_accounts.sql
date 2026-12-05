@@ -40,11 +40,10 @@ as $$
         and users.email is not null
         and users.email_confirmed_at is not null
         and not coalesce(users.is_anonymous, false)
-    ) then jsonb_build_object('state', 'signed_out', 'reason', '', 'isOwner', false)
+    ) then jsonb_build_object('state', 'signed_out', 'reason', '')
     else jsonb_build_object(
       'state', coalesce(access.state, 'active'),
-      'reason', coalesce(access.reason, ''),
-      'isOwner', private.is_dev_owner(auth.uid())
+      'reason', coalesce(access.reason, '')
     )
   end
   from (select 1) seed

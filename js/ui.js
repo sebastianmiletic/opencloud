@@ -418,7 +418,6 @@ function toggleView(tab) {
   _searchGeneration++;
   setDisclosure(filtersToggle, filtersDropdown, false, { activeClass: 'active' });
   closeSearch();
-  document.getElementById('devView')?.classList.add('hidden');
   homeView?.classList.toggle('hidden', tab !== 'home');
   collectionView?.classList.toggle('hidden', tab !== 'collection');
   historyView?.classList.toggle('hidden', tab !== 'history');
@@ -442,7 +441,7 @@ function toggleView(tab) {
 /* Search */
 const searchableViews = () => [
   homeView, collectionView, historyView, sportsView, sportsTeamView, providerView,
-  document.getElementById('collectionsView'), document.getElementById('devView'), searchView
+  document.getElementById('collectionsView'), searchView
 ].filter(Boolean);
 
 function cancelSearchQuery() {

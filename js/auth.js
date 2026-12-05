@@ -2,7 +2,7 @@
 import { OFFLINE_ACCOUNT_KEY } from './download-storage.js';
 import { showToast } from './utils.js';
 import { createProfile, getMyAccess } from './sync.js';
-import { getOrCreateInstallationId } from './dev-panel-policy.js';
+import { getOrCreateInstallationId } from './installation-id.js';
 
 const SUPABASE_URL = (typeof window !== 'undefined' && window.ENV?.SUPABASE_URL) ? window.ENV.SUPABASE_URL : '';
 const SUPABASE_ANON_KEY = (typeof window !== 'undefined' && window.ENV?.SUPABASE_ANON_KEY) ? window.ENV.SUPABASE_ANON_KEY : '';
@@ -184,8 +184,6 @@ export async function signIn(email, password) {
       } catch (e) {
         console.warn('[Auth] createProfile on signIn failed:', e);
       }
-      // Update last_seen_at
-      await supabaseClient.from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', data.user.id);
     }
     selectOfflineAccount(data.user);
     return { user: data.user, error: null };

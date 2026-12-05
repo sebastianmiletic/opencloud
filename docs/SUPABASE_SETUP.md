@@ -1,8 +1,10 @@
 # Supabase Setup Guide
 
-## Required Tables
+## Setup
 
-Run these SQL commands in your Supabase SQL Editor:
+For a new project, apply every migration under `supabase/migrations/` in filename order. The migrations create the base tables and enforce account access.
+
+## Base schema reference
 
 ```sql
 -- 1. Profiles table (extends auth.users)
@@ -102,32 +104,10 @@ create policy "Users can manage own settings" on user_settings
   for all using (auth.uid() = user_id);
 ```
 
-## Important Auth Setting
+## Account access
 
-1. Go to Authentication → Providers → Email
-2. **Turn OFF** "Confirm email"
-3. Save
+Keep email confirmation enabled so a user can verify their address before signing in.
+Keep service-role keys and production account details outside the repository.
 
-This allows instant signup without email verification.
-
-## Owner Dev Workspace
-
-After creating the base tables, run every SQL file under `supabase/migrations/`
-in filename order. From the Supabase SQL Editor, privately provision the sole
-owner account:
-
-```sql
-select private.provision_dev_owner('<owner email>');
-```
-
-Do not put the actual owner email, user ID, or a service-role key in GitHub.
-Authorization is enforced in PostgreSQL for every Dev operation; the client-side
-menu is only a presentation detail.
-
-## What Changed
-
-- **Auth**: Email/password login with persistent sessions
-- **Data Sync**: Collections, history, watch progress, and settings all save to Supabase
-- **Dev Workspace**: Owner-only accounts, signed-in installations, presence, suspension, restoration, and audit history
-- **Sign Out**: Added to account dropdown
-- **Blank Fields**: Auth modal inputs have no placeholder text
+Collections, watch history, playback progress, and preferences sync to the
+signed-in user's account.

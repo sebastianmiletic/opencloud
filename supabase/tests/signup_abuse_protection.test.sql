@@ -1,7 +1,7 @@
 begin;
 
 create extension if not exists pgtap with schema extensions;
-select plan(7);
+select plan(5);
 
 select is(
   has_function_privilege('anon', 'private.before_user_created(jsonb)', 'EXECUTE'),
@@ -46,21 +46,6 @@ select is(
   ))),
   '{}'::jsonb,
   'ordinary signup from a fresh installation is allowed'
-);
-
-select ok(
-  exists (
-    select 1 from pg_constraint
-    where conrelid = 'public.app_installations'::regclass
-      and contype = 'p'
-      and pg_get_constraintdef(oid) = 'PRIMARY KEY (install_id, user_id)'
-  ),
-  'installation activity supports up to five account associations'
-);
-
-select ok(
-  not exists (select 1 from auth.users where lower(email) like '%@example.com'),
-  'known example.com bot accounts are absent'
 );
 
 select * from finish();

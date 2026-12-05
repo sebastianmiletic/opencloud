@@ -42,3 +42,7 @@ background2.jpg
 
 # Download staging
 Download Files/
+
+# Local tools and workspace notes
+.local/
+AGENTS.md

@@ -2,12 +2,6 @@
 
 revoke all on function public.handle_new_user() from public, anon, authenticated;
 
-drop policy if exists "Users can read own installations" on public.app_installations;
-create policy "Users can read own installations"
-  on public.app_installations for select
-  to authenticated
-  using (auth.uid() = user_id);
-
 drop policy if exists "Users can read own profile" on public.profiles;
 create policy "Users can read own profile"
   on public.profiles for select

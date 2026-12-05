@@ -66,7 +66,6 @@ Test on macOS Apple Silicon, a universal/Intel build, Windows 10, and Windows 11
 - [ ] Collection add/remove, folders, sorting, and Supabase synchronization
 - [ ] History, continue watching, episode progress, and watch statistics
 - [ ] Profile avatar/color/name, email/password changes, and account deletion
-- [ ] Owner-only Dev list, presence, installation details, suspend/sign-out, restore, and audit history
 - [ ] Non-owner direct Dev access is denied and profile emails cannot be enumerated
 - [ ] Offline launch shows the connection-required authorization gate
 - [ ] All seven providers: movie, TV, next episode, episode picker, subtitles,

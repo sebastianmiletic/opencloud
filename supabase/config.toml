@@ -1,4 +1,4 @@
-project_id = "opencloud-dev-panel"
+project_id = "opencloud"
 
 [api]
 enabled = true
