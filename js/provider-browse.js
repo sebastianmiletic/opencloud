@@ -227,7 +227,6 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const pageEnd = document.getElementById('providerPageEnd');
   const shelves = new Map();
   const originals = document.getElementById('providerOriginals');
-  const sportsButton = document.getElementById('providerSports');
   const sportsPanel = document.getElementById('providerSportsPanel');
   const searchButton = document.getElementById('providerSearch');
   const listButton = document.getElementById('providerList');
@@ -1313,8 +1312,6 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     library = type === 'list' ? userCollection.map(item => ({ ...item, id: Number(item.id) })) : [];
     spotlight.replaceChildren();
     clearShelves();
-    sportsButton.hidden = current !== 'hbo';
-    sportsButton.setAttribute('aria-pressed', String(type === 'sports'));
     sportsPanel.hidden = type !== 'sports';
     listButton.setAttribute('aria-pressed', String(type === 'list'));
     brandShelf.hidden = current !== 'disney' || type !== 'all';
@@ -1323,31 +1320,34 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     channelGroup.hidden = current !== 'prime';
     for (const button of brands) button.setAttribute('aria-pressed', String(brand === button));
     originals.hidden = current === 'prime' || current === 'hbo';
-    listButton.hidden = current === 'hbo';
     originals.setAttribute('aria-pressed', String(mode === 'originals'));
     const apple = current === 'apple';
+    const hbo = current === 'hbo';
+    const moviesFirst = current === 'prime' || hbo;
     appleNavHover = null;
     navLinks.querySelector('.apple-nav-highlighted')?.classList.remove('apple-nav-highlighted');
     applePlus.hidden = !apple;
     seriesTab.hidden = moviesTab.hidden = apple;
     homeLabel.textContent = apple ? 'Watch Now' : 'Home';
     for (const [label, standard, prime] of navLabels) label.textContent = current === 'prime' ? prime : standard;
-    if (apple) listButton.querySelector('span').textContent = 'Library';
-    const linkedSearch = apple || current === 'prime';
+    if (apple || hbo) listButton.querySelector('span').textContent = hbo ? 'My HBO' : 'Library';
+    if (hbo) seriesTab.querySelector('span').textContent = 'TV Shows';
+    searchButton.setAttribute('aria-label', hbo ? 'Search' : 'Search catalog');
+    const linkedSearch = apple || moviesFirst;
     if (linkedSearch !== (searchButton.parentElement === navLinks)) {
       if (linkedSearch) navLinks.append(searchButton);
       else navLinks.after(searchButton);
     }
     if (apple) updateAppleNavHighlight();
-    if (current === 'prime' && (moviesTab.compareDocumentPosition(seriesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
+    if (moviesFirst && (moviesTab.compareDocumentPosition(seriesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
       seriesTab.before(moviesTab);
-    } else if (current !== 'prime' && (seriesTab.compareDocumentPosition(moviesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
+    } else if (!moviesFirst && (seriesTab.compareDocumentPosition(moviesTab) & Node.DOCUMENT_POSITION_PRECEDING)) {
       moviesTab.before(seriesTab);
     }
     const name = watchApps[current].name;
     const suffix = group ? group.dataset.brandName || group.querySelector('img')?.alt
-      : { tv: current === 'prime' ? 'TV Shows' : 'Series', movie: 'Movies', originals: 'Originals',
-        list: current === 'prime' ? 'Saved' : apple ? 'Library' : 'My List', sports: 'Live Sports' }[type];
+      : { tv: moviesFirst ? 'TV Shows' : 'Series', movie: 'Movies', originals: 'Originals',
+        list: hbo ? 'My HBO' : current === 'prime' ? 'Saved' : apple ? 'Library' : 'My List', sports: 'Live Sports' }[type];
     heading.textContent = suffix || name;
     heading.classList.toggle('sr-only', !suffix || type === 'sports');
     window.scrollTo(0, 0);
@@ -1618,7 +1618,6 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   });
   primeHome.onclick = () => reset();
   originals.onclick = () => selectCatalogPage('originals');
-  sportsButton.onclick = () => selectCatalogPage('sports');
   for (const tab of view.querySelectorAll('[data-provider-type]')) {
     tab.onclick = () => selectCatalogPage(tab.dataset.providerType);
   }
