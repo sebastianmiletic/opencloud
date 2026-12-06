@@ -426,6 +426,7 @@ function handleKeydown(event) {
   }
 
   if (!event.key.startsWith('Arrow')) return;
+  if (target.closest('[data-controls-idle]')) return;
   if (target.id === 'accountBtn' && event.key === 'ArrowDown') return;
   const playerRangeVertical = tv && ['platinumSeek', 'platinumVolume', 'sportsSeek'].includes(target.id) &&
     ['ArrowUp', 'ArrowDown'].includes(event.key);

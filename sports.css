@@ -785,6 +785,10 @@ body:has(.sports-clip-player[open]) { overflow: hidden; }
 .sports-playback-status { color: oklch(0.88 0.018 264); }
 .sports-playback-status[data-state="playing"] { display: none; }
 .sports-playback-status[data-state="error"] { color: oklch(0.94 0.015 264); }
+body.device-fire-tv .sports-player :is(.sports-control, .sports-source-field select) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
 @media (max-width: 430px) {
   .sports-player-header { gap: 0.35rem; }
   .sports-player-identity { gap: 0.35rem; }

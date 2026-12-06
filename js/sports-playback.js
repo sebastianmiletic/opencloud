@@ -3,7 +3,8 @@ import { authorizeSportsStream, sportsStreamName } from './sports-data.js';
 
 /** Independent live playback. Never writes movie history, accounts or progress. */
 export function createSportsPlayback({ video, onState, onSourceChange = () => {}, request = fetchSports,
-  loadHls = () => import('hls.js'), timers = globalThis, now = Date.now, monitorProgress = () => true, lowMemory = false }) {
+  loadHls = () => import('hls.js'), loadWorker = () => import('hls.js/dist/hls.worker.js?url'),
+  timers = globalThis, now = Date.now, monitorProgress = () => true, lowMemory = false }) {
   let generation = 0, attempt = 0, controller = null, hls = null, listeners = [];
   let startupTimer = null, refreshTimer = null, watchdog = null;
   let sources = [], selected = 0, attempted = new Set(), tokenRetries = new Set();
@@ -135,19 +136,22 @@ export function createSportsPlayback({ video, onState, onSourceChange = () => {}
         if (wantsPlayback) playVideo();
         else state('paused', 'Paused');
       } else {
-        const { default: Hls } = await loadHls();
+        const [{ default: Hls }, worker] = await Promise.all([
+          loadHls(), lowMemory ? loadWorker().catch(() => null) : null
+        ]);
         if (!current()) return;
         if (!Hls.isSupported()) {
           release();
           onState('error', 'This device does not support live HLS video.');
           return;
         }
-        hls = new Hls({ enableWorker: false, maxBufferLength: lowMemory ? 15 : 30, backBufferLength: lowMemory ? 30 : 180,
+        hls = new Hls({ enableWorker: Boolean(worker?.default), workerPath: worker?.default,
+          maxBufferLength: lowMemory ? 18 : 30, backBufferLength: lowMemory ? 30 : 180,
           ...(lowMemory ? { maxMaxBufferLength: 35, maxBufferSize: 18_000_000, capLevelToPlayerSize: true } : {}),
           manifestLoadingTimeOut: 10000, manifestLoadingMaxRetry: 1,
           levelLoadingTimeOut: 10000, levelLoadingMaxRetry: 2,
           fragLoadingTimeOut: 12000, fragLoadingMaxRetry: 2,
-          liveSyncDurationCount: 3, maxLiveSyncPlaybackRate: 1.2 });
+          liveSyncDurationCount: lowMemory ? 4 : 3, maxLiveSyncPlaybackRate: lowMemory ? 1.06 : 1.2 });
         hls.on(Hls.Events.MANIFEST_PARSED, () => {
           if (wantsPlayback) playVideo();
           else state('paused', 'Paused');

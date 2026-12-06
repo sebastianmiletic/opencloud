@@ -348,7 +348,8 @@ function navigateToTab(tab) {
   toggleView(tab);
   updateActiveNav();
   const target = document.querySelector('#mainContent > section:not(.hidden)');
-  if (tab !== 'espn' && target?.dataset.watchApp !== 'apple' && !target?.hasAttribute('data-launching') &&
+  if (tab !== 'espn' && !document.body.classList.contains('device-fire-tv') &&
+      target?.dataset.watchApp !== 'apple' && !target?.hasAttribute('data-launching') &&
       !matchMedia('(prefers-reduced-motion: reduce)').matches) {
     target?.animate?.([{ opacity: 0.82, translate: '0 6px' }, { opacity: 1, translate: '0 0' }], { duration: 220, easing: 'ease-out' });
   }

@@ -74,13 +74,15 @@ const titleTypes = ['movie', 'tv'];
 const browseModes = ['all', 'apple-plus', 'movie', 'tv', 'originals'];
 const expandedCatalogs = ['netflix', 'disney'];
 const providerIntros = {
-  apple: new URL('../assets/watch-apps/intros/apple-tv.mp4', import.meta.url).href,
-  hbo: new URL('../assets/watch-apps/intros/hbo-max.mp4', import.meta.url).href,
+  apple: fireTV ? new URL('../assets/watch-apps/intros/apple-tv-tv.mp4', import.meta.url).href
+    : new URL('../assets/watch-apps/intros/apple-tv.mp4', import.meta.url).href,
+  hbo: fireTV ? new URL('../assets/watch-apps/intros/hbo-max-tv.mp4', import.meta.url).href
+    : new URL('../assets/watch-apps/intros/hbo-max.mp4', import.meta.url).href,
   netflix: fireTV ? new URL('../assets/watch-apps/intros/netflix-hd.mp4', import.meta.url).href
     : new URL('../assets/watch-apps/intros/netflix.mp4', import.meta.url).href,
   disney: fireTV ? new URL('../assets/watch-apps/intros/disney-plus-hd.mp4', import.meta.url).href
     : new URL('../assets/watch-apps/intros/disney-plus.mp4', import.meta.url).href,
-  prime: fireTV ? new URL('../assets/watch-apps/intros/prime-video-hd.mp4', import.meta.url).href
+  prime: fireTV ? new URL('../assets/watch-apps/intros/prime-video-tv.mp4', import.meta.url).href
     : new URL('../assets/watch-apps/intros/prime-video.mp4', import.meta.url).href
 };
 const primeIntro6k = new URL('../assets/watch-apps/intros/prime-video-6k.mp4', import.meta.url).href;
@@ -412,6 +414,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         for (const section of covered) section.inert = false;
         updateBrandPlayback();
         if (restoreFocus && !view.classList.contains('hidden')) {
+          if (fireTV) reset();
           observePageEnd(true);
           animateCatalogPage();
           heading.focus({ preventScroll: true });
@@ -557,11 +560,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       const stars = element('span', 'provider-stars');
       stars.setAttribute('aria-label', `${rating.toFixed(1)} out of 10`);
       stars.setAttribute('role', 'img');
-      for (let index = 1; index <= 5; index++) {
-        const mark = icon(rating / 2 >= index || rating / 2 < index - 0.5 ? 'star' : 'star-half-stroke');
-        if (rating / 2 < index - 0.5) mark.classList.replace('fas', 'far');
-        stars.append(mark);
-      }
+      stars.style.setProperty('--rating-fill', `${Math.min(100, rating * 10)}%`);
       metadata.append(stars);
     }
     const year = typeof date === 'string' ? date.slice(0, 4) : '';
@@ -670,7 +669,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     else {
       const previous = container.querySelector('.provider-hero:not(.provider-hero-outgoing)');
       container.querySelector('.provider-hero-outgoing')?.remove();
-      if (previous && !reducedMotion.matches) {
+      if (previous && !fireTV && !reducedMotion.matches) {
         previous.classList.remove('provider-hero-entering');
         previous.classList.add('provider-hero-outgoing');
         previous.inert = true;
@@ -1104,6 +1103,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const selection = { companies: brand?.dataset.companies, originals: mode === 'originals' };
     const memberships = catalogMembership();
     const jobs = [];
+    let drawPending = false;
     function add(label, request, minimum = 2, belongsToCatalog = true) {
       supplementalRows.set(label, []);
       jobs.push(async () => {
@@ -1114,7 +1114,12 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
           memberships.set(titleKey(item), true);
           searchIndex.set(titleKey(item), item);
         }
-        draw();
+        if (drawPending) return;
+        drawPending = true;
+        setTimeout(() => {
+          drawPending = false;
+          if (accepts()) draw();
+        }, fireTV ? 100 : 0);
       });
     }
     async function discover(type, filters, service = provider, scope = selection) {
@@ -1568,7 +1573,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const launching = startIntro(app);
     navigate('provider');
     placeAccountMenu();
-    reset();
+    if (!fireTV || !launching) reset();
     (launching && !launch.hidden ? launch : heading).focus({ preventScroll: true });
   });
   document.getElementById('providerBack').onclick = () => {

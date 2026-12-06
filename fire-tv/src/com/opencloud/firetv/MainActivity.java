@@ -53,15 +53,25 @@ public final class MainActivity extends Activity {
     private SeekBar timeline;
     private TextView playbackTime;
     private Button togglePlaybackButton;
+    private Button playbackBackButton;
     private double playbackDuration;
     private long seekPendingUntil;
     private Button expandPlaybackButton;
     private boolean expandedPlayback;
+    private boolean playbackChromeIdle;
+    private boolean nativePlaying;
+    private double lastTimelineSeconds = -1;
     private WebChromeClient.CustomViewCallback fullscreenCallback;
     private final FullscreenClient fullscreenClient = new FullscreenClient();
     private MediaSession mediaSession;
     private boolean backPending;
     private final Runnable updateTimeline = this::refreshTimeline;
+    private final Runnable hidePlaybackChrome = () -> {
+        if (!nativePlaying || expandedPlayback || !hasWindowFocus() || playbackBar == null) return;
+        playbackChromeIdle = true;
+        applyPlaybackChrome();
+        fullscreen.requestFocus();
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -225,15 +235,20 @@ public final class MainActivity extends Activity {
             if (playbackBar != null) root.removeView(playbackBar);
             if (timelineBar != null) root.removeView(timelineBar);
             root.removeCallbacks(updateTimeline);
+            root.removeCallbacks(hidePlaybackChrome);
             playbackBar = null;
             timelineBar = null;
             timeline = null;
             playbackTime = null;
             togglePlaybackButton = null;
+            playbackBackButton = null;
             playbackDuration = 0;
             seekPendingUntil = 0;
             expandPlaybackButton = null;
             expandedPlayback = false;
+            playbackChromeIdle = false;
+            nativePlaying = false;
+            lastTimelineSeconds = -1;
             fullscreen = null;
             browser.setVisibility(View.VISIBLE);
             browser.requestFocus();
@@ -261,7 +276,7 @@ public final class MainActivity extends Activity {
         return shape;
     }
 
-    private Button playbackAction(String label, Runnable action) {
+    private Button playbackAction(LinearLayout row, String label, Runnable action) {
         Button button = new Button(this);
         button.setText(label);
         button.setAllCaps(false);
@@ -277,7 +292,7 @@ public final class MainActivity extends Activity {
         button.setMinWidth(0);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, dp(34));
         params.setMarginStart(dp(6));
-        playbackBar.addView(button, params);
+        row.addView(button, params);
         button.setOnClickListener(view -> action.run());
         return button;
     }
@@ -286,8 +301,9 @@ public final class MainActivity extends Activity {
         playbackBar = new LinearLayout(this);
         playbackBar.setGravity(Gravity.CENTER_VERTICAL);
         playbackBar.setPadding(dp(14), 0, dp(16), 0);
-        playbackBar.setBackgroundColor(PLAYER_BACKGROUND);
-        playbackAction("‹  Back", this::onBackPressed);
+        playbackBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+            new int[] { 0xd908090b, 0x0008090b }));
+        playbackBackButton = playbackAction(playbackBar, "‹   Back", this::onBackPressed);
 
         TextView label = new TextView(this);
         label.setText(episode.isEmpty() ? title : title + " · " + episode);
@@ -298,10 +314,6 @@ public final class MainActivity extends Activity {
         label.setEllipsize(TextUtils.TruncateAt.END);
         label.setPadding(dp(14), 0, dp(10), 0);
         playbackBar.addView(label, new LinearLayout.LayoutParams(0, -2, 1));
-        playbackAction("−10s", () -> sendRemote("MediaRewind", 227));
-        togglePlaybackButton = playbackAction("Pause", () -> sendRemote("MediaPlayPause", 179));
-        playbackAction("+10s", () -> sendRemote("MediaFastForward", 228));
-        expandPlaybackButton = playbackAction("Fullscreen", () -> setExpandedPlayback(true));
         root.addView(playbackBar, new FrameLayout.LayoutParams(-1, dp(46), Gravity.TOP));
         showTimeline();
         setExpandedPlayback(false);
@@ -311,9 +323,10 @@ public final class MainActivity extends Activity {
 
     private void showTimeline() {
         timelineBar = new LinearLayout(this);
-        timelineBar.setGravity(Gravity.CENTER_VERTICAL);
-        timelineBar.setPadding(dp(18), 0, dp(18), 0);
-        timelineBar.setBackgroundColor(PLAYER_BACKGROUND);
+        timelineBar.setOrientation(LinearLayout.VERTICAL);
+        timelineBar.setPadding(dp(18), dp(3), dp(18), dp(7));
+        timelineBar.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+            new int[] { 0xf008090b, 0x0008090b }));
         timeline = new SeekBar(this);
         timeline.setContentDescription("Playback timeline. Left and right to seek.");
         timeline.setMax(1000);
@@ -337,14 +350,28 @@ public final class MainActivity extends Activity {
                     "if(player)player.dispatchEvent(new CustomEvent('opencloud:fire-seek',{detail:" + seconds + "}));})()", null);
             }
         });
-        timelineBar.addView(timeline, new LinearLayout.LayoutParams(0, dp(34), 1));
+        timelineBar.addView(timeline, new LinearLayout.LayoutParams(-1, dp(26)));
+        LinearLayout actions = new LinearLayout(this);
+        actions.setGravity(Gravity.CENTER_VERTICAL);
+        timelineBar.addView(actions, new LinearLayout.LayoutParams(-1, dp(40)));
+        togglePlaybackButton = playbackAction(actions, "Ⅱ", () -> sendRemote("MediaPlayPause", 179));
+        togglePlaybackButton.setContentDescription("Pause");
+        togglePlaybackButton.setTextSize(18);
+        togglePlaybackButton.setTextColor(PLAYER_BACKGROUND);
+        StateListDrawable playBackground = new StateListDrawable();
+        playBackground.addState(new int[] { android.R.attr.state_focused }, controlBackground(0xffffffff));
+        playBackground.addState(new int[0], controlBackground(0xd9e6e9ee));
+        togglePlaybackButton.setBackground(playBackground);
         playbackTime = new TextView(this);
         playbackTime.setTextSize(13);
         playbackTime.setTextColor(PLAYER_TEXT);
         playbackTime.setPadding(dp(12), 0, 0, 0);
-        timelineBar.addView(playbackTime);
+        actions.addView(playbackTime);
+        actions.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        expandPlaybackButton = playbackAction(actions, "⛶", () -> setExpandedPlayback(true));
+        expandPlaybackButton.setContentDescription("Enter fullscreen");
         showTime(0);
-        root.addView(timelineBar, new FrameLayout.LayoutParams(-1, dp(40), Gravity.BOTTOM));
+        root.addView(timelineBar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
     }
 
     private String formatTime(double value) {
@@ -366,29 +393,62 @@ public final class MainActivity extends Activity {
                     JSONArray state = new JSONArray(result);
                     double seconds = state.optDouble(0, 0);
                     playbackDuration = state.optDouble(1, 0);
-                    if (playbackDuration > 0 && SystemClock.uptimeMillis() >= seekPendingUntil) {
+                    boolean paused = state.optBoolean(2);
+                    if (paused && nativePlaying) {
+                        nativePlaying = false;
+                        revealPlaybackChrome();
+                    } else if (!paused && !nativePlaying && playbackDuration > 0 &&
+                            lastTimelineSeconds >= 0 && seconds > lastTimelineSeconds) {
+                        nativePlaying = true;
+                        armPlaybackChrome();
+                    }
+                    lastTimelineSeconds = seconds;
+                    if (!playbackChromeIdle && !expandedPlayback && playbackDuration > 0 &&
+                            SystemClock.uptimeMillis() >= seekPendingUntil) {
                         timeline.setKeyProgressIncrement(Math.max(1, (int)Math.round(10000 / playbackDuration)));
                         timeline.setProgress((int)Math.round(1000 * seconds / playbackDuration));
                         showTime(seconds);
                     }
-                    String label = state.optBoolean(2) ? "Play" : "Pause";
-                    if (!label.contentEquals(togglePlaybackButton.getText())) togglePlaybackButton.setText(label);
+                    String label = paused ? "▶︎" : "Ⅱ";
+                    if (!label.contentEquals(togglePlaybackButton.getText())) {
+                        togglePlaybackButton.setText(label);
+                        togglePlaybackButton.setContentDescription(paused ? "Play" : "Pause");
+                    }
                 } catch (JSONException ignored) {}
             });
-        root.postDelayed(updateTimeline, 600);
+        root.postDelayed(updateTimeline, playbackChromeIdle || expandedPlayback ? 1200 : 650);
     }
 
     private void setExpandedPlayback(boolean expanded) {
         if (fullscreen == null || playbackBar == null) return;
         expandedPlayback = expanded;
-        FrameLayout.LayoutParams videoLayout = new FrameLayout.LayoutParams(-1, -1);
-        videoLayout.topMargin = expanded ? 0 : dp(46);
-        videoLayout.bottomMargin = expanded ? 0 : dp(40);
-        fullscreen.setLayoutParams(videoLayout);
-        playbackBar.setVisibility(expanded ? View.GONE : View.VISIBLE);
-        timelineBar.setVisibility(expanded ? View.GONE : View.VISIBLE);
+        playbackChromeIdle = false;
+        applyPlaybackChrome();
         if (expanded) fullscreen.requestFocus();
         else expandPlaybackButton.requestFocus();
+        armPlaybackChrome();
+    }
+
+    private void applyPlaybackChrome() {
+        boolean hide = expandedPlayback || playbackChromeIdle;
+        playbackBar.setVisibility(hide ? View.GONE : View.VISIBLE);
+        timelineBar.setVisibility(hide ? View.GONE : View.VISIBLE);
+    }
+
+    private void armPlaybackChrome() {
+        root.removeCallbacks(hidePlaybackChrome);
+        if (nativePlaying && !expandedPlayback && !playbackChromeIdle && hasWindowFocus()) {
+            root.postDelayed(hidePlaybackChrome, 3500);
+        }
+    }
+
+    private void revealPlaybackChrome() {
+        if (playbackChromeIdle) {
+            playbackChromeIdle = false;
+            applyPlaybackChrome();
+            togglePlaybackButton.requestFocus();
+        }
+        armPlaybackChrome();
     }
 
     private void fillScreen() {
@@ -399,7 +459,10 @@ public final class MainActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean focused) {
         super.onWindowFocusChanged(focused);
-        if (focused) fillScreen();
+        if (focused) {
+            fillScreen();
+            if (playbackBar != null) armPlaybackChrome();
+        }
     }
 
     private void sendRemote(String key, int keyCode) {
@@ -425,11 +488,20 @@ public final class MainActivity extends Activity {
             if (event.getAction() == KeyEvent.ACTION_UP) onBackPressed();
             return true;
         }
+        if (playbackBar != null && event.getAction() == KeyEvent.ACTION_DOWN) {
+            boolean wasIdle = playbackChromeIdle;
+            revealPlaybackChrome();
+            if (wasIdle && keyCode == KeyEvent.KEYCODE_DPAD_CENTER) return true;
+        }
         if (timeline != null && (keyCode == KeyEvent.KEYCODE_DPAD_UP || keyCode == KeyEvent.KEYCODE_DPAD_DOWN)) {
             if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
                 if (expandedPlayback) setExpandedPlayback(false);
-                if (keyCode == KeyEvent.KEYCODE_DPAD_DOWN) timeline.requestFocus();
-                else togglePlaybackButton.requestFocus();
+                View focused = getCurrentFocus();
+                boolean up = keyCode == KeyEvent.KEYCODE_DPAD_UP;
+                if (focused == timeline) (up ? playbackBackButton : togglePlaybackButton).requestFocus();
+                else if (focused == togglePlaybackButton || focused == expandPlaybackButton) {
+                    if (up) timeline.requestFocus();
+                } else if (!up) timeline.requestFocus();
             }
             return true;
         }

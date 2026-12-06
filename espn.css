@@ -228,8 +228,8 @@ body.espn-active #liveGamesSection { background: transparent; }
 }
 @media (prefers-reduced-motion: no-preference) {
   body.espn-active { --espn-ease: cubic-bezier(.22, 1, .36, 1); }
-  #espnView:not([data-launching]) > .espn-content:not([hidden]),
-  body.espn-active :is(#liveGamesSection, #sportsTeamView):not(.hidden) {
+  body:not(.device-fire-tv) #espnView:not([data-launching]) > .espn-content:not([hidden]),
+  body.espn-active:not(.device-fire-tv) :is(#liveGamesSection, #sportsTeamView):not(.hidden) {
     animation: espn-page-in 240ms var(--espn-ease);
   }
   .espn-nav button, #espnSearchClose, .espn-content :is(.sports-pill, .espn-game-card, .oc-team-card),

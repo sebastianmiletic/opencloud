@@ -9,8 +9,9 @@ export function liveSeekWindow(video) {
   return Number.isFinite(start) && Number.isFinite(end) && end - start > 2 ? { start, end } : null;
 }
 
-export function bindSportsTimeline(video, seek, live) {
+export function bindSportsTimeline(video, seek, live, visible = () => true) {
   function update() {
+    if (!visible()) return;
     const range = liveSeekWindow(video);
     seek.disabled = !range;
     const behind = range ? Math.max(0, range.end - video.currentTime) : 0;
@@ -49,4 +50,5 @@ export function bindSportsTimeline(video, seek, live) {
     video.addEventListener(event, update);
   }
   update();
+  return update;
 }

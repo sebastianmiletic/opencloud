@@ -177,7 +177,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
   const context = {
     console, ...adapters, ...playback, URL, Date, Number, String, Object, Math, performance,
     nativeFireTV, fireRemoteAction, nativeToggleRequestedAt: null,
-    platinumControls: undefined,
+    platinumControls: undefined, playerChrome: undefined,
     playerState: { ...state, tmdbData: { title: 'Series', 1: 10 } },
     playerFrame: frame, playerFrameStatus: null, playerOverlay: { dataset: {}, classList: { contains: x => classes.has(x),
       add: x => classes.add(x), remove: x => classes.delete(x) } },

@@ -2,6 +2,7 @@ import { fireTV } from './fire-tv.js';
 import { fetchSports } from './sports-api.js';
 import { filterSportsMatches, isMainFootballMatch, normalizeSportsMatches, sportsStreams, sportsStreamLabel, sportsCompetitionColors, crestVerticalOffset, selectFeaturedSportsMatches } from './sports-data.js';
 import { createSportsPlayback } from './sports-playback.js';
+import { bindPlayerChrome } from './player-chrome.js';
 import { fetchSportsContent, getStandingsLeague, initSportsStandings, standingsLeagueForMatch, standingsLeagues } from './sports-standings.js';
 import { additionalLeagues, groupFixtureLeagues, highlightLeagues, highlightVideoSource, readHighlights, readScoreboard, sportsCatalog } from './sports-catalog.js';
 import { createSportsPicker } from './sports-picker.js';
@@ -283,11 +284,17 @@ export function initLiveGames() {
   let featuredItems = [];
   let featureKey = '';
   let featureTimer = null;
-  bindSportsTimeline(video, document.getElementById('sportsSeek'), document.getElementById('sportsGoLive'));
+  const updateTimeline = bindSportsTimeline(video, document.getElementById('sportsSeek'), document.getElementById('sportsGoLive'),
+    () => !player.hasAttribute('data-controls-idle'));
+  const chrome = bindPlayerChrome(player, '.sports-player-header, .sports-playback-footer', {
+    menuOpen: () => !document.getElementById('sportsStandings').classList.contains('hidden'),
+    onReveal: updateTimeline
+  });
 
   const playback = createSportsPlayback({ video, lowMemory: fireTV, monitorProgress: () => !document.hidden,
     onSourceChange(index) { source.value = String(index); },
     onState(state, message) {
+      chrome.setPlaying(state === 'playing');
       playbackStatus.textContent = message; playbackStatus.dataset.state = state;
       player.dataset.state = state;
       document.getElementById('sportsVideoMessage').textContent = message;
@@ -391,6 +398,7 @@ export function initLiveGames() {
     resumeOnReturn = false;
     streamController?.abort(); streamController = null;
     playback.stop();
+    chrome.reset();
     player.classList.add('hidden');
     playButton.classList.add('hidden');
     document.body.classList.remove('sports-expanded');
@@ -942,13 +950,21 @@ export function initLiveGames() {
         renderGames();
       }
     }
+    let publishTimer;
     try {
       const settled = await Promise.allSettled(days.map(async ({ offset }) => {
         const day = await loadMatchDay(offset, { force, signal });
         if (signal.aborted || !active) return;
         fresh.set(offset, day);
-        if (day.length || matches.length) publishSchedule();
+        if (day.length && !matches.length) publishSchedule();
+        else if (publishTimer == null) {
+          publishTimer = setTimeout(() => {
+            publishTimer = null;
+            if (visibleFootball()) publishSchedule();
+          }, 100);
+        }
       }));
+      clearTimeout(publishTimer);
       if (signal.aborted || !active) return;
       if (!fresh.size) {
         throw settled.find(result => result.status === 'rejected')?.reason || new Error('Live games are unavailable.');
@@ -1139,7 +1155,8 @@ export function initLiveGames() {
   };
 
   function activate() {
-    const visible = !section.classList.contains('hidden') && !document.body.classList.contains('player-active');
+    const visible = !section.classList.contains('hidden') &&
+      !document.body.classList.contains('player-active') && !document.body.classList.contains('sports-expanded');
     if (visible === active) return;
     active = visible; clearInterval(timer); timer = null;
     clearInterval(featureTimer); featureTimer = null;

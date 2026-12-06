@@ -18,6 +18,7 @@ import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackS
 import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-frame-lifecycle.js';
 import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent, plasmaCommand } from './provider-playback.js';
 import { initPlatinumControls } from './platinum-controls.js';
+import { bindPlayerChrome } from './player-chrome.js';
 
 /* DOM refs */
 const playerOverlay = document.getElementById('playerOverlay');
@@ -96,6 +97,7 @@ let _nextEpisodeTimer = null;
 let _autoplayNextEpisode = false;
 let _browserProgress = {};
 let platinumControls;
+let playerChrome;
 let nativeToggleRequestedAt = null;
 let _playbackBufferingSince = 0;
 let _playbackRecoverySent = false;
@@ -927,6 +929,10 @@ function handleBrowserProviderMessage(event) {
     if (['pause', 'playing', 'ended'].includes(eventName)) playerOverlay.dataset.playbackPaused = String(eventName !== 'playing');
   }
   if (playerOverlay.classList.contains('closing')) return;
+  if (['pause', 'ended'].includes(eventName)) playerChrome?.setPlaying(false);
+  if (eventName === 'playing' || (eventName === 'timeupdate' && sample.seconds > previousSeconds)) {
+    playerChrome?.setPlaying(true);
+  }
   _playbackSignalsActive = true;
   stopProviderHealthProbes();
   confirmPlayerFrameReady();
@@ -1024,6 +1030,7 @@ function handlePlayerFrameInput(detail) {
     const forceCloud = ['pause', 'ended', 'pagehide'].includes(detail.eventName);
     const forceLocal = forceCloud || detail.eventName === 'seeked';
     if (persistPlaybackSample(detail, forceCloud, forceLocal)) {
+      if (typeof detail.sample.paused === 'boolean') playerChrome?.setPlaying(!detail.sample.paused);
       if (platinumControls && !playerOverlay.classList.contains('closing')) {
         platinumControls.observe({
           position: detail.sample.seconds, duration: detail.sample.durationSeconds,
@@ -1200,6 +1207,10 @@ function togglePlayerFullscreen() {
 }
 
 export function initPlayer() {
+  if (playerOverlay && !nativeFireTV) playerChrome = bindPlayerChrome(playerOverlay, '.player-header-bar, #platinumControls', {
+    menuOpen: () => Boolean(playerOverlay.querySelector(
+      '#playerProviderMenu:not(.hidden), #playerCaptionsPanel:not(.hidden), #epPopoverOverlay:not(.hidden)'))
+  });
   if (playerOverlay && !nativeFireTV) platinumControls = initPlatinumControls({
     overlay: playerOverlay, send: sendSharedPlayerCommand, onFullscreen: togglePlayerFullscreen
   });
@@ -1425,6 +1436,7 @@ function warmProviderConnections(providerKey) {
 
 function loadPlayerIframe() {
   if (!playerFrame) return;
+  playerChrome?.reset();
   flushPlaybackCheckpoint();
   _lastPlaybackCheckpoint = null;
   _lastLocalCheckpointAt = 0;
@@ -1514,6 +1526,7 @@ function loadPlayerIframe() {
 export function closePlayer() {
   if (!playerOverlay || playerOverlay.classList.contains('hidden') ||
       playerOverlay.classList.contains('closing')) return;
+  playerChrome?.reset();
   _providerSwitchToken += 1;
   closeProviderMenu();
   closeEpPopover();
