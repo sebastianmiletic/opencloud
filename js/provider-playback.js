@@ -117,3 +117,37 @@ export function withBrowserResume(urlString, providerKey, seconds) {
 export function cinesrcCommand(command, args = []) {
   return { type: 'cinesrc:command', command, args };
 }
+
+
+export function parsePlatinumControlEvent(event, frameWindow) {
+  if (!frameWindow || event.source !== frameWindow || !BROWSER_PLAYBACK.platinum.origins.includes(event.origin)) return null;
+  const data = objectData(event.data);
+  if (!data) return null;
+  const time = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 86400;
+  const volume = value => typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 1;
+  if (data.type === 'cinesrc:response') {
+    const { command, result } = data;
+    if (command === 'getPaused' && typeof result === 'boolean') return { paused: result };
+    if (command === 'getMuted' && typeof result === 'boolean') return { muted: result };
+    if (command === 'getVolume' && volume(result)) return { volume: result };
+    if (command === 'getDuration' && time(result) && result > 0) return { duration: result };
+    if (command === 'getCurrentTime' && time(result)) return { position: result };
+    return null;
+  }
+  if (data.type === 'cinesrc:ready') return { ready: true };
+  if (data.type === 'cinesrc:volumechange') {
+    if (volume(data.volume) && typeof data.muted === 'boolean') return { volume: data.volume, muted: data.muted };
+    return null;
+  }
+  if (data.type === 'cinesrc:loadedmetadata' && time(data.duration) && data.duration > 0) {
+    return { duration: data.duration, mediaLoaded: true };
+  }
+  if (!['cinesrc:play', 'cinesrc:playing', 'cinesrc:pause', 'cinesrc:ended', 'cinesrc:timeupdate', 'cinesrc:seeked'].includes(data.type)) return null;
+  const signal = {};
+  if (time(data.currentTime)) signal.position = data.currentTime;
+  if (time(data.duration) && data.duration > 0) signal.duration = data.duration;
+  if (data.type === 'cinesrc:play' || data.type === 'cinesrc:playing') signal.paused = false;
+  if (data.type === 'cinesrc:pause' || data.type === 'cinesrc:ended') signal.paused = true;
+  if (data.type === 'cinesrc:seeked') signal.seeked = true;
+  return Object.keys(signal).length ? signal : null;
+}

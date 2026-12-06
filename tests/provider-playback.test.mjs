@@ -164,6 +164,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
   const context = {
     console, ...adapters, ...playback, URL, Date, Number, String, Object, Math, performance,
     nativeFireTV, fireRemoteAction, nativeToggleRequestedAt: null,
+    platinumControls: undefined, _platinumSourceControls: false,
     playerState: { ...state, tmdbData: { title: 'Series', 1: 10 } },
     playerFrame: frame, playerFrameStatus: null, playerOverlay: { dataset: {}, classList: { contains: x => classes.has(x),
       add: x => classes.add(x), remove: x => classes.delete(x) } },
@@ -858,4 +859,18 @@ test('a trusted provider advancing at the outro persists the next episode before
   assert.equal(checkpoint.episodes.s1e2.completed, true);
   assert.equal(checkpoint.episodes.s1e3, undefined);
   assert.equal(playback.selectEpisodeCheckpoint(checkpoint).episode, 3);
+});
+
+test('Platinum controls accept confirmed state from the current CineSrc frame only', () => {
+  const source = {};
+  const parse = (data, overrides = {}) => adapters.parsePlatinumControlEvent({
+    data, source, origin: 'https://cinesrc.st', ...overrides
+  }, source);
+  assert.deepEqual(parse({ type: 'cinesrc:response', command: 'getPaused', result: false }), { paused: false });
+  assert.deepEqual(parse({ type: 'cinesrc:volumechange', volume: 0.42, muted: true }), { volume: 0.42, muted: true });
+  assert.deepEqual(parse({ type: 'cinesrc:seeked', currentTime: 42, duration: 900 }), { position: 42, duration: 900, seeked: true });
+  assert.equal(parse({ type: 'cinesrc:response', command: 'getVolume', result: 1.01 }), null);
+  assert.equal(parse({ type: 'cinesrc:response', command: 'getCurrentTime', result: '42' }), null);
+  assert.equal(parse({ type: 'cinesrc:play' }, { source: {} }), null);
+  assert.equal(parse({ type: 'cinesrc:play' }, { origin: 'https://invalid.test' }), null);
 });

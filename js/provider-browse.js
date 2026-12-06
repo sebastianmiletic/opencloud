@@ -9,6 +9,7 @@ import { mergeSearchTitles, normalizeSearchText, rankSearchTitles, searchCollect
 import { addTitleArtwork, warmTitleArtwork } from './title-art.js';
 import { appleTitleMetadata, loadAppleTitleDetails } from './apple-title-details.js';
 import { backdropTint } from './hero.js';
+import { createAppIntro } from './app-intro.js';
 import { showToast } from './utils.js';
 
 const watchApps = {
@@ -268,7 +269,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const espnView = document.getElementById('espnView');
   const espnAccountSlot = document.getElementById('espnAccountSlot');
   const launch = document.getElementById('providerLaunch');
-  const introVideo = document.getElementById('providerIntroVideo');
+  const { play: playIntro, stop: stopIntro } = createAppIntro();
   const covered = [view.querySelector('.provider-navigation'), view.querySelector('.provider-main')];
   const main = covered[1];
   const browseContent = [spotlight, rows.closest('.provider-shelves')];
@@ -299,7 +300,6 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       }
     }
   }
-  let intro;
   let canPlayPrime6k = false;
   if (!fireTV && navigator.mediaCapabilities?.decodingInfo) {
     void navigator.mediaCapabilities.decodingInfo({
@@ -395,88 +395,32 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     observePageEnd();
   }
 
-  function stopIntro(restoreFocus = true) {
-    const wasPlaying = !launch.hidden;
-    if (intro) {
-      clearTimeout(intro.timeout);
-      intro.controller.abort();
-      intro = null;
-    }
-    launch.hidden = true;
-    view.removeAttribute('data-launching');
-    for (const section of covered) section.inert = false;
-    if (wasPlaying) {
-      introVideo.pause();
-      introVideo.removeAttribute('src');
-      introVideo.load();
-    }
-    updateBrandPlayback();
-    if (restoreFocus && wasPlaying) observePageEnd(true);
-    if (restoreFocus && wasPlaying && !view.classList.contains('hidden')) {
-      animateCatalogPage();
-      heading.focus({ preventScroll: true });
-    }
-  }
-
   function startIntro(app) {
     const standard = providerIntros[app];
-    if (!standard || reducedMotion.matches) return false;
     const largeDisplay = screen.width * devicePixelRatio >= 2880;
     const prefer6k = app === 'prime' && canPlayPrime6k && largeDisplay && !navigator.connection?.saveData;
-    const controller = new AbortController();
-    const session = intro = { controller, timeout: null, position: 0 };
-    let source;
-    let started = false;
-    const finish = () => { if (intro === session) stopIntro(); };
-    const options = { signal: controller.signal, once: true };
-    function handleFailure() {
-      if (intro !== session) return;
-      if (!started && source === primeIntro6k) playClip(standard);
-      else finish();
-    }
-    function playClip(src) {
-      source = src;
-      clearTimeout(session.timeout);
-      session.timeout = setTimeout(handleFailure, 2500);
-      introVideo.src = src;
-      void introVideo.play().catch(() => {
-        if (source === src) handleFailure();
-      });
-    }
-    introVideo.addEventListener('ended', finish, options);
-    introVideo.addEventListener('error', handleFailure, { signal: controller.signal });
-    introVideo.addEventListener('playing', () => {
-      started = true;
-      clearTimeout(session.timeout);
-      session.timeout = setTimeout(finish, 8500);
-    }, options);
-    introVideo.addEventListener('timeupdate', () => {
-      if (intro !== session || !started || introVideo.currentTime <= session.position) return;
-      session.position = introVideo.currentTime;
-      clearTimeout(session.timeout);
-      session.timeout = setTimeout(finish, 8500);
-    }, { signal: controller.signal });
-    launch.dataset.introApp = app;
-    launch.setAttribute('aria-label', `${watchApps[app].name} intro`);
-    view.setAttribute('data-launching', '');
-    launch.hidden = false;
-    for (const section of covered) section.inert = true;
-    updateBrandPlayback();
-    introVideo.muted = false;
-    playClip(prefer6k ? primeIntro6k : standard);
-    return true;
+    return playIntro({
+      app, label: watchApps[app].name, src: prefer6k ? primeIntro6k : standard,
+      fallback: prefer6k ? standard : null,
+      onStart() {
+        view.setAttribute('data-launching', '');
+        for (const section of covered) section.inert = true;
+        updateBrandPlayback();
+      },
+      onStop(restoreFocus) {
+        view.removeAttribute('data-launching');
+        for (const section of covered) section.inert = false;
+        updateBrandPlayback();
+        if (restoreFocus && !view.classList.contains('hidden')) {
+          observePageEnd(true);
+          animateCatalogPage();
+          heading.focus({ preventScroll: true });
+        }
+      }
+    });
   }
 
-  launch.addEventListener('keydown', event => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      stopIntro();
-    }
-  });
-  reducedMotion.addEventListener('change', event => {
-    if (event.matches) stopIntro();
-    updateBrandPlayback();
-  });
+  reducedMotion.addEventListener('change', updateBrandPlayback);
 
   function showHboSports() {
     const coverage = hboSportsCoverage[region];

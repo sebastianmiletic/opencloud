@@ -16,7 +16,8 @@ import { invokeDesktop, isElectron, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, recordEpisodeHandoff, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
 import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-frame-lifecycle.js';
-import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand } from './provider-playback.js';
+import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent } from './provider-playback.js';
+import { initPlatinumControls } from './platinum-controls.js';
 
 /* DOM refs */
 const playerOverlay = document.getElementById('playerOverlay');
@@ -94,6 +95,8 @@ let _dismissedNextEpisodeKey = null;
 let _nextEpisodeTimer = null;
 let _autoplayNextEpisode = false;
 let _browserProgress = {};
+let platinumControls;
+let _platinumSourceControls = false;
 let nativeToggleRequestedAt = null;
 let _playbackBufferingSince = 0;
 let _playbackRecoverySent = false;
@@ -841,6 +844,9 @@ function handleBrowserProviderMessage(event) {
     nativeToggleRequestedAt = null;
     return;
   }
+  const controlSignal = _currentProviderKey === 'platinum' && !nativeFireTV && !playerOverlay.classList.contains('closing')
+    ? parsePlatinumControlEvent(event, playerFrame.contentWindow) : null;
+  platinumControls?.observe(controlSignal);
   const context = currentPlaybackContext();
   const parsed = parseProviderEvent(event, {
     providerKey: _currentProviderKey, frameWindow: playerFrame.contentWindow, context
@@ -867,6 +873,7 @@ function handleBrowserProviderMessage(event) {
     _lastCloudCheckpointAt = 0;
     _resumeConfirmationKey = null;
     resetPlaybackMonitoring();
+    platinumControls?.reset(undefined, { newEpisode: true });
     const resumePoint = getCurrentResumePoint();
     _sessionResumePoint = { contextKey: playbackContextKey(), ...resumePoint,
       active: resumePoint.seconds > 0, browserAwaitMetadata: true, browserSeekPending: true };
@@ -996,6 +1003,13 @@ function handlePlayerFrameInput(detail) {
     const forceCloud = ['pause', 'ended', 'pagehide'].includes(detail.eventName);
     const forceLocal = forceCloud || detail.eventName === 'seeked';
     if (persistPlaybackSample(detail, forceCloud, forceLocal)) {
+      if (_currentProviderKey === 'platinum' && !nativeFireTV && !playerOverlay.classList.contains('closing')) {
+        platinumControls?.observe({
+          position: detail.sample.seconds, duration: detail.sample.durationSeconds,
+          paused: typeof detail.sample.paused === 'boolean' ? detail.sample.paused : undefined,
+          seeked: detail.eventName === 'seeked'
+        });
+      }
       confirmPlayerFrameReady();
       updatePlaybackHealth(detail);
       updateNextEpisodePrompt(detail);
@@ -1117,6 +1131,7 @@ document.addEventListener('visibilitychange', () => {
 
 function updateFullscreenButton(fullscreen) {
   _isPlayerFullscreen = fullscreen;
+  platinumControls?.fullscreen(fullscreen);
   document.body.classList.toggle('player-fullscreen', fullscreen);
   if (!playerFullscreenBtn) return;
   playerFullscreenBtn.setAttribute('aria-pressed', String(fullscreen));
@@ -1163,6 +1178,14 @@ function togglePlayerFullscreen() {
 }
 
 export function initPlayer() {
+  if (playerOverlay && !nativeFireTV) platinumControls = initPlatinumControls({
+    overlay: playerOverlay, send: sendPlatinumCommand, onFullscreen: togglePlayerFullscreen,
+    onSourceControls(useSource, seconds, durationSeconds) {
+      if (_currentProviderKey !== 'platinum' || playerOverlay.classList.contains('closing')) return;
+      _platinumSourceControls = useSource;
+      loadPlayerIframe({ seconds, durationSeconds });
+    }
+  });
   if (nativeFireTV) {
     window.addEventListener('message', event => {
       if (event.origin !== 'https://cinesrc.st' || event.source !== playerFrame?.contentWindow ||
@@ -1295,6 +1318,13 @@ export function initPlayer() {
   document.addEventListener('keydown', (e) => {
     const playerIsOpen = playerOverlay && !playerOverlay.classList.contains('hidden');
     if (nativeFireTV && playerIsOpen && _currentProviderKey === 'platinum') handleNativePlaybackKey(e);
+    const episodeMenuOpen = epPopoverOverlay && !epPopoverOverlay.classList.contains('hidden');
+    const captionMenuOpen = document.getElementById('playerCaptionsPanel')?.classList.contains('hidden') === false;
+    if (playerIsOpen && !e.defaultPrevented && !isProviderMenuOpen() && !episodeMenuOpen && !captionMenuOpen &&
+        platinumControls?.handleKey(e)) {
+      e.preventDefault();
+      return;
+    }
     const target = e.target;
     const isTyping = target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
     if (playerIsOpen && !isTyping && e.key.toLowerCase() === 'f') {
@@ -1318,17 +1348,17 @@ export function initPlayer() {
   });
 }
 
-function getPlayerSrc(providerKey = _currentProviderKey) {
+function getPlayerSrc(providerKey = _currentProviderKey, resumePoint = getCurrentResumePoint()) {
   const p = playerState;
   let raw = p.type === 'movie'
     ? getProviderUrlFor(providerKey, 'movie', p.id)
     : getProviderUrlFor(providerKey, 'tv', p.id, p.season, p.episode);
-  if (!isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
-  if (nativeFireTV && providerKey === 'platinum') {
+  if (!isTauri()) raw = withBrowserResume(raw, providerKey, resumePoint.seconds);
+  if (providerKey === 'platinum') {
     const url = new URL(raw);
-    url.searchParams.set('controls', 'false');
+    url.searchParams.set('controls', String(!nativeFireTV && _platinumSourceControls));
     url.searchParams.set('color', '#f4f4f4');
-    if (p.type === 'tv') url.searchParams.set('autonext', 'false');
+    if (p.type === 'tv' && !_platinumSourceControls) url.searchParams.set('autonext', 'false');
     raw = url.toString();
   }
   if (!_autoplayNextEpisode) return raw;
@@ -1367,7 +1397,7 @@ function warmProviderConnections(providerKey) {
   (provider.connectionOrigins || []).forEach(preconnectProvider);
 }
 
-function loadPlayerIframe() {
+function loadPlayerIframe(resumeOverride) {
   if (!playerFrame) return;
   flushPlaybackCheckpoint();
   _lastPlaybackCheckpoint = null;
@@ -1380,7 +1410,10 @@ function loadPlayerIframe() {
   _activePlaybackDuration = 0;
   _activePlaybackFrameSeenAt = 0;
   resetPlaybackMonitoring();
-  const resumePoint = getCurrentResumePoint();
+  platinumControls?.reset(providerKey === 'platinum' ? (_platinumSourceControls ? 'source' : 'custom') : 'off');
+  const resumePoint = Number.isFinite(resumeOverride?.seconds) && resumeOverride.durationSeconds > 0 &&
+    resumeOverride.seconds >= 0 && resumeOverride.seconds <= resumeOverride.durationSeconds
+    ? resumeOverride : getCurrentResumePoint();
   _sessionResumePoint = {
     contextKey: playbackContextKey(),
     seconds: resumePoint.seconds,
@@ -1396,7 +1429,7 @@ function loadPlayerIframe() {
   _lastFrameScore = 1;
   setPlayerHealth('connecting', `Connecting to ${providerName(providerKey)}…`, false, 2);
   showPlayerFrameLoading(providerKey);
-  const playerSrc = getPlayerSrc(providerKey);
+  const playerSrc = getPlayerSrc(providerKey, resumePoint);
   playerOverlay.dataset.activeProvider = providerKey;
   if (nativeFireTV) {
     delete playerOverlay.dataset.playbackTime;
@@ -1467,6 +1500,7 @@ export function closePlayer() {
     flushPlaybackCheckpoint();
     _playerFrameSessionToken += 1;
     resetPlaybackMonitoring();
+    platinumControls?.reset('off');
     playerOverlay.classList.add('hidden');
     playerOverlay.classList.remove('closing');
     document.body.classList.remove('player-active');
@@ -1525,6 +1559,7 @@ export async function openPlayer(id, type, season, episode, app = '') {
     if (openToken !== _providerSwitchToken) return;
   }
 
+  _platinumSourceControls = false;
   _dismissedNextEpisodeKey = null;
   _episodeExplicitlySelected = false;
   _seriesResumeAnchor = type === 'tv'

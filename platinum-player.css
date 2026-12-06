@@ -1,0 +1,175 @@
+#platinumControls[hidden], #platinumSourceControls[hidden] { display: none; }
+#playerOverlay[data-platinum-ui="custom"] #playerFullscreenBtn { display: none; }
+#playerOverlay[data-platinum-ui="custom"] { --platinum-dock-height: 6.1rem; }
+#playerOverlay[data-platinum-ui="custom"] .player-caption-layer {
+  bottom: max(10%, calc(var(--platinum-dock-height) + .85rem));
+}
+#playerOverlay[data-platinum-ui="custom"] #playerUpNext {
+  bottom: calc(var(--platinum-dock-height) + 1rem);
+}
+#playerOverlay[data-platinum-ui="custom"] .player-header-right :is(.player-header-btn, .player-health),
+#playerOverlay[data-platinum-ui="custom"] .player-back-btn {
+  border-radius: 999px;
+  background-color: oklch(.13 .012 258 / .72);
+}
+#playerOverlay[data-platinum-ui="custom"] .player-header-right :is(.player-header-btn, .player-health):is(:hover, :focus-visible),
+#playerOverlay[data-platinum-ui="custom"] .player-back-btn:is(:hover, :focus-visible) {
+  background-color: oklch(.28 .025 258 / .92);
+}
+
+.platinum-controls {
+  --transport-line: oklch(.98 .008 252);
+  position: absolute;
+  z-index: 5;
+  inset: auto 0 0;
+  padding: .65rem clamp(.8rem, 3.6vw, 3rem) max(.8rem, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, oklch(.085 .013 258 / .96), oklch(.10 .013 258 / .67) 64%, transparent);
+  color: var(--transport-line);
+  pointer-events: none;
+}
+.platinum-transport {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  align-items: center;
+  gap: .72rem;
+  min-height: 1.95rem;
+  font-size: .8rem;
+  font-weight: 620;
+  font-variant-numeric: tabular-nums;
+}
+.platinum-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: .6rem;
+}
+.platinum-feedback {
+  position: absolute;
+  inset: auto clamp(.8rem, 3.6vw, 3rem) calc(100% + .3rem) auto;
+  max-width: min(21rem, calc(100% - 1.6rem));
+  padding: .42rem .65rem;
+  border-radius: .45rem;
+  background: oklch(.15 .014 258 / .94);
+  font-size: .78rem;
+}
+.platinum-feedback:empty { display: none; }
+.platinum-button-group {
+  display: flex;
+  align-items: center;
+  gap: clamp(.1rem, 1vw, .5rem);
+}
+.platinum-controls button {
+  display: grid;
+  place-items: center;
+  min-width: 2.65rem;
+  height: 2.65rem;
+  padding: 0 .48rem;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.platinum-controls button.platinum-play {
+  margin-inline-end: .15rem;
+  background: var(--transport-line);
+  color: oklch(.17 .016 255);
+}
+.platinum-controls button:is(:hover, :focus-visible):not(:disabled) {
+  background: oklch(.35 .025 258 / .82);
+}
+.platinum-controls button.platinum-play:is(:hover, :focus-visible):not(:disabled) {
+  background: oklch(.87 .02 250);
+}
+.platinum-controls button:focus-visible, .platinum-controls input:focus-visible {
+  outline: 2px solid var(--transport-line);
+  outline-offset: 2px;
+}
+.platinum-controls button:disabled, .platinum-controls input:disabled {
+  opacity: .4;
+  cursor: default;
+}
+.platinum-controls button .fa-pause::before {
+  content: '';
+  display: block;
+  width: .72rem;
+  height: .9rem;
+  border-inline: .23rem solid currentColor;
+}
+.platinum-controls button .fa-play::before {
+  content: '';
+  display: block;
+  width: .88rem;
+  height: .96rem;
+  margin-left: .14rem;
+  background: currentColor;
+  mask: none;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.platinum-skip span { font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.platinum-controls input[type="range"] {
+  --range-progress: 0%;
+  display: block;
+  width: 100%;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  height: 1.7rem;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  touch-action: pan-y;
+  cursor: pointer;
+  appearance: none;
+  pointer-events: auto;
+}
+.platinum-controls input[type="range"]::-webkit-slider-runnable-track {
+  height: .24rem;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--transport-line) var(--range-progress), oklch(.9 .008 250 / .28) var(--range-progress));
+}
+.platinum-controls input[type="range"]::-moz-range-track {
+  height: .24rem;
+  border-radius: 99px;
+  background: linear-gradient(90deg, var(--transport-line) var(--range-progress), oklch(.9 .008 250 / .28) var(--range-progress));
+}
+.platinum-controls input[type="range"]::-webkit-slider-thumb {
+  appearance: none;
+  width: .8rem;
+  height: .8rem;
+  margin-top: -.28rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--transport-line);
+}
+.platinum-controls input[type="range"]::-moz-range-thumb {
+  width: .8rem;
+  height: .8rem;
+  border: 0;
+  border-radius: 50%;
+  background: var(--transport-line);
+}
+.platinum-audio #platinumVolume { width: clamp(2.7rem, 9vw, 6rem); }
+@media (max-width: 550px) {
+  #playerOverlay[data-platinum-ui="custom"] #playerHealthText {
+    max-width: 6rem;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 380px) {
+  .platinum-controls button { min-width: 2.35rem; height: 2.35rem; }
+  .platinum-audio #platinumVolume { width: 2.45rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .platinum-controls { animation: platinum-controls-enter 180ms ease-out; }
+  .platinum-controls button { transition: background-color 160ms ease, opacity 160ms ease; }
+}
+@keyframes platinum-controls-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}

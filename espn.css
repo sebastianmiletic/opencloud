@@ -10,6 +10,7 @@ body.espn-active {
   background: var(--espn-surface);
   color: var(--espn-ink);
 }
+#espnView[data-launching] { opacity: 0; pointer-events: none; }
 body.espn-active .main-header:not(.search-open) { display: none; }
 body.espn-active .main-content { padding-block-start: 0; }
 .espn-view [hidden], .espn-team-page [hidden], .espn-match-player:empty { display: none; }

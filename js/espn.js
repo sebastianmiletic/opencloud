@@ -2,6 +2,10 @@ import { loadFollowedGames, openLiveGame, openSportsStandings, searchLiveGames }
 import { sportsTeamCard } from './sports-teams.js';
 import { searchSportsTeams } from './sports-teams-data.js';
 import { getStandingsLeague, standingsLeagues } from './sports-standings.js';
+import { createAppIntro } from './app-intro.js';
+
+const espnIntro = new URL('../assets/watch-apps/intros/espn.mp4', import.meta.url).href;
+const espnIntroFallback = new URL('../assets/watch-apps/intros/espn.webm', import.meta.url).href;
 
 const kickoff = new Intl.DateTimeFormat(undefined, {
   weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'
@@ -54,6 +58,7 @@ function renderGames(node, matches, message) {
 
 export function initEspn({ following, navigate, exit }) {
   const root = document.getElementById('espnView');
+  const intro = createAppIntro();
   const home = document.getElementById('espnHome');
   const saved = document.getElementById('espnFollowing');
   const homeTeams = document.getElementById('espnHomeFollowing');
@@ -198,7 +203,22 @@ export function initEspn({ following, navigate, exit }) {
     show(searchOrigin);
     search.focus({ preventScroll: true });
   }
-  document.querySelector('.watch-app-card[data-watch-app="espn"]').onclick = () => show('home');
+  document.querySelector('.watch-app-card[data-watch-app="espn"]').onclick = () => {
+    show('home');
+    intro.play({
+      app: 'espn', label: 'ESPN', src: espnIntro, fallback: espnIntroFallback, startupTimeout: 6000,
+      onStart() {
+        root.setAttribute('data-launching', '');
+        root.inert = true;
+        document.getElementById('providerLaunch').focus({ preventScroll: true });
+      },
+      onStop(restoreFocus) {
+        root.removeAttribute('data-launching');
+        root.inert = false;
+        if (restoreFocus) tabs[0].focus({ preventScroll: true });
+      }
+    });
+  };
   root.querySelectorAll('button[data-espn-page]').forEach(tab => { tab.onclick = () => show(tab.dataset.espnPage); });
   document.getElementById('espnBack').onclick = exit;
   search.onclick = () => { if (page === 'search') closeSearch(); else show('search'); };
@@ -228,6 +248,7 @@ export function initEspn({ following, navigate, exit }) {
       });
     },
     close() {
+      intro.stop(false);
       searchRun++;
       homeRun++;
       clearInterval(refreshTimer);
