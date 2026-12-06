@@ -2,7 +2,7 @@ import { getCurrentAuthUser, getSupabaseClient } from './auth.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 import { nativeFireTV } from './fire-tv.js';
 import { openLiveGame, openSportsClip, openSportsStandings } from './sports.js';
-import { fetchSportsContent, fetchStandings } from './sports-standings.js';
+import { fetchSportsContent, fetchStandings, getStandingsLeague, renderTable } from './sports-standings.js';
 import { findTeamStanding, normalizeTeam, readTeamHighlights, readTeamReplays, readTeamSchedule, teamKey } from './sports-teams-data.js';
 import { showToast } from './utils.js';
 
@@ -50,7 +50,8 @@ export function sportsTeamCard(team, launch) {
 function snapshot(value) {
   const teams = Array.isArray(value?.teams) ? value.teams.slice(0, 50)
     .map(team => team && normalizeTeam(team)).filter(Boolean) : [];
-  return { updatedAt: Number.isSafeInteger(value?.updatedAt) ? value.updatedAt : 0, teams };
+  const leagues = Array.isArray(value?.leagues) ? [...new Set(value.leagues.filter(id => getStandingsLeague(id)))].slice(0, 30) : [];
+  return { updatedAt: Number.isSafeInteger(value?.updatedAt) ? value.updatedAt : 0, teams, leagues };
 }
 
 function replayLink(replay) {
@@ -90,6 +91,7 @@ export function initSportsTeams({ launch, back }) {
   let write = Promise.resolve();
   let team;
   let run;
+  let espn = false;
 
   function sync() {
     if (!account || !state.updatedAt) return;
@@ -105,6 +107,7 @@ export function initSportsTeams({ launch, back }) {
   function drawFollowing() {
     shelfItems.replaceChildren(...state.teams.map(item => sportsTeamCard(item, launch)));
     shelf.hidden = !state.teams.length;
+    window.dispatchEvent(new CustomEvent('opencloud:sports-following'));
     if (!team) return;
     const following = state.teams.some(item => teamKey(item) === teamKey(team));
     follow.setAttribute('aria-pressed', String(following));
@@ -124,7 +127,7 @@ export function initSportsTeams({ launch, back }) {
       showToast('You can follow up to 50 teams', 'info');
       return;
     }
-    state = { teams: following ? state.teams.filter(item => teamKey(item) !== key) : [...state.teams, team],
+    state = { ...state, teams: following ? state.teams.filter(item => teamKey(item) !== key) : [...state.teams, team],
       updatedAt: Math.max(Date.now(), state.updatedAt + 1) };
     store();
     drawFollowing();
@@ -149,7 +152,18 @@ export function initSportsTeams({ launch, back }) {
     section.replaceChildren(element('p', 'oc-team-empty', message));
   }
 
-  function renderStanding(standing) {
+  function renderStanding(standing, table) {
+    if (espn && table.groups.length) {
+      const group = table.groups.find(entry => entry.rows.some(row => row.teamId === team.id)) || table.groups[0];
+      const sheet = element('div', 'espn-team-table');
+      sheet.tabIndex = 0;
+      sheet.setAttribute('role', 'region');
+      sheet.setAttribute('aria-label', 'League standings');
+      sheet.append(renderTable(group, getStandingsLeague(team.league), { compact: true, teamId: team.id }));
+      sections.stats.replaceChildren(sheet);
+      tableButton.hidden = false;
+      return;
+    }
     tableButton.hidden = !standing;
     if (!standing) return empty(sections.stats, 'Standings and season totals are unavailable for this team.');
     const facts = [
@@ -171,7 +185,7 @@ export function initSportsTeams({ launch, back }) {
   function renderMatches(games, finished) {
     const section = sections[finished ? 'results' : 'upcoming'];
     if (!games.length) return empty(section, finished ? 'No recent results are available.' : 'No upcoming fixtures are listed.');
-    section.replaceChildren(...games.slice(0, finished ? 10 : 6).map(match => {
+    section.replaceChildren(...games.slice(0, finished ? (espn ? 5 : 10) : 6).map(match => {
       const card = button('', 'oc-team-match', () => openLiveGame(match, { play: false, trigger: card }));
       card.append(element('small', '', finished ? dateFormat.format(match.startTime) : kickoffFormat.format(match.startTime)),
         element('strong', '', `${match.home} vs ${match.away}`));
@@ -226,7 +240,7 @@ export function initSportsTeams({ launch, back }) {
     const schedule = fetchSportsContent('team-schedule', selected.league, { team: selected.id, signal })
       .then(data => readTeamSchedule(data, selected));
     await Promise.all([
-      show('stats', fetchStandings(selected.league, signal), data => renderStanding(findTeamStanding(data, selected))),
+      show('stats', fetchStandings(selected.league, signal), data => renderStanding(findTeamStanding(data, selected), data)),
       show('upcoming', schedule, games => renderMatches(games.filter(match => match.phase !== 'results'), false)),
       show('results', schedule, games => renderMatches(games.filter(match => match.phase === 'results').reverse(), true)),
       show('highlights', fetchSportsContent('team-news', selected.league, { team: selected.id, signal }),
@@ -244,8 +258,23 @@ export function initSportsTeams({ launch, back }) {
   }
 
   return {
-    open(selected) {
+    getFollowing: () => state,
+    toggleLeague(id) {
+      if (!account || !getStandingsLeague(id) || getCurrentAuthUser()?.id !== account) return;
+      const leagues = state.leagues.includes(id) ? state.leagues.filter(league => league !== id) : [...state.leagues, id];
+      if (leagues.length > 30) return showToast('You can follow up to 30 leagues', 'info');
+      state = { ...state, leagues, updatedAt: Math.max(Date.now(), state.updatedAt + 1) };
+      store();
+      drawFollowing();
+      sync();
+    },
+    open(selected, options = {}) {
+      espn = Boolean(options.espn);
       team = selected;
+      page.classList.toggle('espn-team-page', espn);
+      document.getElementById('sportsTeamStatsTitle').textContent = espn ? 'League table' : 'Season record';
+      document.getElementById('sportsTeamResultsTitle').textContent = espn ? 'Last five results' : 'Results';
+      tableButton.textContent = espn ? 'Full table' : 'League table';
       title.textContent = team.name;
       subtitle.textContent = `${team.competition} · ${team.sport}`;
       badge.replaceChildren(crest(team));

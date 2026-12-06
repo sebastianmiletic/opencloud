@@ -56,12 +56,16 @@ export function createStandingsHandler({ fetchImpl = fetch } = {}) {
         signal: AbortSignal.timeout(8000)
       });
       if (!result.ok) return send(502);
-      const limit = kind === 'team-schedule' ? 3 * MAX_BODY_BYTES : MAX_BODY_BYTES;
+      const limit = ['team-schedule', 'match-summary'].includes(kind) ? 3 * MAX_BODY_BYTES : MAX_BODY_BYTES;
       if (Number(result.headers.get('content-length')) > limit) return send(502);
       let body = await result.text();
       if (Buffer.byteLength(body) > limit) return send(502);
       const data = JSON.parse(body);
       if (kind === 'team-schedule') body = JSON.stringify(compactTeamSchedule(data));
+      if (kind === 'match-summary') {
+        const { rosters, leaders } = data;
+        body = JSON.stringify({ rosters, leaders });
+      }
       if (cache.size >= 300) cache.delete(cache.keys().next().value);
       cache.set(upstream.href, { body, expires: Date.now() + CACHE_MS });
       return send(200, body);

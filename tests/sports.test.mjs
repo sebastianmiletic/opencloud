@@ -350,7 +350,7 @@ test('Sports has a dedicated tab and watch history belongs to the account menu',
   const ui = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
   assert.ok(/export async function searchLiveGames/.test(sports));
   assert.match(ui, /initLiveGames, openLiveGame, searchLiveGames/);
-  assert.match(ui, /sportsView\?\.classList\.toggle\('hidden', tab !== 'sports'\)/);
+  assert.match(ui, /sportsView\?\.classList\.toggle\('hidden', tab !== 'sports' && !\(espnActive && espn.page === 'sports'\)\)/);
   assert.ok(!/innerHTML|window\.open|userHistory|saveWatchProgress|userCollection/.test(sports));
 });
 

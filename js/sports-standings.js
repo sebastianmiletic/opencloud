@@ -179,6 +179,12 @@ export function sportsContentUpstream(kind, id, date, { query, team } = {}) {
     return /^[0-9]{1,12}$/.test(id || '') ? new URL(`https://content.core.api.espn.com/v1/video/clips/${id}`) : null;
   }
   const league = leagueCatalog.get(id);
+  if (league && kind === 'match-summary') {
+    if (!/^\d{1,12}$/.test(team || '')) return null;
+    const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${id}/summary`);
+    url.searchParams.set('event', team);
+    return url;
+  }
   if (league && ['team-schedule', 'team-news'].includes(kind)) {
     if (!/^\d{1,12}$/.test(team || '')) return null;
     const base = `https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${id}`;
@@ -247,7 +253,7 @@ const columns = [
   { label: 'Pts', key: 'points', description: 'Points' }
 ];
 
-function renderTable(group, league) {
+export function renderTable(group, league, { compact = false, teamId } = {}) {
   const base = columns.slice(0, 2);
   const records = columns.filter(column => ['wins', 'losses'].includes(column.key));
   const sportColumns = {
@@ -257,7 +263,8 @@ function renderTable(group, league) {
     hockey: [...base, columns[2], ...records, { label: 'OTL', key: 'overtime', description: 'Overtime losses' }, columns.at(-1)],
     baseball: [...base, ...records, { label: 'PCT', key: 'percentage' }, { label: 'GB', key: 'behind' }]
   };
-  const visibleColumns = sportColumns[league.sport];
+  const visibleColumns = sportColumns[league.sport].filter(({ key }) =>
+    !compact || ['rank', 'name', 'wins', 'losses', 'points'].includes(key));
   const table = document.createElement('table');
   table.createCaption().textContent = group.name || league.name;
   const heading = table.createTHead().insertRow();
@@ -271,6 +278,7 @@ function renderTable(group, league) {
   const body = table.createTBody();
   group.rows.forEach((standing, index) => {
     const row = body.insertRow();
+    if (standing.teamId === teamId) row.classList.add('espn-current-team');
     for (const { key } of visibleColumns) {
       if (key === 'name') {
         const cell = document.createElement('th');

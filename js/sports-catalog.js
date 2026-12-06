@@ -41,7 +41,8 @@ export function readScoreboard(payload, league) {
     const live = status.state === 'in';
     const phase = live ? 'live' : status.state === 'post' ? 'results' : 'upcoming';
     return [{
-      id: `espn-${league.id}-${event.id}`, home: home.team.displayName, away: away.team.displayName,
+      id: `espn-${league.id}-${event.id}`, eventId: String(event.id), home: home.team.displayName, away: away.team.displayName,
+      homeTeamId: String(home.team.id || ''), awayTeamId: String(away.team.id || ''),
       homeLogo: espnImage(home.team.logo || home.team.logos?.[0]?.href),
       awayLogo: espnImage(away.team.logo || away.team.logos?.[0]?.href),
       homeScore: phase === 'upcoming' ? null : score(home.score?.value ?? home.score),

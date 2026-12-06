@@ -34,7 +34,7 @@ fn upstream(resource: &str, date: Option<&str>, match_id: Option<&str>, stream_n
         return Url::parse(&format!("https://content.core.api.espn.com/v1/video/clips/{id}"))
             .map_err(|error| error.to_string());
     }
-    if matches!(resource, "standings" | "scores" | "highlights" | "team-schedule" | "team-news") {
+    if matches!(resource, "standings" | "scores" | "highlights" | "team-schedule" | "team-news" | "match-summary") {
         let league = match_id
             .filter(|value| !value.is_empty() && value.len() <= 40
                 && value.split('.').all(|part| !part.is_empty()
@@ -47,11 +47,12 @@ fn upstream(resource: &str, date: Option<&str>, match_id: Option<&str>, stream_n
             "mlb" => "baseball",
             _ => "soccer",
         };
-        let team = if matches!(resource, "team-schedule" | "team-news") {
+        let team = if matches!(resource, "team-schedule" | "team-news" | "match-summary") {
             stream_name.filter(|value| !value.is_empty() && value.len() <= 12 && value.bytes().all(|b| b.is_ascii_digit()))
                 .ok_or("invalid team identifier")?
         } else { "" };
         let path = match resource {
+            "match-summary" => format!("site/v2/sports/{sport}/{league}/summary"),
             "scores" => format!("site/v2/sports/{sport}/{league}/scoreboard"),
             "highlights" | "team-news" => format!("site/v2/sports/{sport}/{league}/news"),
             "team-schedule" => format!("site/v2/sports/{sport}/{league}/teams/{team}/schedule"),
@@ -61,6 +62,9 @@ fn upstream(resource: &str, date: Option<&str>, match_id: Option<&str>, stream_n
             .map_err(|error| error.to_string())?;
         if matches!(resource, "highlights" | "team-news") {
             url.query_pairs_mut().append_pair("limit", "40");
+        }
+        if resource == "match-summary" {
+            url.query_pairs_mut().append_pair("event", team);
         }
         if resource == "team-news" {
             url.query_pairs_mut().append_pair("team", team);
@@ -109,7 +113,7 @@ pub async fn fetch_sports(resource: String, date: Option<String>, match_id: Opti
         .user_agent("OpenCloud/3 sports")
         .build().map_err(|error| error.to_string())).clone()?;
     let espn = matches!(resource.as_str(), "standings" | "scores" | "highlights" | "highlight-clip" |
-        "team-search" | "team-replays" | "team-schedule" | "team-news");
+        "team-search" | "team-replays" | "team-schedule" | "team-news" | "match-summary");
     let provider = if espn { "ESPN" } else { "Camel" };
     let timeout = if espn { 8 } else { 20 };
     let mut response = client.get(url).timeout(Duration::from_secs(timeout))

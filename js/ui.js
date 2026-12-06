@@ -30,6 +30,7 @@ import { recommendationProfile, recommendationKey, recommendationsForSeed } from
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
 import { initSportsTeams, sportsTeamCard } from './sports-teams.js';
+import { initEspn } from './espn.js';
 import { searchSportsTeams, teamKey } from './sports-teams-data.js';
 import { closeMovieDownload, initMovieDownloads, renderMovieDownloads } from './movie-downloads.js';
 import { addTitleArtwork } from './title-art.js';
@@ -50,6 +51,8 @@ const historyView = document.getElementById('historyView');
 const sportsView = document.getElementById('liveGamesSection');
 const sportsTeamView = document.getElementById('sportsTeamView');
 let sportsTeamPage;
+const espnView = document.getElementById('espnView');
+let espn;
 let sportsTeamOrigin;
 let restoredTeamFocus;
 const watchHistoryBtn = document.getElementById('watchHistoryBtn');
@@ -229,6 +232,17 @@ async function fetchFranchiseResults(franchise) {
 export function initNav() {
   initLiveGames();
   sportsTeamPage = initSportsTeams({ launch: openTeamPage, back: returnFromTeamPage });
+  espn = initEspn({
+    following: sportsTeamPage,
+    navigate(team) {
+      navigateToTab('espn');
+      if (team) sportsTeamPage.open(team, { espn: true });
+    },
+    exit() {
+      navigateToTab('home');
+      document.querySelector('.watch-app-card[data-watch-app="espn"]')?.focus();
+    }
+  });
   initMovieDownloads();
   initShelfScrolling();
   window.addEventListener('opencloud:seasonal-change', loadSeasonalPicks);
@@ -352,6 +366,7 @@ function openTeamPage(team) {
 }
 
 function returnFromTeamPage() {
+  if (currentTab === 'espn') return espn.backFromTeam();
   const origin = sportsTeamOrigin;
   sportsTeamOrigin = null;
   navigateToTab(origin?.tab || 'sports');
@@ -434,9 +449,14 @@ function toggleView(tab) {
   homeView?.classList.toggle('hidden', tab !== 'home');
   collectionView?.classList.toggle('hidden', tab !== 'collection');
   historyView?.classList.toggle('hidden', tab !== 'history');
-  sportsView?.classList.toggle('hidden', tab !== 'sports');
-  sportsTeamView?.classList.toggle('hidden', tab !== 'team');
-  if (tab !== 'team') sportsTeamPage?.close();
+  const espnActive = tab === 'espn';
+  const teamActive = tab === 'team' || (espnActive && espn.page === 'team');
+  document.body.classList.toggle('espn-active', espnActive);
+  espnView?.classList.toggle('hidden', !espnActive);
+  if (!espnActive) espn?.close();
+  sportsView?.classList.toggle('hidden', tab !== 'sports' && !(espnActive && espn.page === 'sports'));
+  sportsTeamView?.classList.toggle('hidden', !teamActive);
+  if (!teamActive) sportsTeamPage?.close();
   providerView?.classList.toggle('hidden', tab !== 'provider');
   searchView?.classList.add('hidden');
   document.getElementById('collectionsView')?.classList.add('hidden');
@@ -453,7 +473,7 @@ function toggleView(tab) {
 
 /* Search */
 const searchableViews = () => [
-  homeView, collectionView, historyView, sportsView, sportsTeamView, providerView,
+  homeView, collectionView, historyView, sportsView, sportsTeamView, providerView, espnView,
   document.getElementById('collectionsView'), searchView
 ].filter(Boolean);
 

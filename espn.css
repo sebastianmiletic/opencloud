@@ -1,0 +1,226 @@
+body.espn-active {
+  --espn-surface: oklch(.085 .007 260);
+  --espn-panel: oklch(.15 .009 260);
+  --espn-ink: oklch(.97 .006 260);
+  --espn-muted: oklch(.72 .015 260);
+  --espn-line: oklch(.91 .012 260 / .15);
+  --espn-red: oklch(.49 .21 24);
+  --bg-primary: var(--espn-surface);
+  --bg-secondary: var(--espn-panel);
+  background: var(--espn-surface);
+  color: var(--espn-ink);
+}
+body.espn-active .main-header:not(.search-open) { display: none; }
+body.espn-active .main-content { padding-block-start: 0; }
+.espn-view [hidden], .espn-match-player:empty { display: none; }
+
+.espn-nav {
+  position: relative;
+  z-index: 15;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: .6rem;
+  min-height: 4.5rem;
+  padding-block: .65rem;
+  background: transparent;
+}
+.espn-nav :is(.espn-brand, .espn-nav-pages, .espn-nav-account) { display: flex; align-items: center; gap: .35rem; }
+.espn-nav-account { justify-self: end; }
+.espn-nav :is(.espn-brand, .espn-nav-pages) > button, #espnSearch, #espnSearchClose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.5rem;
+  min-height: 2.5rem;
+  padding: .4rem .7rem;
+  border: 0;
+  border-radius: .55rem;
+  background: transparent;
+  color: var(--espn-ink);
+  font: inherit;
+  font-size: .93rem;
+  line-height: 1.2;
+  font-weight: 620;
+  cursor: pointer;
+}
+.espn-brand img { display: block; width: clamp(3.75rem, 7vw, 5.8rem); height: auto; }
+.espn-nav-pages button[aria-current="page"] { background: oklch(.94 .008 260 / .12); }
+.espn-nav :is(button:hover, button:focus-visible), #espnSearchClose:hover {
+  background: oklch(.94 .008 260 / .13);
+}
+.espn-nav .account-btn { padding: 0; background: transparent; border: 0; box-shadow: none; }
+.espn-nav .account-btn > i { display: none; }
+
+.espn-content { max-width: 90rem; margin-inline: auto; padding-block: clamp(1.25rem, 4vw, 3.5rem) 4rem; }
+.espn-content h1 { margin: 0 0 1.45rem; font-size: clamp(2rem, 4vw, 3.7rem); line-height: 1.04; }
+.espn-content h2 { margin: 0 0 .65rem; font-size: 1.22rem; }
+.espn-content section + section { margin-block-start: 2.1rem; }
+#espnHomeFollowing h2, #espnFollowingTeams h2 { margin-block: 1rem .55rem; font-size: 1rem; color: var(--espn-muted); }
+.espn-note, #espnSearchStatus { color: var(--espn-muted); margin: .45rem 0; }
+.espn-note + .sports-pill, :is(#espnFollowingTeams, #espnHomeFollowing) > .sports-pill { margin-block-start: .7rem; }
+.espn-content .oc-team-card-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); }
+.espn-content .oc-team-card { background: var(--espn-panel); border-color: var(--espn-line); }
+.espn-leagues { display: flex; flex-wrap: wrap; gap: .45rem; }
+.espn-league-picker { margin-top: 1rem; }
+.espn-league-picker summary { cursor: pointer; width: fit-content; font-weight: 650; }
+.espn-league-picker .espn-leagues { margin-block-start: .7rem; }
+.espn-league-picker button[aria-pressed="true"] { background: var(--espn-ink); color: var(--espn-surface); }
+.espn-games {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
+  gap: .8rem;
+}
+.espn-games > .espn-note { grid-column: 1 / -1; }
+.espn-game-card {
+  display: grid;
+  gap: .48rem;
+  padding: .9rem;
+  border: 1px solid var(--espn-line);
+  border-radius: .7rem;
+  background: var(--espn-panel);
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.espn-game-state { width: fit-content; color: var(--espn-muted); font-size: .75rem; }
+.espn-live-badge {
+  padding: .12rem .45rem;
+  border-radius: .25rem;
+  background: var(--espn-red);
+  color: var(--espn-ink);
+  font-weight: 750;
+  letter-spacing: .05em;
+}
+.espn-game-teams { display: flex; gap: 1rem; align-items: center; justify-content: center; min-height: 5rem; }
+.espn-game-crest { position: relative; display: grid; place-items: center; width: 3.5rem; aspect-ratio: 1; }
+.espn-game-crest img {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background-color: var(--espn-panel);
+}
+.espn-game-card small { color: var(--espn-muted); }
+.espn-game-card:is(:hover, :focus-visible) { border-color: var(--espn-muted); }
+
+.espn-search-field {
+  display: flex;
+  align-items: center;
+  gap: .6rem;
+  width: min(100%, 42rem);
+  margin-inline: auto;
+  padding: .25rem .55rem .25rem .9rem;
+  border: 1px solid var(--espn-line);
+  border-radius: .7rem;
+  background: var(--espn-panel);
+}
+#espnSearchField {
+  min-width: 0;
+  flex: 1;
+  padding: .55rem 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+#espnSearchField:focus { outline: none; }
+.espn-search-field:focus-within { border-color: var(--espn-muted); }
+#espnSearchStatus { text-align: center; }
+#espnTeamResults, #espnGameResults { margin-block-start: 1rem; }
+body.espn-active #liveGamesSection { background: transparent; }
+
+.espn-team-page {
+  display: grid;
+  width: min(100%, 92rem);
+  grid-template-columns: minmax(14rem, 1fr) minmax(0, 1.4fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 1rem;
+}
+.espn-team-page > #sportsTeamBack { grid-area: 1 / 1; justify-self: start; }
+.espn-team-page > .oc-team-header {
+  grid-area: 2 / 2 / 4;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  padding: 1.2rem 0 0;
+  margin: 0;
+  border: 0;
+  background: transparent;
+  text-align: center;
+}
+.espn-team-page .oc-team-header .oc-team-crest {
+  width: clamp(9rem, 19vw, 16rem);
+  background: transparent;
+  font-size: 3rem;
+}
+.espn-team-page .oc-team-crest img { background: var(--espn-surface); }
+.espn-team-page .oc-team-heading h1 { font-size: clamp(2rem, 4vw, 3.25rem); }
+.espn-team-page > .oc-team-status { grid-column: 1 / -1; }
+.espn-team-page > .oc-team-section { grid-column: 1 / -1; }
+.espn-team-page > .oc-team-section:has([data-team-content="stats"]) {
+  grid-area: 2 / 1;
+  margin: 0;
+  padding: .85rem;
+  background: var(--espn-panel);
+  border: 1px solid var(--espn-line);
+  border-radius: .75rem;
+}
+.espn-team-page .oc-team-section-heading h2 { margin: 0; }
+.espn-team-table { max-height: 17rem; overflow: auto; }
+.espn-team-table table { width: 100%; border-collapse: collapse; text-align: start; font-size: .79rem; }
+.espn-team-table caption { text-align: start; padding: .45rem 0; color: var(--espn-muted); }
+.espn-team-table :is(th, td) { padding: .33rem .17rem; border-block-end: 1px solid var(--espn-line); }
+.espn-team-table th { text-align: start; }
+.espn-team-table .espn-current-team { background: oklch(.89 .018 260 / .14); }
+.espn-team-page .oc-team-fixtures { display: contents; }
+.espn-team-page .oc-team-section:has([data-team-content="results"]) { grid-area: 3 / 1; margin: 0; }
+.espn-team-page .oc-team-section:has([data-team-content="upcoming"]) { grid-column: 1 / -1; }
+.espn-team-page .oc-team-match {
+  background: var(--espn-panel);
+  border-color: var(--espn-line);
+}
+.espn-team-page [data-team-content="results"] .oc-team-match > small { flex-basis: 3rem; }
+
+#sportsMatchDetails[data-espn-match] .modal-content { max-width: 53rem; }
+#sportsMatchDetails[data-espn-match] .sports-match-detail-art {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8rem, 1.1fr) minmax(0, 1fr);
+  align-items: stretch;
+  aspect-ratio: auto;
+  min-height: clamp(8rem, 23vw, 14rem);
+}
+#sportsMatchDetails[data-espn-match] .match-art-teams { position: relative; inset: auto; grid-column: 2; grid-row: 1; }
+.espn-match-player { display: grid; grid-row: 1; align-content: end; justify-items: center; margin: 0; min-width: 0; }
+.espn-match-player-home { grid-column: 1; }
+.espn-match-player-away { grid-column: 3; }
+.espn-match-player img { display: block; width: 100%; max-height: 11rem; object-fit: contain; object-position: bottom; }
+.espn-match-player figcaption {
+  width: 100%;
+  padding: .4rem .25rem;
+  background: oklch(.11 .014 260 / .84);
+  font-size: .75rem;
+  line-height: 1.25;
+  text-align: center;
+}
+.espn-match-player small { display: block; color: oklch(.77 .012 260); margin-top: .14rem; }
+
+@media (max-width: 850px) {
+  .espn-team-page { grid-template-columns: minmax(0, 1fr); }
+  .espn-team-page > .oc-team-header, .espn-team-page > #sportsTeamBack,
+  .espn-team-page > .oc-team-section:has([data-team-content="stats"]),
+  .espn-team-page .oc-team-section:has([data-team-content="results"]) { grid-area: auto; }
+}
+@media (max-width: 600px) {
+  .espn-nav { grid-template-columns: minmax(0, 1fr) auto; gap: .2rem; }
+  .espn-nav-pages { grid-area: 2 / 1 / 3 / -1; justify-content: center; }
+  .espn-nav-account { grid-area: 1 / 2; }
+  .espn-nav :is(.espn-brand, .espn-nav-pages) > button { padding-inline: .45rem; }
+  #sportsMatchDetails[data-espn-match] .sports-match-detail-art { grid-template-columns: minmax(0, 1fr) minmax(6rem, 1.2fr) minmax(0, 1fr); }
+  #sportsMatchDetails[data-espn-match] .match-art-teams { --crest-size: clamp(1.4rem, 6vw, 2.35rem); gap: .22rem; grid-template-columns: var(--crest-size) auto var(--crest-size); }
+  .espn-match-player figcaption { font-size: .67rem; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .espn-nav button, .espn-game-card { transition: background-color 160ms ease, border-color 160ms ease, transform 180ms ease-out; }
+  .espn-game-card:is(:hover, :focus-visible) { transform: translateY(-.12rem); }
+}

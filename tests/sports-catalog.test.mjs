@@ -3,6 +3,8 @@ import test from 'node:test';
 import { groupFixtureLeagues, highlightVideoSource, readHighlights, readScoreboard } from '../js/sports-catalog.js';
 import { getStandingsLeague, readStandings, sportsContentUpstream, standingsUpstream } from '../js/sports-standings.js';
 
+import { readMatchPlayers, sameTeams } from '../js/sports-match-players.js';
+
 test('supported sports and competitions resolve to fixed provider endpoints', () => {
   assert.equal(standingsUpstream('nfl').href, 'https://site.api.espn.com/apis/v2/sports/football/nfl/standings');
   assert.equal(sportsContentUpstream('scores', 'nba', '20261202').href,
@@ -76,4 +78,29 @@ test('fixtures keep league identity and put major competitions first within each
   assert.deepEqual(groups.map(group => group.key), ['eng.1', 'uefa.champions', 'ita.1', 'copa', 'bra.1']);
   assert.equal(groups[0].name, 'Premier League');
   assert.deepEqual(groups[0].games.map(game => game.id), ['eng-one', 'eng-two']);
+});
+
+test('match preview only calls a player captain when the roster identifies them as captain', () => {
+  const home = { id: '101', displayName: 'Home Captain' };
+  const away = { id: '102', displayName: 'Away Leader' };
+  const summary = {
+    rosters: [{ team: { id: '5' }, roster: [{ athlete: home, captain: true }] }],
+    leaders: [{ team: { id: '7' }, leaders: [{ leaders: [{ athlete: away }] }] }]
+  };
+  const match = { homeTeamId: '5', awayTeamId: '7' };
+  const players = readMatchPlayers(summary, match, 'soccer');
+  assert.deepEqual(players.map(({ role }) => role), ['Captain', 'Featured player']);
+  assert.match(players[0].headshot, /^https:\/\/a\.espncdn\.com\/i\/headshots\/soccer\/players\/full\/101\.png$/);
+  assert.deepEqual(readMatchPlayers({}, match, 'soccer'), [null, null]);
+});
+
+test('match summaries use a validated ESPN event id and match links require both teams and a close kickoff', () => {
+  assert.equal(sportsContentUpstream('match-summary', 'eng.1', null, { team: '740725' }).href,
+    'https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/summary?event=740725');
+  assert.equal(sportsContentUpstream('match-summary', 'eng.1', null, { team: '740725&league=other' }), null);
+  const source = { home: 'Arsenal FC', away: 'Manchester United', startTime: 5_000 };
+  const fixture = { home: 'Arsenal', away: 'Manchester United', startTime: 5_001 };
+  assert.equal(sameTeams(source, fixture), true);
+  assert.equal(sameTeams(source, { ...fixture, away: 'Manchester City' }), false);
+  assert.equal(sameTeams(source, { ...fixture, startTime: 8_000_000 }), false);
 });

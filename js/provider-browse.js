@@ -265,6 +265,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   const accountHome = accountMenu.parentElement;
   const accountSlot = document.getElementById('providerAccountSlot');
   const hboAccountLinks = document.getElementById('hboAccountLinks');
+  const espnView = document.getElementById('espnView');
+  const espnAccountSlot = document.getElementById('espnAccountSlot');
   const launch = document.getElementById('providerLaunch');
   const introVideo = document.getElementById('providerIntroVideo');
   const covered = [view.querySelector('.provider-navigation'), view.querySelector('.provider-main')];
@@ -1079,7 +1081,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
 
   function placeAccountMenu() {
     const catalogVisible = !view.classList.contains('hidden');
-    const destination = catalogVisible && ['disney', 'netflix', 'hbo'].includes(current) ? accountSlot : accountHome;
+    const destination = !espnView.classList.contains('hidden') ? espnAccountSlot
+      : catalogVisible && ['disney', 'netflix', 'hbo'].includes(current) ? accountSlot : accountHome;
     hboAccountLinks.hidden = !catalogVisible || current !== 'hbo';
     if (accountMenu.parentElement !== destination) {
       setAccountMenu(false);
@@ -1711,6 +1714,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     updateBrandPlayback();
   });
   viewObserver.observe(view, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(placeAccountMenu).observe(espnView, { attributes: true, attributeFilter: ['class'] });
   if (modal) new MutationObserver(() => {
     if (mode === 'list' && !view.classList.contains('hidden') && modal.classList.contains('hidden') &&
         (userCollection.length !== library.length || userCollection.some((item, index) =>

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="styles.css?v=42">
   <link rel="stylesheet" href="sports.css?v=15">
   <link rel="stylesheet" href="provider-catalog.css">
+  <link rel="stylesheet" href="espn.css">
 </head>
 <body>
   <div class="sr-only" id="appAnnouncements" aria-live="polite" aria-atomic="true"></div>
@@ -185,7 +186,7 @@
               <img class="apple-app-icon" src="./assets/watch-apps/apple-tv-plus.svg" alt="" width="154" height="154" decoding="async">
               <span>Apple TV+</span>
             </button>
-            <button type="button" class="watch-app-card" data-watch-app="espn" aria-disabled="true" title="The ESPN catalog is coming later">
+            <button type="button" class="watch-app-card" data-watch-app="espn">
               <img class="espn-app-icon" src="./assets/watch-apps/espn.svg" alt="" width="154" height="154" decoding="async">
               <span>ESPN</span>
             </button>
@@ -263,6 +264,53 @@
             <button class="see-all-btn">See All <i class="fas fa-chevron-right"></i></button>
           </div>
           <div class="category-row" id="scifiRow"></div>
+        </div>
+      </section>
+
+      <section id="espnView" class="espn-view hidden" aria-label="ESPN">
+        <nav class="espn-nav" aria-label="ESPN navigation">
+          <div class="espn-brand">
+            <button type="button" id="espnBack" aria-label="Back to OpenCloud"><i class="fas fa-arrow-left" aria-hidden="true"></i></button>
+            <button type="button" data-espn-page="home" aria-label="ESPN Home"><img src="./assets/watch-apps/espn.svg" alt=""></button>
+          </div>
+          <div class="espn-nav-pages">
+            <button type="button" data-espn-page="home">Home</button>
+            <button type="button" data-espn-page="sports">Sports</button>
+            <button type="button" data-espn-page="following">Following</button>
+          </div>
+          <div class="espn-nav-account">
+            <button type="button" id="espnSearch" aria-label="Search ESPN" aria-expanded="false" aria-controls="espnSearchPanel"><i class="fas fa-magnifying-glass" aria-hidden="true"></i></button>
+            <div id="espnAccountSlot"></div>
+          </div>
+        </nav>
+        <div class="espn-content" id="espnHome" hidden>
+          <h1>Your sports</h1>
+          <section aria-labelledby="espnLiveTitle">
+            <h2 id="espnLiveTitle">Live from your teams</h2>
+            <div id="espnLive" class="espn-games" role="region" aria-label="Live games from followed teams"></div>
+          </section>
+          <section aria-labelledby="espnUpcomingTitle">
+            <h2 id="espnUpcomingTitle">Upcoming</h2>
+            <div id="espnUpcoming" class="espn-games"></div>
+          </section>
+          <section aria-labelledby="espnHomeFollowingTitle">
+            <h2 id="espnHomeFollowingTitle">Following</h2>
+            <div id="espnHomeFollowing"></div>
+          </section>
+        </div>
+        <div class="espn-content" id="espnFollowing" hidden>
+          <h1>Following</h1>
+          <div id="espnFollowingTeams"></div>
+        </div>
+        <div class="espn-content" id="espnSearchPanel" hidden>
+          <div class="espn-search-field">
+            <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
+            <input id="espnSearchField" type="search" placeholder="Teams or games" aria-label="Search for teams or games" maxlength="80" autocomplete="off">
+            <button type="button" id="espnSearchClose" aria-label="Close ESPN search"><i class="fas fa-times" aria-hidden="true"></i></button>
+          </div>
+          <p id="espnSearchStatus" role="status"></p>
+          <div id="espnTeamResults" class="oc-team-card-grid"></div>
+          <div id="espnGameResults" class="espn-games"></div>
         </div>
       </section>
 
@@ -1117,6 +1165,7 @@
       <p class="sr-only" id="sportsMatchScore"></p>
       <dl class="sports-match-facts" id="sportsMatchFacts"></dl>
       <div class="sports-match-actions">
+        <button type="button" class="btn btn-primary" id="sportsMatchWatch" hidden>Watch live</button>
         <button type="button" class="sports-pill" id="sportsMatchTable">Standings</button>
         <button type="button" class="sports-pill" id="sportsMatchClips">League highlights</button>
       </div>

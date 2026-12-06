@@ -7,6 +7,7 @@ import { additionalLeagues, groupFixtureLeagues, highlightLeagues, highlightVide
 import { createSportsPicker } from './sports-picker.js';
 import { sportsIcon } from './sports-icons.js';
 import { bindSportsTimeline } from './sports-timeline.js';
+import { followedMatch, readMatchPlayers, sameTeams } from './sports-match-players.js';
 
 let initialized = false;
 const scheduleCache = new Map();
@@ -99,6 +100,34 @@ async function loadScoreDay(id, date, force = false) {
     scoreRequests.set(key, request);
   }
   return scoreRequests.get(key);
+}
+
+export async function loadFollowedGames(teams, followedLeagues) {
+  const leagues = [...new Set([...followedLeagues, ...teams.map(team => team.league)])];
+  if (!leagues.length) return [];
+  const pending = leagues.slice();
+  const scores = [];
+  const football = leagues.some(league => getStandingsLeague(league)?.sport === 'soccer');
+  const streams = football ? Promise.allSettled([-1, 0, 1].map(day => loadMatchDay(day))) : Promise.resolve([]);
+  await Promise.all(Array.from({ length: Math.min(pending.length, 5) }, async () => {
+    while (pending.length) {
+      const league = pending.shift();
+      const matches = await Promise.allSettled([loadScoreDay(league), loadScoreDay(league, utcDate(1))]);
+      scores.push(...matches.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+        .filter(match => followedLeagues.includes(league) || followedMatch(match, teams, league)));
+    }
+  }));
+  const sourceMatches = (await streams).flatMap(result => result.status === 'fulfilled' ? result.value : []);
+  const playable = sourceMatches.filter(match => match.live && match.watchable);
+  const linked = scores.map(match => {
+    const source = match.live && playable.find(entry => standingsLeagueForMatch(entry) === match.standingsId && sameTeams(entry, match));
+    return source ? { ...match, watchable: true, source } : match;
+  });
+  for (const match of sourceMatches) {
+    const league = standingsLeagueForMatch(match);
+    if ((followedLeagues.includes(league) || followedMatch(match, teams, league)) && !linked.some(item => item.standingsId === league && sameTeams(item, match))) linked.push(match);
+  }
+  return mergeMatches([linked]).sort((a, b) => a.startTime - b.startTime);
 }
 
 function searchDate(query) {
@@ -220,6 +249,9 @@ export function initLiveGames() {
   const detailsClose = document.getElementById('sportsMatchDetailsClose');
   const detailsTable = document.getElementById('sportsMatchTable');
   const detailsClips = document.getElementById('sportsMatchClips');
+  const detailsWatch = document.getElementById('sportsMatchWatch');
+  let captainRequest;
+  let detailsKey;
   const detailsArt = document.getElementById('sportsMatchDetailsArt');
   let detailsMatch = null;
   let detailsTrigger = null;
@@ -1004,10 +1036,51 @@ export function initLiveGames() {
 
   function updateMatchDetails(match) {
     detailsMatch = match;
+    const espn = document.body.classList.contains('espn-active');
+    matchDetails.toggleAttribute('data-espn-match', espn);
+    detailsWatch.hidden = !espn || !match.live || !match.watchable;
     document.getElementById('sportsMatchDetailsTitle').textContent = `${match.home} vs ${match.away}`;
     const score = matchScore(match);
     applyCompetitionColors(detailsArt, match.competition);
-    detailsArt.replaceChildren(matchTeams(match, score));
+    if (!espn || detailsKey !== match.id) {
+      captainRequest?.abort();
+      detailsKey = match.id;
+      const matchup = matchTeams(match, espn ? null : score);
+      if (espn) {
+        const sides = ['home', 'away'].map(side => element('figure', `espn-match-player espn-match-player-${side}`));
+        detailsArt.removeAttribute('aria-hidden');
+        detailsArt.replaceChildren(sides[0], matchup, sides[1]);
+        captainRequest = new AbortController();
+        const { signal } = captainRequest;
+        const league = getStandingsLeague(standingsLeagueForMatch(match));
+        if (league) void (async () => {
+          const fixture = match.eventId ? match : (await loadScoreDay(league.id, localDate(match.startTime)))
+            .find(entry => sameTeams(entry, match));
+          if (!fixture || signal.aborted) return;
+          const data = await fetchSportsContent('match-summary', league.id, { team: fixture.eventId, signal });
+          if (signal.aborted) return;
+          readMatchPlayers(data, fixture, league.sport).forEach((athlete, i) => {
+            if (!athlete) return;
+            if (athlete.headshot) {
+              const portrait = element('img');
+              portrait.alt = '';
+              portrait.src = athlete.headshot;
+              portrait.onerror = () => portrait.remove();
+              sides[i].append(portrait);
+            }
+            const label = element('figcaption', '', athlete.name);
+            label.append(element('small', '', athlete.role));
+            sides[i].append(label);
+          });
+        })().catch(() => {});
+      } else {
+        detailsArt.setAttribute('aria-hidden', 'true');
+        detailsArt.replaceChildren(matchup);
+      }
+    } else {
+      const matchup = detailsArt.querySelector('.match-art-teams');
+      if (matchup) matchup.replaceWith(matchTeams(match));
+    }
     const kickoff = Number.isFinite(match.startTime) && match.status !== 13
       ? new Date(match.startTime).toLocaleString([], {
         month: 'short', day: 'numeric', year: 'numeric', hour: '2-digit', minute: '2-digit'
@@ -1015,7 +1088,8 @@ export function initLiveGames() {
       : 'To be confirmed';
     const facts = [['League', match.competition], ['Kickoff', kickoff],
       ['Status', match.statusLabel || (match.live ? 'Live' : match.phase === 'results' ? 'Final' : 'Upcoming')]];
-    document.getElementById('sportsMatchScore').textContent = score ? `Score ${score}` : '';
+    if (espn && score) facts.push(['Score', score]);
+    document.getElementById('sportsMatchScore').textContent = !espn && score ? `Score ${score}` : '';
     document.getElementById('sportsMatchFacts').replaceChildren(...facts.map(([label, value]) => {
       const fact = element('div');
       fact.append(element('dt', '', label), element('dd', '', value));
@@ -1037,6 +1111,8 @@ export function initLiveGames() {
   function closeMatchDetails(restoreFocus = true) {
     if (!detailsMatch) return;
     matchDetails.classList.add('hidden');
+    captainRequest?.abort();
+    detailsKey = null;
     document.body.classList.remove('sports-details-open');
     if (restoreFocus) {
       const replacement = [...document.querySelectorAll('.game-search-card')].find(card => card.dataset.matchId === detailsMatch.id);
@@ -1048,6 +1124,7 @@ export function initLiveGames() {
 
   function activateMatch(match) {
     if (!match?.live || !match.watchable) return;
+    match = match.source || match;
     if (selected?.id === match.id && !['error', 'ended'].includes(player.dataset.state)) {
       showPlayer();
       if (player.dataset.state === 'paused') void playback.play();
@@ -1056,7 +1133,7 @@ export function initLiveGames() {
 
   openKnownGame = (match, { play = true, trigger } = {}) => {
     if (!match) return false;
-    if (play && match.live && match.watchable) activateMatch(match);
+    if (play && match.live && match.watchable && !document.body.classList.contains('espn-active')) activateMatch(match);
     else openMatchDetails(match, trigger);
     return true;
   };
@@ -1124,15 +1201,19 @@ export function initLiveGames() {
   });
   featureAction.addEventListener('click', () => {
     if (!featuredMatch) return;
-    if (featuredMatch.live && featuredMatch.watchable) activateMatch(featuredMatch);
-    else openMatchDetails(featuredMatch, featureAction);
+    openKnownGame(featuredMatch, { trigger: featureAction });
   });
   board.addEventListener('click', event => {
     const tile = event.target.closest('[data-match-id]');
     const match = tile && knownMatch(tile.dataset.matchId);
     if (!match) return;
-    if (match.live && match.watchable) activateMatch(match);
-    else openMatchDetails(match, tile);
+    openKnownGame(match, { trigger: tile });
+  });
+  detailsWatch.addEventListener('click', () => {
+    const match = detailsMatch;
+    if (!match?.live || !match.watchable) return;
+    closeMatchDetails(false);
+    activateMatch(match);
   });
   detailsClose.addEventListener('click', () => closeMatchDetails());
   matchDetails.querySelector('.modal-overlay').addEventListener('click', () => closeMatchDetails());
@@ -1144,7 +1225,11 @@ export function initLiveGames() {
     if (!id) return;
     const matchSport = sportsCatalog.find(item => item.id === getStandingsLeague(id)?.sport) || sportsCatalog[0];
     closeMatchDetails(false);
-    if (section.classList.contains('hidden')) document.querySelector('.nav-btn[data-tab="sports"]')?.click();
+    if (section.classList.contains('hidden')) {
+      const selector = document.body.classList.contains('espn-active')
+        ? '#espnView [data-espn-page="sports"]' : '.nav-btn[data-tab="sports"]';
+      document.querySelector(selector)?.click();
+    }
     selectSport(matchSport);
     league.setValue(id);
     if (view === 'highlights') void loadHighlights();
