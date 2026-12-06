@@ -9,22 +9,33 @@ const preferredLogos = new Map([
 const artworkRequests = new WeakMap();
 const logoRequests = new Map();
 const artworkQueue = [];
-const readyLogos = new Map();
 const cacheKey = 'opencloud.title-art.v1';
-try {
-  const entries = JSON.parse(localStorage.getItem(cacheKey) || '[]');
-  for (const [key, url] of entries.slice(-150)) {
-    if (/^(?:movie|tv):\d+$/.test(key) && typeof url === 'string' &&
-        url.startsWith(IMG_BASE) && /\/(?:w500|w780|original)\/[\w-]+\.(?:png|svg|webp)$/i.test(url)) readyLogos.set(key, url);
-  }
-} catch { /* Artwork can still load without storage. */ }
+const cacheLimit = 300;
+
+function storedLogos() {
+  const logos = new Map();
+  try {
+    const entries = JSON.parse(localStorage.getItem(cacheKey) || '[]');
+    for (const [key, url] of entries.slice(-cacheLimit)) {
+      if (/^(?:movie|tv):\d+$/.test(key) && typeof url === 'string' &&
+          url.startsWith(IMG_BASE) && /\/(?:w500|w780|original)\/[\w-]+\.(?:png|svg|webp)$/i.test(url)) logos.set(key, url);
+    }
+  } catch { /* Artwork can still load without storage. */ }
+  return logos;
+}
+
+const readyLogos = storedLogos();
 
 function rememberLogo(key, url) {
   readyLogos.delete(key);
   if (url) readyLogos.set(key, url);
-  if (readyLogos.size > 150) readyLogos.delete(readyLogos.keys().next().value);
-  try { localStorage.setItem(cacheKey, JSON.stringify([...readyLogos])); }
-  catch { /* The in-memory cache is enough for this session. */ }
+  if (readyLogos.size > cacheLimit) readyLogos.delete(readyLogos.keys().next().value);
+  try {
+    const saved = storedLogos();
+    saved.delete(key);
+    if (url) saved.set(key, url);
+    localStorage.setItem(cacheKey, JSON.stringify([...saved].slice(-cacheLimit)));
+  } catch { /* The in-memory cache is enough for this session. */ }
 }
 
 function loadImage(src) {
