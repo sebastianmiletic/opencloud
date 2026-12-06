@@ -194,7 +194,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
     resetPlaybackMonitoring: () => { context._browserProgress = {}; },
     updatePlayerTitle() {}, configureNextButton() {}, persistProgress: async () => {},
     loadSeasonData: async () => {}, handleSeasonLoadFailure() {},
-    closeProviderMenu() {}, requestFreshPlaybackCheckpoint: async () => false,
+    closeProviderMenu() {}, closeEpPopover() {}, requestFreshPlaybackCheckpoint: async () => false,
     flushElapsedAndSave() {}, stopProgressInterval() {}, stopFrameMonitoring() {}, clearHealthTimer() {},
     recordCurrentSession() {}, detachWatchActivityListeners() {}, setPlayerHealth() {}, unlockScroll() {},
     document: { body: { classList: { remove() {} } }, getElementById: id => id === 'playerUpNextMeta' ? nextMeta : nextArt },

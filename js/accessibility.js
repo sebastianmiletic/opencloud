@@ -91,7 +91,7 @@ function closeTopLayer() {
 }
 
 const tvRail = '.category-row, .watch-apps-row, .provider-strip, .sports-sport-row';
-const tvNavigation = '.main-header, .provider-navigation';
+const tvNavigation = '.main-header, .provider-navigation, .espn-nav';
 const tvTiles = '.category-card, .up-next-card, .watch-app-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .provider-title-card, .match-tile, .game-search-card';
 let shelfCenterFrame;
 
@@ -272,27 +272,37 @@ function moveSpatially(current, key, tv) {
   return Boolean(best);
 }
 
+function tvBackControl() {
+  return [
+    document.querySelector('#playerOverlay:not(.hidden) #epPopoverOverlay:not(.hidden) #epPopoverClose'),
+    document.querySelector('#playerOverlay:not(.hidden) #playerCaptionsBtn[aria-expanded="true"]'),
+    document.querySelector('#playerOverlay:not(.hidden) #playerHealth[aria-expanded="true"]'),
+    document.querySelector('body.player-fullscreen #platinumFullscreen'),
+    document.querySelector('body.player-fullscreen #playerFullscreenBtn')
+  ].find(isVisible);
+}
+
 function handleFireRemote(event) {
   const action = fireRemoteAction(event.key, event.keyCode);
   if (!action) return false;
   if (action === 'back') {
     const dismiss = [
-      document.querySelector('body.player-fullscreen #playerFullscreenBtn'),
-      document.querySelector('#playerCaptionsBtn[aria-expanded="true"]'),
-      document.querySelector('#playerHealth[aria-expanded="true"]'),
+      tvBackControl(),
       document.querySelector('#homeView.layout-editing, #providerView.layout-editing'),
       document.querySelector('#recommendationSeed[aria-expanded="true"]'),
       document.querySelector('#searchToggle[aria-expanded="true"]'),
       document.querySelector('#sportsTeamView:not(.hidden) #sportsTeamBack'),
       document.querySelector('#providerLaunch:not([hidden])'),
-      document.querySelector('#providerView:not(.hidden) #providerBack')
+      document.querySelector('#providerView:not(.hidden) #providerBack'),
+      document.querySelector('#espnView:not(.hidden) #espnSearch[aria-expanded="true"]'),
+      document.querySelector('#espnView:not(.hidden) #espnBack')
     ].find(isVisible);
     if (dismiss?.id === 'providerLaunch') {
       dismiss.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     } else if (dismiss?.matches('.layout-editing')) {
       document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     } else if (dismiss && !activeDialog()) dismiss.click();
-    else if (dismiss && ['playerFullscreenBtn', 'playerCaptionsBtn', 'playerHealth'].includes(dismiss.id)) dismiss.click();
+    else if (dismiss && ['platinumFullscreen', 'playerFullscreenBtn', 'playerCaptionsBtn', 'playerHealth', 'epPopoverClose'].includes(dismiss.id)) dismiss.click();
     else if (!closeTopLayer()) {
       if (activeDialog()) return false;
       const home = document.querySelector('.nav-btn[data-tab="home"]');
@@ -339,12 +349,13 @@ function handleKeydown(event) {
   if (!(target instanceof HTMLElement)) return;
   if (fireTV && handleFireRemote(event)) return;
   if (target.hasAttribute('data-layout-grabbed') && /^Arrow(Up|Down)$/.test(event.key)) return;
-  if (fireTV && target.closest('#playerHealth, #playerProviderMenu') && ['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+  if (target.closest('#playerHealth, #playerProviderMenu') && ['ArrowUp', 'ArrowDown'].includes(event.key)) return;
   const tv = document.body.classList.contains('device-tv');
   if (tv && !fireTV && (['BrowserBack', 'GoBack', 'Back', 'Return'].includes(event.key) || [461, 10009].includes(event.keyCode))) {
     event.preventDefault();
-    if (isVisible(document.getElementById('playerProviderMenu'))) {
-      document.getElementById('playerHealth')?.click();
+    const playerControl = tvBackControl();
+    if (playerControl) {
+      playerControl.click();
       return;
     }
     if (!closeTopLayer()) {
@@ -355,7 +366,10 @@ function handleKeydown(event) {
       } else {
         const catalogBack = document.querySelector('#providerView:not(.hidden) #providerBack');
         const home = document.querySelector('#homeView.hidden') && document.querySelector('.nav-btn[data-tab="home"]');
-        (closeSearch || catalogBack || home)?.click();
+        const espnBack = document.querySelector('#espnView:not(.hidden) #espnSearch[aria-expanded="true"]') ||
+          document.querySelector('#espnView:not(.hidden) #espnBack');
+        const teamBack = document.querySelector('#sportsTeamView:not(.hidden) #sportsTeamBack');
+        (closeSearch || teamBack || catalogBack || espnBack || home)?.click();
       }
     }
     return;
@@ -406,7 +420,9 @@ function handleKeydown(event) {
 
   if (!event.key.startsWith('Arrow')) return;
   if (target.id === 'accountBtn' && event.key === 'ArrowDown') return;
-  if (target.matches('input,textarea,select') || target.closest('iframe')) return;
+  const playerRangeVertical = tv && ['platinumSeek', 'platinumVolume', 'sportsSeek'].includes(target.id) &&
+    ['ArrowUp', 'ArrowDown'].includes(event.key);
+  if ((!playerRangeVertical && target.matches('input,textarea,select')) || target.closest('iframe')) return;
   if (!tv && target.matches('.category-row')) return;
   const useSpatialNavigation = tv || target.matches(INTERACTIVE_SELECTOR);
   if (useSpatialNavigation) {

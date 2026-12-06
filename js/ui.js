@@ -1926,7 +1926,6 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
   }).join('');
 
   container.querySelectorAll('.category-card').forEach(card => {
-    addTitleArtwork(card.querySelector('.home-card-title'), card.dataset.type, card.dataset.id, { priority: 'tile' });
     card.addEventListener('click', () => {
       openItemModal(parseInt(card.dataset.id), card.dataset.type);
     });

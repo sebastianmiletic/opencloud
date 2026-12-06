@@ -1,4 +1,5 @@
 import { formatPlaybackTime } from './playback-progress.js';
+import { fireRemoteAction } from './fire-tv.js';
 
 export function initPlatinumControls({ overlay, send, onFullscreen }) {
   const dock = overlay.querySelector('#platinumControls');
@@ -62,6 +63,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
 
   function reset(active = enabled, { newEpisode = false } = {}) {
     clearTimeout(pendingSeek?.timer);
+    clearTimeout(pendingSeek?.check);
     clearTimeout(pendingPlay?.timer);
     clearTimeout(pendingVolume);
     clearTimeout(hydrateTimer);
@@ -97,8 +99,9 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
       feedback.textContent = '';
     }
     if (signal.position != null && pendingSeek) {
-      if (signal.seeked || Math.abs(signal.position - pendingSeek.time) <= 2) {
+      if (Math.abs(signal.position - pendingSeek.time) <= 2) {
         clearTimeout(pendingSeek.timer);
+        clearTimeout(pendingSeek.check);
         pendingSeek = undefined;
         feedback.textContent = '';
       } else {
@@ -119,6 +122,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     if (!enabled || timeline.disabled || !Number.isFinite(position)) return false;
     const time = Math.max(0, Math.min(state.duration, position));
     clearTimeout(pendingSeek?.timer);
+    clearTimeout(pendingSeek?.check);
     previewTime = undefined;
     feedback.textContent = '';
     pendingSeek = { time, timer: setTimeout(() => {
@@ -128,6 +132,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
       feedback.textContent = 'The player did not confirm the seek. Try again.';
     }, 2200) };
     send('seek', [time]);
+    pendingSeek.check = setTimeout(() => send('getCurrentTime'), 300);
     render();
     return true;
   }
@@ -136,17 +141,22 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     return seek((pendingSeek?.time ?? state.position) + amount);
   }
 
-  function togglePlayback() {
+  function setPaused(paused) {
     if (!enabled || play.disabled || pendingPlay) return false;
-    const paused = state.paused === false;
+    if (state.paused === paused) return true;
     feedback.textContent = '';
     pendingPlay = { paused, timer: setTimeout(() => {
       pendingPlay = undefined;
       feedback.textContent = 'The player did not confirm the change. Try again.';
+      send('getPaused');
     }, 2200) };
     send(paused ? 'pause' : 'play');
     send('getPaused');
     return true;
+  }
+
+  function togglePlayback() {
+    return setPaused(state.paused === false);
   }
 
   function toggleMute() {
@@ -188,8 +198,21 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
       fullscreen.setAttribute('aria-pressed', String(active));
       label(fullscreen, active ? 'Exit fullscreen' : 'Enter fullscreen', active ? 'compress' : 'expand');
     },
-    handleKey(event) {
-      if (!enabled || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return false;
+    handleKey(event, tv = false) {
+      if (!enabled || event.altKey || event.ctrlKey || event.metaKey) return false;
+      const remote = fireRemoteAction(event.key, event.keyCode);
+      switch (remote) {
+        case 'toggle': return event.repeat || togglePlayback();
+        case 'play': return setPaused(false);
+        case 'pause': return setPaused(true);
+        case 'rewind': return skip(-10);
+        case 'forward': return skip(10);
+      }
+      if (tv && event.target === timeline) {
+        if (event.key === 'ArrowLeft') return skip(-10);
+        if (event.key === 'ArrowRight') return skip(10);
+      }
+      if (event.repeat) return false;
       const key = event.key.toLowerCase();
       if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return false;
       if ([' ', 'arrowleft', 'arrowright'].includes(key) && event.target?.closest?.('button, a')) return false;

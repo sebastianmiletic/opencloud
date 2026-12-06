@@ -92,9 +92,10 @@
 .platinum-controls button .fa-pause::before {
   content: '';
   display: block;
-  width: .72rem;
-  height: .9rem;
-  border-inline: .23rem solid currentColor;
+  width: .64rem;
+  height: .88rem;
+  background: currentColor;
+  clip-path: polygon(0 0, 34% 0, 34% 100%, 0 100%, 0 0, 66% 0, 100% 0, 100% 100%, 66% 100%, 66% 0);
 }
 .platinum-controls button .fa-play::before {
   content: '';

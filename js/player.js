@@ -1206,13 +1206,13 @@ export function initPlayer() {
   warmProviderConnections(getSettings().provider);
 
   if (playerBackBtn) playerBackBtn.addEventListener('click', closePlayer);
-  if (epPopoverClose) epPopoverClose.addEventListener('click', closeEpPopover);
+  if (epPopoverClose) epPopoverClose.addEventListener('click', () => closeEpPopover(true));
   if (epPopoverBack) epPopoverBack.addEventListener('click', () => {
     if (playerState.tmdbData) showSeasons(playerState.tmdbData.title);
   });
   if (epPopoverOverlay) {
     epPopoverOverlay.addEventListener('click', (e) => {
-      if (e.target === epPopoverOverlay) closeEpPopover();
+      if (e.target === epPopoverOverlay) closeEpPopover(true);
     });
   }
   if (playerTitleText) {
@@ -1315,7 +1315,7 @@ export function initPlayer() {
     const episodeMenuOpen = epPopoverOverlay && !epPopoverOverlay.classList.contains('hidden');
     const captionMenuOpen = document.getElementById('playerCaptionsPanel')?.classList.contains('hidden') === false;
     if (playerIsOpen && !e.defaultPrevented && !isProviderMenuOpen() && !episodeMenuOpen && !captionMenuOpen &&
-        platinumControls?.handleKey(e)) {
+        platinumControls?.handleKey(e, document.body.classList.contains('device-tv'))) {
       e.preventDefault();
       return;
     }
@@ -1330,11 +1330,12 @@ export function initPlayer() {
       if (isProviderMenuOpen()) {
         e.preventDefault();
         closeProviderMenu(true);
+      } else if (episodeMenuOpen) {
+        e.preventDefault();
+        closeEpPopover(true);
       } else if (_isPlayerFullscreen) {
         e.preventDefault();
         setPlayerFullscreen(false);
-      } else if (epPopoverOverlay && !epPopoverOverlay.classList.contains('hidden')) {
-        closeEpPopover();
       } else if (playerOverlay && !playerOverlay.classList.contains('hidden')) {
         closePlayer();
       }
@@ -1444,6 +1445,12 @@ function loadPlayerIframe() {
   nextFrame.allowFullscreen = true;
   nextFrame.allow = 'fullscreen; autoplay; encrypted-media; picture-in-picture';
   nextFrame.setAttribute('fetchpriority', 'high');
+  if (providerKey === 'platinum' && !nativeFireTV) {
+    nextFrame.tabIndex = -1;
+    nextFrame.addEventListener('load', () => {
+      if (nextFrame === playerFrame && !_sessionResumePoint?.browserAwaitMetadata) platinumControls?.requestState();
+    });
+  }
   const blocker = getBlockerSettings();
   if (blocker.enabled && (blocker.blockAllTabs || blocker.blockAllWindows)) {
     const crossOrigin = new URL(playerSrc, window.location.href).origin !== window.location.origin;
@@ -1472,6 +1479,7 @@ export function closePlayer() {
       playerOverlay.classList.contains('closing')) return;
   _providerSwitchToken += 1;
   closeProviderMenu();
+  closeEpPopover();
   _metadataRequestId += 1;
   if (_isPlayerFullscreen) setPlayerFullscreen(false);
   flushPlaybackCheckpoint();
@@ -1868,6 +1876,8 @@ function handleSeasonLoadFailure(error) {
   }
 }
 
+let episodeMenuRequest = 0;
+
 function openEpPopover() {
   if (!epPopoverOverlay) return;
   closeProviderMenu();
@@ -1876,22 +1886,26 @@ function openEpPopover() {
     return;
   }
   epPopoverOverlay.classList.remove('hidden');
+  epPopoverClose?.focus({ preventScroll: true });
   showSeasons(playerState.tmdbData.title);
 }
 
-function closeEpPopover() {
+function closeEpPopover(restoreFocus = false) {
   epPopoverOverlay?.classList.add('hidden');
+  if (restoreFocus) playerEpBtn?.focus({ preventScroll: true });
 }
 
 function renderSeasonTabs(activeSeason) {
   if (!epPopoverTabs || !playerState.tmdbData) return;
+  const focused = epPopoverTabs.contains(document.activeElement);
   epPopoverTabs.innerHTML = playerState.tmdbData.seasons.map(season => {
     const s = playerState.epData?.[season];
     const label = s?.name || `Season ${season}`;
     const isActive = String(season) === String(activeSeason);
-    return `<button class="ep-popover-tab ${isActive ? 'active' : ''}" data-season="${season}">${label}</button>`;
+    return `<button class="ep-popover-tab ${isActive ? 'active' : ''}" data-season="${season}" aria-pressed="${isActive}">${label}</button>`;
   }).join('');
 
+  if (focused) epPopoverTabs.querySelector('.active')?.focus({ preventScroll: true });
   epPopoverTabs.querySelectorAll('.ep-popover-tab').forEach(tab => {
     tab.addEventListener('click', () => {
       showEpisodes(tab.getAttribute('data-season'));
@@ -1909,6 +1923,8 @@ function showSeasons(tvShowTitle) {
 }
 
 async function showEpisodes(season) {
+  const request = ++episodeMenuRequest;
+  const titleId = playerState.id;
   setPlayerState({ ...playerState, view: 'episodes' });
   if (!epPopoverList) return;
   renderSeasonTabs(season);
@@ -1918,12 +1934,13 @@ async function showEpisodes(season) {
     try {
       s = await loadSeasonData(season);
     } catch (error) {
+      if (request !== episodeMenuRequest || playerState.id !== titleId || epPopoverOverlay?.classList.contains('hidden')) return;
       epPopoverList.innerHTML = '<li class="ep-popover-loading"><div class="item-name">Could not load this season. Select it to retry.</div></li>';
       handleSeasonLoadFailure(error);
       return;
     }
   }
-  if (!s || epPopoverOverlay?.classList.contains('hidden')) return;
+  if (!s || request !== episodeMenuRequest || playerState.id !== titleId || epPopoverOverlay?.classList.contains('hidden')) return;
   if (epPopoverTitle) epPopoverTitle.innerText = s.name;
   if (epPopoverBack) epPopoverBack.style.visibility = 'visible';
   renderSeasonTabs(season);
@@ -1953,7 +1970,7 @@ async function showEpisodes(season) {
     li.addEventListener('click', () => {
       const newSeason = li.getAttribute('data-season');
       const newEpisode = li.getAttribute('data-episode');
-      closeEpPopover();
+      closeEpPopover(true);
       switchEpisode(newSeason, newEpisode, li.dataset.name || '', { explicit: true });
     });
   });
