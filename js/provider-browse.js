@@ -398,7 +398,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   function startIntro(app) {
     const standard = providerIntros[app];
     const largeDisplay = screen.width * devicePixelRatio >= 2880;
-    const prefer6k = app === 'prime' && canPlayPrime6k && largeDisplay && !navigator.connection?.saveData;
+    const prefer6k = app === 'prime' && !fireTV && canPlayPrime6k && largeDisplay && !navigator.connection?.saveData;
     return playIntro({
       app, label: watchApps[app].name, src: prefer6k ? primeIntro6k : standard,
       fallback: prefer6k ? standard : null,

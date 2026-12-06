@@ -186,6 +186,7 @@ public final class MainActivity extends Activity {
             case "jpeg": case "jpg": return "image/jpeg";
             case "webp": return "image/webp";
             case "mp4": return "video/mp4";
+            case "webm": return "video/webm";
             case "woff": return "font/woff";
             case "woff2": return "font/woff2";
             default: return "application/octet-stream";

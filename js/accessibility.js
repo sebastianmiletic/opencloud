@@ -202,6 +202,13 @@ function moveSpatially(current, key, tv) {
   const rail = tv && current.closest(tvRail);
   const nav = tv && !layer && current.closest(tvNavigation);
   const top = window.scrollY < 5;
+  if (tv && !layer && key === 'ArrowDown' && (nav || current === document.body || current.id === 'mainContent')) {
+    const featuredAction = document.getElementById('sportsFeaturedAction');
+    if (featuredAction && !featuredAction.disabled && isVisible(featuredAction)) {
+      focusSpatialTarget(featuredAction, tv, current);
+      return true;
+    }
+  }
   if (fireTV && !layer && !horizontal && rail && current.matches(tvTiles)
       && !current.closest('.layout-editing')) {
     const next = adjacentFireShelf(rail, forward ? 'nextElementSibling' : 'previousElementSibling', originX);
