@@ -2,7 +2,7 @@
 import { isPlausiblePlaybackSample } from './playback-progress.js';
 
 export const BROWSER_PLAYBACK = Object.freeze({
-  titan: { origins: ['https://cdn.vidspark.to', 'https://vidspark.to'], resumeParam: 't', protocol: 'vidspark' },
+  arsenal: { origins: ['https://vidlink.pro'], resumeParam: 'startAt', protocol: 'vidlink' },
   vsembed: { origins: ['https://vsembed.ru'], resumeParam: 'startAt', protocol: 'vidapi' },
   platinum: { origins: ['https://cinesrc.st'], resumeParam: 't', protocol: 'cinesrc' }
 });
@@ -73,14 +73,13 @@ export function parseProviderEvent(event, options, previous = {}) {
       if (!eventNames[name]) return null;
       data = envelope;
     }
-  } else if (protocol === 'vidspark') {
-    if (envelope.source !== 'vidspark-player') return null;
-    name = envelope.event === 'playerstatus' ? 'checkpoint' : envelope.event;
-    if ((!eventNames[name] && name !== 'checkpoint') ||
-        typeof envelope.currentTime !== 'number' || typeof envelope.duration !== 'number') return null;
-    // Titan uses dedicated iframe URLs per title/episode and omits
-    // identity from time events. Require the current frame and exact origin.
-    data = envelope;
+  } else if (protocol === 'vidlink') {
+    if (envelope.type !== 'PLAYER_EVENT') return null;
+    data = objectData(envelope.data);
+    if (!data || !sameContent({ ...data, tmdb: data.mtmdbId ?? data.tmdbId }, context) ||
+        typeof data.event !== 'string' || !eventNames[data.event] ||
+        typeof data.currentTime !== 'number' || typeof data.duration !== 'number') return null;
+    name = data.event;
   } else {
     if (envelope.type !== 'PLAYER_EVENT') return null;
     const relay = objectData(envelope.data);

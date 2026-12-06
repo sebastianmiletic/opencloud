@@ -63,24 +63,26 @@ test('Plasma requires fresh numeric time and duration on every event, never ad/s
     assert.equal(message('vsembed', plasmaEvent(123, status)), null);
   }
   assert.equal(message('vsembed', playerEvent()), null);
-  assert.equal(message('titan', plasmaEvent()), null);
+  assert.equal(message('arsenal', plasmaEvent()), null);
 });
 
-test('Titan normalizes documented time and status messages from the active frame', () => {
-  const data = { source: 'vidspark-player', event: 'playerstatus', currentTime: 321.4, duration: 7200 };
-  assert.deepEqual(message('titan', JSON.stringify(data)), {
-    kind: 'progress', eventName: 'checkpoint', sample: { seconds: 321.4, durationSeconds: 7200 }
+test('Arsenal accepts trusted VidLink events only for the active title and episode', () => {
+  const data = playerEvent(321.4, { mtmdbId: 550 });
+  delete data.data.tmdbId;
+  assert.deepEqual(message('arsenal', JSON.stringify(data)), {
+    kind: 'progress', eventName: 'timeupdate', sample: { seconds: 321.4, durationSeconds: 7200 }
   });
+  assert.equal(message('arsenal', playerEvent(123, { mtmdbId: 1399, mediaType: 'tv', season: 1, episode: 2 }), tv).sample.seconds, 123);
   for (const overrides of [{ origin: 'https://attacker.test' }, { source: {} },
-    { origin: 'https://cdn.vidspark.to.attacker.test' }, { origin: 'http://cdn.vidspark.to' },
-    { origin: 'https://cinesrc.st' }]) {
-    assert.equal(message('titan', data, movie, overrides), null);
+    { origin: 'https://vidlink.pro.attacker.test' }, { origin: 'http://vidlink.pro' }]) {
+    assert.equal(message('arsenal', data, movie, overrides), null);
   }
   for (const invalid of ['invalid JSON', '[1,2]', null, {}, 'x'.repeat(65537),
-    { ...data, currentTime: NaN }, { ...data, currentTime: 9000 }, { ...data, duration: 30 },
-    { ...data, event: 'unknown' }]) {
-    assert.equal(message('titan', invalid), null);
+    playerEvent(NaN), playerEvent(9000), playerEvent(12, { duration: 30 }),
+    playerEvent(123, { tmdbId: 551 }), playerEvent(123, { event: 'unknown' })]) {
+    assert.equal(message('arsenal', invalid), null);
   }
+  assert.equal(message('arsenal', playerEvent(123, { mtmdbId: 1399, mediaType: 'tv', season: 1, episode: 3 }), tv), null);
 });
 
 test('CineSrc normalizes events, metadata and getter replies with bounded cached state', () => {
@@ -105,7 +107,7 @@ test('resume URLs use only verified provider parameters and preserve TV coordina
     ['vsembed', 'https://vsembed.ru/embed/movie/550', 'startAt'],
     ['vsembed', 'https://vsembed.ru/embed/tv/1399/1/2?autoplay=1', 'startAt'],
     ['platinum', 'https://cinesrc.st/embed/tv/1399?s=1&e=2', 't'],
-    ['titan', 'https://cdn.vidspark.to/tv/1399/1/2', 't']
+    ['arsenal', 'https://vidlink.pro/tv/1399/1/2', 'startAt']
   ];
   for (const [key, input, param] of cases) {
     const result = new URL(adapters.withBrowserResume(input, key, 321.46));
@@ -426,7 +428,7 @@ for (const [key, adapter] of Object.entries(adapters.BROWSER_PLAYBACK)) {
       const sample = { currentTime: seconds, duration: 2300 };
       const data = adapter.protocol === 'cinesrc' ? { type: 'cinesrc:timeupdate', ...sample }
         : adapter.protocol === 'vidapi' ? plasmaEvent(seconds, 'paused', context, 2300)
-        : { source: 'vidspark-player', event: 'pause', ...sample };
+        : playerEvent(seconds, { event: 'pause', duration: 2300, mtmdbId: 1399, mediaType: 'tv', season, episode });
       assert.equal(message(key, data, context).sample.seconds, seconds);
       assert.equal(message(key, data, context, { source: {} }), null);
       assert.equal(new URL(adapters.withBrowserResume(getProviderUrlFor(key, 'tv', tv.id, season, episode), key, seconds))

@@ -338,6 +338,7 @@ fn is_provider_host(host: Option<&str>) -> bool {
         Some("vidsrc.cc")
             | Some("vsembed.ru")
             | Some("cloudorchestranova.com")
+            | Some("stellarconductornexus.com")
             | Some("vidsrc.me")
             | Some("vidsrc.to")
             | Some("moviesapi.club")
@@ -348,7 +349,7 @@ fn is_provider_host(host: Option<&str>) -> bool {
             | Some("vidsrc.sh")
             | Some("vidfast.pro")
             | Some("vidfast.vc")
-            | Some("cdn.vidspark.to")
+            | Some("vidlink.pro")
             | Some("player.moviesapi.vip")
             | Some("cinesrc.st")
             | Some("a.cineflix.st")
@@ -874,7 +875,7 @@ mod tests {
         assert!(is_provider_host(Some("embdmstrplayer.com")));
         assert!(is_provider_host(Some("vidsrc.sh")));
         assert!(is_provider_host(Some("vidfast.vc")));
-        assert!(is_provider_host(Some("cdn.vidspark.to")));
+        assert!(is_provider_host(Some("vidlink.pro")));
         assert!(is_provider_host(Some("player.moviesapi.vip")));
         assert!(is_provider_host(Some("cinesrc.st")));
         assert!(is_provider_host(Some("a.cineflix.st")));

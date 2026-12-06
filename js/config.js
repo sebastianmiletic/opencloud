@@ -53,8 +53,9 @@ export const PROVIDERS = {
     tier: 1,
     movie: true,
     tv: true,
-    description: 'New movie and series source powered by the VSEmbed player.',
-    connectionOrigins: ['https://cloudorchestranova.com', 'https://data.vidsrcme.ru'],
+    description: 'Movie and series playback from VSEmbed.',
+    requiresUnsandboxedFrame: true,
+    connectionOrigins: ['https://stellarconductornexus.com', 'https://cloudorchestranova.com', 'https://data.vidsrcme.ru'],
     movieUrl: 'https://vsembed.ru/embed/movie/{id}',
     tvUrl: 'https://vsembed.ru/embed/tv/{id}/{season}/{episode}'
   },
@@ -108,18 +109,16 @@ export const PROVIDERS = {
     movieUrl: 'https://vixsrc.to/movie/{id}?autoPlay=true&lang=en',
     tvUrl: 'https://vixsrc.to/tv/{id}/{season}/{episode}?autoPlay=true&lang=en'
   },
-  titan: {
-    name: 'Titan',
+  arsenal: {
+    name: 'Arsenal',
     tier: 1,
     movie: true,
     tv: true,
-    quality: '1080p',
     subtitles: true,
-    speed: 'Fast',
-    description: 'VidSpark player with movies, series, and multiple playback servers.',
-    connectionOrigins: ['https://player.moviesapi.vip'],
-    movieUrl: 'https://cdn.vidspark.to/movie/{id}',
-    tvUrl: 'https://cdn.vidspark.to/tv/{id}/{season}/{episode}'
+    description: 'Movie and series playback from VidLink.',
+    requiresUnsandboxedFrame: true,
+    movieUrl: 'https://vidlink.pro/movie/{id}',
+    tvUrl: 'https://vidlink.pro/tv/{id}/{season}/{episode}'
   },
   platinum: {
     name: 'Platinum',

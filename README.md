@@ -310,7 +310,7 @@ Open Cloud/
 | Name | Source | Quality | Subtitles |
 |------|--------|---------|-----------|
 | Plasma | vsembed.ru | Not specified | Not specified |
-| Titan | cdn.vidspark.to | 1080p | Yes |
+| Arsenal | vidlink.pro | Not specified | Yes |
 | Platinum | cinesrc.st | 1080p | Yes |
 
 ---

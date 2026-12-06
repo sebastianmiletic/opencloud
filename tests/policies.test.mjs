@@ -143,7 +143,7 @@ test('rapid provider switches ignore stale iframe events and choose an untried f
   const current = {
     frame: currentFrame,
     sessionToken: 12,
-    providerKey: 'titan',
+    providerKey: 'arsenal',
     playerOpen: true
   };
 
@@ -155,14 +155,14 @@ test('rapid provider switches ignore stale iframe events and choose an untried f
   assert.equal(isCurrentFrameGeneration({
     frame: currentFrame,
     sessionToken: 12,
-    providerKey: 'titan'
+    providerKey: 'arsenal'
   }, current), true);
   assert.equal(isCurrentFrameGeneration({
     frame: currentFrame,
     sessionToken: 12,
-    providerKey: 'titan'
+    providerKey: 'arsenal'
   }, { ...current, playerOpen: false }), false);
-  assert.equal(getNextProviderCandidate(['vsembed', 'titan', 'platinum'], new Set(['vsembed', 'titan'])), 'platinum');
+  assert.equal(getNextProviderCandidate(['vsembed', 'arsenal', 'platinum'], new Set(['vsembed', 'arsenal'])), 'platinum');
   assert.equal(getNextProviderCandidate(['vsembed'], new Set(['vsembed'])), null);
 });
 
@@ -221,7 +221,7 @@ test('Electron allows verified provider redirects only inside child frames', () 
   assert.doesNotMatch(electronSource, /'player\.videasy\.to'/);
   assert.match(electronSource, /'play\.xpass\.top'/);
   assert.match(electronSource, /'1414\.hexa\.su'/);
-  assert.match(electronSource, /'cdn\.vidspark\.to'/);
+  assert.match(electronSource, /'vidlink\.pro'/);
   assert.match(electronSource, /'player\.moviesapi\.vip'/);
   assert.match(electronSource, /'cinesrc\.st'/);
   assert.match(electronSource, /'a\.cineflix\.st'/);
@@ -256,7 +256,7 @@ test('retired providers remain in code but are hidden from every user-facing sou
   const visibleCandidates = getProviderCandidates('movie');
   assert.deepEqual(
     new Set(visibleCandidates),
-    new Set(['vsembed', 'titan', 'platinum'])
+    new Set(['vsembed', 'arsenal', 'platinum'])
   );
   hiddenKeys.forEach(key => assert.equal(visibleCandidates.includes(key), false));
 
@@ -267,7 +267,7 @@ test('retired providers remain in code but are hidden from every user-facing sou
 test('removed providers are absent and persisted preferences return to Plasma', () => {
   const setting = 'openccloud_settings';
   try {
-    for (const provider of ['delta', 'videasy', 'pathos', 'ultra', 'vidlink', 'vidsrcsu']) {
+    for (const provider of ['delta', 'videasy', 'pathos', 'ultra', 'vidlink', 'vidsrcsu', 'titan']) {
       assert.equal(PROVIDERS[provider], undefined);
       localStorage.setItem(setting, JSON.stringify({ _version: 8, provider, autoPlay: false }));
       assert.equal(getSettings().provider, 'vsembed');
@@ -280,11 +280,14 @@ test('removed providers are absent and persisted preferences return to Plasma', 
   }
 });
 
-test('Titan and Platinum expose exact movie and TV routes', () => {
-  assert.equal(PROVIDERS.titan.name, 'Titan');
+test('Arsenal and Platinum expose exact movie and TV routes', () => {
+  assert.equal(PROVIDERS.arsenal.name, 'Arsenal');
+  assert.equal(PROVIDERS.arsenal.requiresUnsandboxedFrame, true);
+  assert.equal(PROVIDERS.vsembed.requiresUnsandboxedFrame, true);
+  assert.equal(PROVIDERS.platinum.requiresUnsandboxedFrame, undefined);
   assert.equal(PROVIDERS.platinum.name, 'Platinum');
-  assert.equal(getProviderUrlFor('titan', 'movie', 550), 'https://cdn.vidspark.to/movie/550');
-  assert.equal(getProviderUrlFor('titan', 'tv', 1399, 1, 2), 'https://cdn.vidspark.to/tv/1399/1/2');
+  assert.equal(getProviderUrlFor('arsenal', 'movie', 550), 'https://vidlink.pro/movie/550');
+  assert.equal(getProviderUrlFor('arsenal', 'tv', 1399, 1, 2), 'https://vidlink.pro/tv/1399/1/2');
   assert.equal(getProviderUrlFor('platinum', 'movie', 550), 'https://cinesrc.st/embed/movie/550');
   assert.equal(getProviderUrlFor('platinum', 'tv', 1399, 1, 2), 'https://cinesrc.st/embed/tv/1399?s=1&e=2');
   assert.equal(PROVIDERS.vixsrc.userVisible, false);

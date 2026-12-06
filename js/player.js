@@ -701,12 +701,6 @@ function requestFreshPlaybackCheckpoint(timeoutMs = 120) {
     if (!isTauri() && _currentProviderKey === 'platinum') {
       playerFrame.contentWindow.postMessage(cinesrcCommand('getCurrentTime'), 'https://cinesrc.st');
     }
-    if (!isTauri() && _currentProviderKey === 'titan') {
-      const origin = new URL(playerFrame.src).origin;
-      if (BROWSER_PLAYBACK.titan.origins.includes(origin)) {
-        playerFrame.contentWindow.postMessage({ action: 'getStatus' }, origin);
-      }
-    }
     playerFrame.contentWindow.postMessage({
       channel: PLAYER_CONTROL_CHANNEL,
       type: 'checkpoint',
@@ -1452,7 +1446,8 @@ function loadPlayerIframe() {
     });
   }
   const blocker = getBlockerSettings();
-  if (blocker.enabled && (blocker.blockAllTabs || blocker.blockAllWindows)) {
+  // Plasma and Arsenal reject HTML iframe sandboxing. Desktop window and navigation guards still apply.
+  if (!PROVIDERS[providerKey]?.requiresUnsandboxedFrame && blocker.enabled && (blocker.blockAllTabs || blocker.blockAllWindows)) {
     const crossOrigin = new URL(playerSrc, window.location.href).origin !== window.location.origin;
     const permissions = ['allow-scripts', 'allow-forms'];
     if (crossOrigin) permissions.push('allow-same-origin');

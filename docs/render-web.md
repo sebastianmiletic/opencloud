@@ -77,7 +77,7 @@ playback. Desktop installation/downgrade actions are not available on the web.
 | --- | --- | --- |
 | Plasma | Relayed VidAPI `PLAYER_EVENT` (`player_progress` / `player_duration`) | `startAt` |
 | Platinum | CineSrc `cinesrc:*` events/getter responses | `t` and `continueprompt=false` |
-| Titan | VidSpark player events | `t` |
+| Arsenal | VidLink player events | `startAt` |
 
 Messages must match the active iframe and a verified provider origin. Providers
 with content identifiers must match the title, type and TV episode. Short
