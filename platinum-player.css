@@ -1,6 +1,6 @@
-#platinumControls[hidden], #platinumSourceControls[hidden] { display: none; }
+#platinumControls[hidden] { display: none; }
 #playerOverlay[data-platinum-ui="custom"] #playerFullscreenBtn { display: none; }
-#playerOverlay[data-platinum-ui="custom"] { --platinum-dock-height: 6.1rem; }
+#playerOverlay[data-platinum-ui="custom"] { --platinum-dock-height: 5.3rem; }
 #playerOverlay[data-platinum-ui="custom"] .player-caption-layer {
   bottom: max(10%, calc(var(--platinum-dock-height) + .85rem));
 }
@@ -22,21 +22,19 @@
   position: absolute;
   z-index: 5;
   inset: auto 0 0;
-  padding: .65rem clamp(.8rem, 3.6vw, 3rem) max(.8rem, env(safe-area-inset-bottom));
-  background: linear-gradient(to top, oklch(.085 .013 258 / .96), oklch(.10 .013 258 / .67) 64%, transparent);
+  padding: .45rem clamp(.8rem, 3.6vw, 3rem) max(.72rem, env(safe-area-inset-bottom));
+  background: linear-gradient(to top, oklch(.085 .013 258 / .92), oklch(.10 .013 258 / .64) 64%, transparent);
   color: var(--transport-line);
   pointer-events: none;
 }
-.platinum-transport {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr) max-content;
-  align-items: center;
-  gap: .72rem;
-  min-height: 1.95rem;
+.platinum-time {
+  padding-inline: .45rem;
+  white-space: nowrap;
   font-size: .8rem;
   font-weight: 620;
   font-variant-numeric: tabular-nums;
 }
+#platinumDuration, .platinum-time > [aria-hidden] { opacity: .72; }
 .platinum-actions {
   display: flex;
   justify-content: space-between;
@@ -108,7 +106,6 @@
   mask: none;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
-.platinum-skip span { font-size: .78rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 
 .platinum-controls input[type="range"] {
   --range-progress: 0%;

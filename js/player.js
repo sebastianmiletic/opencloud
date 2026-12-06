@@ -96,7 +96,6 @@ let _nextEpisodeTimer = null;
 let _autoplayNextEpisode = false;
 let _browserProgress = {};
 let platinumControls;
-let _platinumSourceControls = false;
 let nativeToggleRequestedAt = null;
 let _playbackBufferingSince = 0;
 let _playbackRecoverySent = false;
@@ -1179,12 +1178,7 @@ function togglePlayerFullscreen() {
 
 export function initPlayer() {
   if (playerOverlay && !nativeFireTV) platinumControls = initPlatinumControls({
-    overlay: playerOverlay, send: sendPlatinumCommand, onFullscreen: togglePlayerFullscreen,
-    onSourceControls(useSource, seconds, durationSeconds) {
-      if (_currentProviderKey !== 'platinum' || playerOverlay.classList.contains('closing')) return;
-      _platinumSourceControls = useSource;
-      loadPlayerIframe({ seconds, durationSeconds });
-    }
+    overlay: playerOverlay, send: sendPlatinumCommand, onFullscreen: togglePlayerFullscreen
   });
   if (nativeFireTV) {
     window.addEventListener('message', event => {
@@ -1348,17 +1342,17 @@ export function initPlayer() {
   });
 }
 
-function getPlayerSrc(providerKey = _currentProviderKey, resumePoint = getCurrentResumePoint()) {
+function getPlayerSrc(providerKey = _currentProviderKey) {
   const p = playerState;
   let raw = p.type === 'movie'
     ? getProviderUrlFor(providerKey, 'movie', p.id)
     : getProviderUrlFor(providerKey, 'tv', p.id, p.season, p.episode);
-  if (!isTauri()) raw = withBrowserResume(raw, providerKey, resumePoint.seconds);
+  if (!isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
   if (providerKey === 'platinum') {
     const url = new URL(raw);
-    url.searchParams.set('controls', String(!nativeFireTV && _platinumSourceControls));
+    url.searchParams.set('controls', 'false');
     url.searchParams.set('color', '#f4f4f4');
-    if (p.type === 'tv' && !_platinumSourceControls) url.searchParams.set('autonext', 'false');
+    if (p.type === 'tv') url.searchParams.set('autonext', 'false');
     raw = url.toString();
   }
   if (!_autoplayNextEpisode) return raw;
@@ -1397,7 +1391,7 @@ function warmProviderConnections(providerKey) {
   (provider.connectionOrigins || []).forEach(preconnectProvider);
 }
 
-function loadPlayerIframe(resumeOverride) {
+function loadPlayerIframe() {
   if (!playerFrame) return;
   flushPlaybackCheckpoint();
   _lastPlaybackCheckpoint = null;
@@ -1410,10 +1404,8 @@ function loadPlayerIframe(resumeOverride) {
   _activePlaybackDuration = 0;
   _activePlaybackFrameSeenAt = 0;
   resetPlaybackMonitoring();
-  platinumControls?.reset(providerKey === 'platinum' ? (_platinumSourceControls ? 'source' : 'custom') : 'off');
-  const resumePoint = Number.isFinite(resumeOverride?.seconds) && resumeOverride.durationSeconds > 0 &&
-    resumeOverride.seconds >= 0 && resumeOverride.seconds <= resumeOverride.durationSeconds
-    ? resumeOverride : getCurrentResumePoint();
+  platinumControls?.reset(providerKey === 'platinum');
+  const resumePoint = getCurrentResumePoint();
   _sessionResumePoint = {
     contextKey: playbackContextKey(),
     seconds: resumePoint.seconds,
@@ -1429,7 +1421,7 @@ function loadPlayerIframe(resumeOverride) {
   _lastFrameScore = 1;
   setPlayerHealth('connecting', `Connecting to ${providerName(providerKey)}…`, false, 2);
   showPlayerFrameLoading(providerKey);
-  const playerSrc = getPlayerSrc(providerKey, resumePoint);
+  const playerSrc = getPlayerSrc(providerKey);
   playerOverlay.dataset.activeProvider = providerKey;
   if (nativeFireTV) {
     delete playerOverlay.dataset.playbackTime;
@@ -1500,7 +1492,7 @@ export function closePlayer() {
     flushPlaybackCheckpoint();
     _playerFrameSessionToken += 1;
     resetPlaybackMonitoring();
-    platinumControls?.reset('off');
+    platinumControls?.reset(false);
     playerOverlay.classList.add('hidden');
     playerOverlay.classList.remove('closing');
     document.body.classList.remove('player-active');
@@ -1559,7 +1551,6 @@ export async function openPlayer(id, type, season, episode, app = '') {
     if (openToken !== _providerSwitchToken) return;
   }
 
-  _platinumSourceControls = false;
   _dismissedNextEpisodeKey = null;
   _episodeExplicitlySelected = false;
   _seriesResumeAnchor = type === 'tv'

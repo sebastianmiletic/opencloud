@@ -1,20 +1,17 @@
 import { formatPlaybackTime } from './playback-progress.js';
 
-export function initPlatinumControls({ overlay, send, onFullscreen, onSourceControls }) {
+export function initPlatinumControls({ overlay, send, onFullscreen }) {
   const dock = overlay.querySelector('#platinumControls');
   const find = id => overlay.querySelector(`#${id}`);
   const timeline = find('platinumSeek');
   const elapsed = find('platinumElapsed');
   const durationLabel = find('platinumDuration');
   const play = find('platinumPlay');
-  const rewind = find('platinumBackTen');
-  const forward = find('platinumForwardTen');
   const volumeSlider = find('platinumVolume');
   const mute = find('platinumMute');
   const fullscreen = find('platinumFullscreen');
-  const fallback = find('platinumSourceControls');
   const feedback = find('platinumFeedback');
-  let mode = 'off';
+  let enabled = false;
   let state = {};
   let previewTime;
   let previewVolume;
@@ -41,7 +38,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen, onSourceCont
     const max = state.duration || 1;
     const shown = Math.max(0, Math.min(seconds, max));
     const seekable = state.position != null && state.duration > 0;
-    timeline.disabled = rewind.disabled = forward.disabled = !seekable;
+    timeline.disabled = !seekable;
     timeline.max = max;
     timeline.value = shown;
     elapsed.textContent = formatPlaybackTime(shown);
@@ -63,28 +60,25 @@ export function initPlatinumControls({ overlay, send, onFullscreen, onSourceCont
     for (const command of ['getPaused', 'getDuration', 'getCurrentTime', 'getVolume', 'getMuted']) send(command);
   }
 
-  function reset(next = mode, { newEpisode = false } = {}) {
+  function reset(active = enabled, { newEpisode = false } = {}) {
     clearTimeout(pendingSeek?.timer);
     clearTimeout(pendingPlay?.timer);
     clearTimeout(pendingVolume);
     clearTimeout(hydrateTimer);
-    mode = next;
+    enabled = active;
     state = {};
     previewTime = previewVolume = pendingSeek = pendingPlay = undefined;
     hydrating = false;
     awaitMetadata = newEpisode;
-    dock.hidden = mode !== 'custom';
-    fallback.hidden = mode === 'off';
-    fallback.setAttribute('aria-pressed', String(mode === 'source'));
-    label(fallback, mode === 'source' ? 'Use OpenCloud controls' : 'Use source controls');
-    if (mode === 'off') delete overlay.dataset.platinumUi;
-    else overlay.dataset.platinumUi = mode;
+    dock.hidden = !enabled;
+    if (enabled) overlay.dataset.platinumUi = 'custom';
+    else delete overlay.dataset.platinumUi;
     feedback.textContent = '';
     render();
   }
 
   function observe(signal) {
-    if (mode === 'off' || !signal) return;
+    if (!enabled || !signal) return;
     if (signal.ready && !awaitMetadata) {
       state.ready = true;
       requestState();
@@ -118,11 +112,11 @@ export function initPlatinumControls({ overlay, send, onFullscreen, onSourceCont
     if (position != null) state.position = position;
     if (muted != null) state.muted = muted;
     if (volume != null) state.volume = volume;
-    if (mode === 'custom') render();
+    render();
   }
 
   function seek(position) {
-    if (mode !== 'custom' || timeline.disabled || !Number.isFinite(position)) return false;
+    if (!enabled || timeline.disabled || !Number.isFinite(position)) return false;
     const time = Math.max(0, Math.min(state.duration, position));
     clearTimeout(pendingSeek?.timer);
     previewTime = undefined;
@@ -131,7 +125,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen, onSourceCont
       pendingSeek = undefined;
       send('getCurrentTime');
       render();
-      feedback.textContent = 'Seek could not be confirmed. Source controls are available.';
+      feedback.textContent = 'The player did not confirm the seek. Try again.';
     }, 2200) };
     send('seek', [time]);
     render();
@@ -143,12 +137,12 @@ export function initPlatinumControls({ overlay, send, onFullscreen, onSourceCont
   }
 
   function togglePlayback() {
-    if (mode !== 'custom' || play.disabled || pendingPlay) return false;
+    if (!enabled || play.disabled || pendingPlay) return false;
     const paused = state.paused === false;
     feedback.textContent = '';
     pendingPlay = { paused, timer: setTimeout(() => {
       pendingPlay = undefined;
-      feedback.textContent = 'Playback change could not be confirmed. Source controls are available.';
+      feedback.textContent = 'The player did not confirm the change. Try again.';
     }, 2200) };
     send(paused ? 'pause' : 'play');
     send('getPaused');
@@ -156,18 +150,15 @@ export function initPlatinumControls({ overlay, send, onFullscreen, onSourceCont
   }
 
   function toggleMute() {
-    if (mode !== 'custom' || mute.disabled) return false;
+    if (!enabled || mute.disabled) return false;
     send('setMuted', [!state.muted]);
     send('getMuted');
     return true;
   }
 
   play.onclick = togglePlayback;
-  rewind.onclick = () => skip(-10);
-  forward.onclick = () => skip(10);
   mute.onclick = toggleMute;
   fullscreen.onclick = onFullscreen;
-  fallback.onclick = () => onSourceControls(mode !== 'source', state.position, state.duration);
   timeline.oninput = () => {
     previewTime = Number(timeline.value);
     render();
@@ -198,7 +189,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen, onSourceCont
       label(fullscreen, active ? 'Exit fullscreen' : 'Enter fullscreen', active ? 'compress' : 'expand');
     },
     handleKey(event) {
-      if (mode !== 'custom' || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return false;
+      if (!enabled || event.altKey || event.ctrlKey || event.metaKey || event.repeat) return false;
       const key = event.key.toLowerCase();
       if (event.target?.closest?.('input, textarea, select, [contenteditable]')) return false;
       if ([' ', 'arrowleft', 'arrowright'].includes(key) && event.target?.closest?.('button, a')) return false;
