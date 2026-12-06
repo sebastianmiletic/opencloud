@@ -150,16 +150,18 @@ async function catalogRequest(url, fresh = false, retryTransient = false) {
   ]).finally(() => clearTimeout(timeout));
 }
 
-async function availableTitles(results, type, providerIds, region, isCurrent, fresh) {
+async function availableTitles(results, type, providerIds, region, isCurrent, fresh, onMatch) {
   const candidates = results.filter(item => Number.isSafeInteger(item.id));
   const matches = [];
   let incomplete = false;
-  for (let i = 0; i < candidates.length && isCurrent(); i += 5) {
-    const batch = await Promise.allSettled(candidates.slice(i, i + 5).map(async item => {
+  const concurrency = onMatch ? 8 : 5;
+  for (let i = 0; i < candidates.length && isCurrent(); i += concurrency) {
+    const batch = await Promise.allSettled(candidates.slice(i, i + concurrency).map(async item => {
       const data = await catalogRequest(`${BASE_URL}/${type}/${item.id}/watch/providers`, fresh, true);
       if (!data?.results) throw new Error('Availability unavailable');
-      return data.results[region]?.flatrate?.some(({ provider_id }) => providerIds.includes(provider_id))
-        ? item : null;
+      const match = data.results[region]?.flatrate?.some(({ provider_id }) => providerIds.includes(provider_id));
+      if (match && isCurrent()) onMatch?.(item);
+      return match ? item : null;
     }));
     for (const result of batch) {
       if (result.status === 'rejected') incomplete = true;
@@ -241,7 +243,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     [listButton.querySelector('span'), 'My List', 'Saved']
   ];
   const inlineStatus = document.getElementById('providerInlineStatus');
-  const inlineMore = document.getElementById('providerInlineMore');
+  const inlineRetry = document.getElementById('providerInlineRetry');
+  const searchEnd = document.getElementById('providerSearchEnd');
   const navLinks = view.querySelector('.provider-nav-links');
   const channelGroup = document.getElementById('primeChannels');
   const primeHome = channelGroup.querySelector('button');
@@ -329,6 +332,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   let inlineMatches;
   let inlineBusy = false;
   const cachedPages = new Map();
+  const searchIndexes = new Map();
   let supplementalRows = new Map();
   let searchIndex;
   const savedMembership = new Map();
@@ -826,13 +830,15 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
 
   function makeRow(label, titles, portrait, ranked = false, registry = shelves) {
     const searching = registry === searchShelves;
-    const posterOnly = current === 'apple' && mode === 'originals' && portrait && !searching;
-    const reconcile = searching || (current === 'prime' && !ranked) || (current === 'apple' && label === 'Up Next');
+    const saved = mode === 'list' && !searching;
+    const reconcile = saved || searching || (current === 'prime' && !ranked) || (current === 'apple' && label === 'Up Next');
     let row = registry.get(label);
     if (ranked && row) return row.shelf;
     if (!row) {
       const shelf = element('section', 'provider-shelf');
-      shelf.append(element('h3', '', label));
+      const disneyPrimary = current === 'disney' && ['Movies', 'Series', 'Disney+ original series'].includes(label)
+        && ['movie', 'tv', 'originals'].includes(mode);
+      if (!saved && !disneyPrimary) shelf.append(element('h3', '', label));
       const strip = element('div', 'provider-strip');
       strip.dataset.art = portrait ? 'poster' : 'wide';
       if (ranked) {
@@ -876,7 +882,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       playMark.classList.add('provider-card-play');
       const rank = index + 1;
       card.setAttribute('aria-label', ranked ? `Number ${rank}, ${title}` : `Open ${title}`);
-      const src = (portrait ? art(item.poster_path, current === 'disney' ? 'w500' : 'w342')
+      const src = (portrait ? art(item.poster_path, current === 'disney' || saved ? 'w500' : 'w342')
         : art(item.backdrop_path, current === 'prime' ? 'w780' : 'w500'))
         || art(item.poster_path, 'w342');
       const artwork = ranked ? element('div', 'prime-rank-art') : card;
@@ -894,12 +900,12 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
           if (fallback && image.src !== fallback) image.src = fallback;
           else {
             image.remove();
-            if (posterOnly) card.append(caption);
+            if (portrait) card.append(caption);
           }
         };
         artwork.append(image);
       }
-      if (!posterOnly || !src) card.append(caption);
+      if (!portrait || !src) card.append(caption);
       if (ranked) {
         card.dataset.rank = String(rank);
         const number = element('strong', 'prime-rank', String(rank));
@@ -915,7 +921,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       });
       cards.set(key, card);
       strip.append(card);
-      if (!posterOnly) {
+      if (!portrait) {
         addTitleArtwork(caption, item.media_type, item.id, { priority: index < 7 && registry.size < 3 ? 'hero' : 'tile' });
       }
     }
@@ -948,8 +954,9 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     }
     if (view.hasAttribute('data-personalized') && !prime) showRecommended(all);
     if (mode === 'list') {
-      add('Movies', items.movie);
-      add('Series', items.tv);
+      const available = new Set(all.map(titleKey));
+      const savedTitles = library.filter(item => available.has(titleKey(item)));
+      if (savedTitles.length) groups.push(makeRow(heading.textContent, savedTitles, true));
     } else if (landingMode() && current === 'apple') {
       showAppleUpNext(all);
       if (mode === 'apple-plus') {
@@ -1090,9 +1097,9 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     return app === 'prime' && region !== 'AU' ? { ...catalog, ids: [...catalog.ids, 9] } : catalog;
   }
 
-  async function verifyMembership(entries, type, provider, membership, accepts, fresh = false) {
+  async function verifyMembership(entries, type, provider, membership, accepts, fresh = false, onMatch) {
     const unknown = entries.filter(item => !membership.has(titleKey(item)));
-    const { matches, incomplete } = await availableTitles(unknown, type, provider.ids, region, accepts, fresh);
+    const { matches, incomplete } = await availableTitles(unknown, type, provider.ids, region, accepts, fresh, onMatch);
     const allowed = new Set(matches.map(titleKey));
     if (accepts()) {
       for (const item of unknown) {
@@ -1245,7 +1252,11 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
       if (scope === 'list') {
         const saved = library.filter(item => item.media_type === type);
         const batch = saved.slice((next - 1) * 20, next * 20);
-        incomplete = await verifyMembership(batch, type, provider, membership, accepts, retry);
+        incomplete = await verifyMembership(batch, type, provider, membership, accepts, retry, item => {
+          membership.set(titleKey(item), true);
+          if (!items[type].some(existing => existing.id === item.id)) items[type].push(item);
+          draw();
+        });
         data = { results: batch.filter(item => membership.get(titleKey(item))), total_pages: Math.ceil(saved.length / 20) };
       } else if (current === 'prime' && region === 'AU' && type === 'movie' && ['all', 'movie'].includes(scope)) {
         const partitions = await Promise.all(primeAustraliaMovieRanges.map(async (dates, index) => {
@@ -1346,7 +1357,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     view.dataset.catalogMode = type;
     brand = group;
     supplementalRows = new Map();
-    searchIndex = new Map();
+    if (!searchIndexes.has(current)) searchIndexes.set(current, new Map());
+    searchIndex = searchIndexes.get(current);
     page = { movie: 0, tv: 0 };
     lastPage = { movie: catalogPageLimit, tv: catalogPageLimit };
     items = { movie: [], tv: [] };
@@ -1430,7 +1442,6 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   function animateCatalogPage() {
     pageAnimation?.cancel();
     if (!launch.hidden || reducedMotion.matches || fireTV) return;
-    if (!['apple', 'hbo'].includes(current) && mode !== 'all') return;
     // The hero has its own crossfade. Avoid moving the full-bleed artwork.
     const frames = current === 'apple' && landingMode()
       ? [{ opacity: 0.78 }, { opacity: 1 }]
@@ -1490,7 +1501,8 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     navLinks.inert = false;
     searchContent.setAttribute('aria-busy', 'false');
     showSearchContent(false);
-    inlineMore.hidden = true;
+    inlineRetry.hidden = true;
+    searchObserver.unobserve(searchEnd);
     inlineQuery.value = '';
     clearSearchResults();
     inlineStatus.textContent = '';
@@ -1503,6 +1515,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
   function updateSearchMatches(found, term, genre) {
     if (!found.length) return;
     const candidates = distinctTitles([...found, ...inlineMatches]);
+    for (const item of found) searchIndex.set(titleKey(item), item);
     inlineMatches = genre ? candidates.sort((a, b) => (b.popularity || 0) - (a.popularity || 0))
       : rankSearchTitles(candidates, term);
     drawSearch(genre);
@@ -1516,8 +1529,11 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     const membership = catalogMembership();
     const genre = searchGenre(term);
     inlineBusy = true;
-    inlineMore.hidden = true;
+    inlineRetry.hidden = true;
+    searchObserver.unobserve(searchEnd);
     searchContent.setAttribute('aria-busy', 'true');
+    const previousCount = inlineMatches.length;
+    const firstPass = titleTypes.every(type => inlinePage[type] === 0);
     const results = await Promise.allSettled(titleTypes.map(async type => {
       const filters = genreDiscoverParams(genre, type);
       if (genre && !filters) inlinePage[type] = null;
@@ -1533,20 +1549,15 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
         if (!Array.isArray(data?.results)) throw new Error('Search unavailable');
         const entries = mergeSearchTitles(franchise?.parts || [], data.results)
           .filter(item => Number.isSafeInteger(item.id)).map(item => ({ ...item, media_type: type }));
-        let found = 0;
-        let incomplete = false;
-        for (let index = 0; index < entries.length && accepts(); index += 5) {
-          const batch = entries.slice(index, index + 5);
-          if (!genre) {
-            updateSearchMatches(batch.filter(item => membership.get(titleKey(item))), term, genre);
-            if (await verifyMembership(batch, type, provider, membership, accepts)) incomplete = true;
-          }
-          if (!accepts()) return;
-          const matches = genre ? batch : batch.filter(item => membership.get(titleKey(item)));
-          found += matches.length;
-          updateSearchMatches(matches, term, genre);
-        }
-        if (incomplete) throw new Error('Availability unavailable');
+        const matches = genre ? entries : entries.filter(item => membership.get(titleKey(item)));
+        updateSearchMatches(matches, term, genre);
+        let found = matches.length;
+        if (!genre && await verifyMembership(entries, type, provider, membership, accepts, false, item => {
+          found++;
+          updateSearchMatches([item], term, genre);
+        })) throw new Error('Availability unavailable');
+        if (!accepts()) return;
+        if (genre) for (const item of matches) membership.set(titleKey(item), true);
         inlinePage[type] = page < Math.min(catalogPageLimit, Number(data.total_pages)) ? page : null;
         if (found) return;
       }
@@ -1555,20 +1566,27 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     inlineBusy = false;
     searchContent.setAttribute('aria-busy', 'false');
     const failed = results.some(result => result.status === 'rejected');
-    const haveMore = failed || titleTypes.some(type => inlinePage[type] !== null);
+    const haveMore = titleTypes.some(type => inlinePage[type] !== null);
     inlineStatus.textContent = failed ? 'Some matches could not load.'
-      : inlineMatches.length ? '' : haveMore ? 'No matches yet.' : `No matches on ${provider.name}.`;
-    inlineMore.textContent = failed ? 'Try again' : 'More matches';
-    inlineMore.hidden = !haveMore;
+      : inlineMatches.length ? '' : `No matches on ${provider.name}.`;
+    inlineRetry.hidden = !failed;
+    if (!failed && haveMore && inlineMatches.length && (firstPass || inlineMatches.length > previousCount)) {
+      searchObserver.observe(searchEnd);
+    }
   }
 
-  function queueInlineSearch(delay = 120) {
+  const searchObserver = new IntersectionObserver(entries => {
+    if (entries.some(entry => entry.isIntersecting)) void loadInlineSearch(inlineRun);
+  }, { rootMargin: '0px 0px 220px' });
+
+  function queueInlineSearch(delay = 65) {
     clearTimeout(inlineTimer);
     const run = ++inlineRun;
     inlineBusy = false;
     inlinePage = { movie: 0, tv: 0 };
     inlineMatches = [];
-    inlineMore.hidden = true;
+    inlineRetry.hidden = true;
+    searchObserver.unobserve(searchEnd);
     clearSearchResults();
     const term = inlineQuery.value.trim();
     showSearchContent(Boolean(term));
@@ -1577,7 +1595,14 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     if (!term) return;
     window.scrollTo(0, 0);
     const genre = searchGenre(term);
-    if (!genre) {
+    if (genre) {
+      updateSearchMatches([...searchIndex.values()].filter(item => {
+        const filters = genreDiscoverParams(genre, item.media_type);
+        if (!filters?.with_genres || filters.with_keywords ||
+          (filters.with_original_language && item.original_language !== filters.with_original_language)) return false;
+        return String(filters.with_genres).split('|').some(id => item.genre_ids?.includes(Number(id)));
+      }), term, genre);
+    } else {
       const words = normalizeSearchText(term).split(' ').filter(Boolean);
       if (words.length) updateSearchMatches([...searchIndex.values()].filter(item => {
         const title = normalizeSearchText(titleOf(item));
@@ -1639,7 +1664,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     if (!event.isComposing) queueInlineSearch();
   });
   inlineQuery.addEventListener('compositionend', () => queueInlineSearch());
-  inlineMore.onclick = () => void loadInlineSearch(inlineRun);
+  inlineRetry.onclick = () => void loadInlineSearch(inlineRun);
   inlineSearch.addEventListener('keydown', event => {
     if (event.key === 'Escape') {
       event.preventDefault();
