@@ -7,7 +7,7 @@ import { createStandingsHandler } from '../js/sports-standings-server.js';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
-  '.json': 'application/json', '.mp4': 'video/mp4', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
+  '.json': 'application/json', '.mp4': 'video/mp4', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 
 export function publicConfig(env, version) {
@@ -95,7 +95,7 @@ export function createWebServer({ env = process.env, root = path.join(project, '
       const body = await readFile(file);
       const caching = pathname.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : 'no-cache';
       const type = mime[path.extname(file)] || 'application/octet-stream';
-      if (type === 'video/mp4') {
+      if (type.startsWith('video/')) {
         res.setHeader('Accept-Ranges', 'bytes');
         const range = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range || '');
         if (req.method === 'GET' && range && (range[1] || range[2]) && !req.headers['if-range']) {
