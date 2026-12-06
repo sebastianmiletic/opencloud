@@ -40,6 +40,14 @@ body:has(.provider-launch:not([hidden])) { overflow: hidden; }
   background: #000;
   transform: translateY(calc(-1 * min(9vh, 5.0625vw)));
 }
+.provider-launch[data-intro-app="espn"] {
+  background: oklch(.055 .004 260);
+  overflow: hidden;
+}
+.provider-launch[data-intro-app="espn"] video {
+  background: inherit;
+  transform: translateY(calc(-1 * min(4vh, 2.25vw)));
+}
 .provider-launch:focus { outline: none; }
 
 .provider-view[data-watch-app="netflix"] .provider-navigation {

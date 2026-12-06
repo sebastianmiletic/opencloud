@@ -92,7 +92,7 @@ function closeTopLayer() {
 
 const tvRail = '.category-row, .watch-apps-row, .provider-strip, .sports-sport-row';
 const tvNavigation = '.main-header, .provider-navigation, .espn-nav';
-const tvTiles = '.category-card, .up-next-card, .watch-app-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .provider-title-card, .match-tile, .game-search-card';
+const tvTiles = '.category-card, .up-next-card, .watch-app-card, .grid-item, .collection-card, .collection-tile, .franchise-tile, .provider-title-card, .match-tile, .game-search-card, #espnView .espn-game-card, #espnView .oc-team-card';
 let shelfCenterFrame;
 
 function focusScrollBehavior() {

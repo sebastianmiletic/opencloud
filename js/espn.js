@@ -219,7 +219,15 @@ export function initEspn({ following, navigate, exit }) {
       }
     });
   };
-  root.querySelectorAll('button[data-espn-page]').forEach(tab => { tab.onclick = () => show(tab.dataset.espnPage); });
+  root.querySelectorAll('button[data-espn-page]').forEach(tab => {
+    tab.onclick = () => {
+      if (page !== tab.dataset.espnPage) {
+        show(tab.dataset.espnPage);
+        return;
+      }
+      window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' });
+    };
+  });
   document.getElementById('espnBack').onclick = exit;
   search.onclick = () => { if (page === 'search') closeSearch(); else show('search'); };
   document.getElementById('espnSearchClose').onclick = closeSearch;

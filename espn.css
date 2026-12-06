@@ -52,6 +52,11 @@ body.espn-active .main-content { padding-block-start: 0; }
 }
 .espn-nav .account-btn { padding: 0; background: transparent; border: 0; box-shadow: none; }
 .espn-nav .account-btn > i { display: none; }
+.espn-nav button:focus-visible,
+.espn-content :is(.espn-game-card, .oc-team-card, .sports-pill):focus-visible {
+  outline: 2px solid var(--espn-ink);
+  outline-offset: 3px;
+}
 
 .espn-content { max-width: 90rem; margin-inline: auto; padding-block: clamp(1.25rem, 4vw, 3.5rem) 4rem; }
 .espn-content h1 { margin: 0 0 1.45rem; font-size: clamp(2rem, 4vw, 3.7rem); line-height: 1.04; }
@@ -222,6 +227,28 @@ body.espn-active #liveGamesSection { background: transparent; }
   .espn-match-player figcaption { font-size: .67rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .espn-nav button, .espn-game-card { transition: background-color 160ms ease, border-color 160ms ease, transform 180ms ease-out; }
-  .espn-game-card:is(:hover, :focus-visible) { transform: translateY(-.12rem); }
+  body.espn-active { --espn-ease: cubic-bezier(.22, 1, .36, 1); }
+  #espnView:not([data-launching]) > .espn-content:not([hidden]),
+  body.espn-active :is(#liveGamesSection, #sportsTeamView):not(.hidden) {
+    animation: espn-page-in 240ms var(--espn-ease);
+  }
+  .espn-nav button, #espnSearchClose, .espn-content :is(.sports-pill, .espn-game-card, .oc-team-card),
+  body.espn-active :is(#liveGamesSection, #sportsTeamView) .sports-pill {
+    transition: background-color 180ms var(--espn-ease), color 180ms var(--espn-ease),
+      border-color 180ms var(--espn-ease), transform 200ms var(--espn-ease);
+  }
+  @media (hover: hover) {
+    .espn-content :is(.espn-game-card, .oc-team-card):hover { transform: translateY(-.16rem); }
+  }
+  .espn-nav button:active, #espnSearchClose:active,
+  .espn-content :is(.sports-pill, .espn-game-card, .oc-team-card):active,
+  body.espn-active :is(#liveGamesSection, #sportsTeamView) .sports-pill:active {
+    transform: scale(.97);
+    transition-duration: 100ms;
+  }
+}
+
+@keyframes espn-page-in {
+  from { opacity: .74; transform: translateY(.35rem); }
+  to { opacity: 1; transform: translateY(0); }
 }
