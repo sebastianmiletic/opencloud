@@ -16,7 +16,7 @@ import { invokeDesktop, isElectron, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, recordEpisodeHandoff, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
 import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-frame-lifecycle.js';
-import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent } from './provider-playback.js';
+import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent, plasmaCommand } from './provider-playback.js';
 import { initPlatinumControls } from './platinum-controls.js';
 
 /* DOM refs */
@@ -912,6 +912,13 @@ function handleBrowserProviderMessage(event) {
     }
     return;
   }
+  if (!playerOverlay.classList.contains('closing') &&
+      (_currentProviderKey === 'vsembed' || _currentProviderKey === 'arsenal')) {
+    platinumControls?.observe({
+      position: sample.seconds, duration: sample.durationSeconds,
+      paused: eventName === 'playing' ? false : ['pause', 'ended'].includes(eventName) ? true : undefined
+    });
+  }
   if (!persistPlaybackSample(detail, forceCloud, forceCloud || ['seeked', 'checkpoint'].includes(eventName))) return;
   _browserProgress = { ...sample };
   if (nativeFireTV) {
@@ -942,6 +949,27 @@ function handleBrowserProviderMessage(event) {
 
 function sendPlatinumCommand(command, args) {
   playerFrame?.contentWindow?.postMessage(cinesrcCommand(command, args), 'https://cinesrc.st');
+}
+
+function sendSharedPlayerCommand(command, args = []) {
+  if (!playerFrame?.contentWindow || playerOverlay.classList.contains('closing')) return;
+  if (_currentProviderKey === 'platinum') {
+    sendPlatinumCommand(command, args);
+    return;
+  }
+  if (_currentProviderKey === 'vsembed' && !isTauri()) {
+    const payload = plasmaCommand(command, args);
+    if (payload) playerFrame.contentWindow.postMessage(payload, 'https://vsembed.ru');
+    return;
+  }
+  if (!isTauri() || !['arsenal', 'vsembed'].includes(_currentProviderKey)) return;
+  const sessionKey = playbackContextKey();
+  const checkpoint = _lastPlaybackCheckpoint?.contextKey === sessionKey ? _lastPlaybackCheckpoint.detail : null;
+  if (!checkpoint || !_activePlaybackFrameId || !checkpoint.sample.mediaId) return;
+  playerFrame.contentWindow.postMessage({
+    channel: PLAYER_CONTROL_CHANNEL, type: 'transport', command, args, sessionKey,
+    targetFrameId: _activePlaybackFrameId, mediaId: checkpoint.sample.mediaId
+  }, BROWSER_PLAYBACK[_currentProviderKey].origins[0]);
 }
 
 function handleNativePlaybackKey(event) {
@@ -996,11 +1024,12 @@ function handlePlayerFrameInput(detail) {
     const forceCloud = ['pause', 'ended', 'pagehide'].includes(detail.eventName);
     const forceLocal = forceCloud || detail.eventName === 'seeked';
     if (persistPlaybackSample(detail, forceCloud, forceLocal)) {
-      if (_currentProviderKey === 'platinum' && !nativeFireTV && !playerOverlay.classList.contains('closing')) {
-        platinumControls?.observe({
+      if (platinumControls && !playerOverlay.classList.contains('closing')) {
+        platinumControls.observe({
           position: detail.sample.seconds, duration: detail.sample.durationSeconds,
           paused: typeof detail.sample.paused === 'boolean' ? detail.sample.paused : undefined,
-          seeked: detail.eventName === 'seeked'
+          muted: typeof detail.sample.muted === 'boolean' ? detail.sample.muted : undefined,
+          volume: Number.isFinite(detail.sample.volume) ? detail.sample.volume : undefined
         });
       }
       confirmPlayerFrameReady();
@@ -1172,7 +1201,7 @@ function togglePlayerFullscreen() {
 
 export function initPlayer() {
   if (playerOverlay && !nativeFireTV) platinumControls = initPlatinumControls({
-    overlay: playerOverlay, send: sendPlatinumCommand, onFullscreen: togglePlayerFullscreen
+    overlay: playerOverlay, send: sendSharedPlayerCommand, onFullscreen: togglePlayerFullscreen
   });
   if (nativeFireTV) {
     window.addEventListener('message', event => {
@@ -1343,6 +1372,14 @@ function getPlayerSrc(providerKey = _currentProviderKey) {
     ? getProviderUrlFor(providerKey, 'movie', p.id)
     : getProviderUrlFor(providerKey, 'tv', p.id, p.season, p.episode);
   if (!isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
+  if (providerKey === 'arsenal') {
+    const url = new URL(raw);
+    url.searchParams.set('primaryColor', 'f4f4f4');
+    url.searchParams.set('secondaryColor', '444852');
+    url.searchParams.set('iconColor', 'f4f4f4');
+    url.searchParams.set('title', 'false');
+    raw = url.toString();
+  }
   if (providerKey === 'platinum') {
     const url = new URL(raw);
     url.searchParams.set('controls', 'false');
@@ -1399,7 +1436,12 @@ function loadPlayerIframe() {
   _activePlaybackDuration = 0;
   _activePlaybackFrameSeenAt = 0;
   resetPlaybackMonitoring();
-  platinumControls?.reset(providerKey === 'platinum');
+  const desktopBridge = isTauri();
+  platinumControls?.reset(['platinum', 'vsembed', 'arsenal'].includes(providerKey), {
+    canTransport: providerKey !== 'arsenal' || desktopBridge,
+    canSetAudio: providerKey === 'platinum' || desktopBridge,
+    hasProviderChrome: providerKey !== 'platinum'
+  });
   const resumePoint = getCurrentResumePoint();
   _sessionResumePoint = {
     contextKey: playbackContextKey(),

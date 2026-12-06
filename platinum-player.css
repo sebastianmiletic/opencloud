@@ -1,10 +1,10 @@
-#platinumControls[hidden] { display: none; }
-#playerOverlay[data-platinum-ui="custom"] #playerFullscreenBtn { display: none; }
+#platinumControls[hidden], #platinumControls [hidden] { display: none; }
+#playerOverlay[data-player-dock-visible] #playerFullscreenBtn { display: none; }
 #playerOverlay[data-platinum-ui="custom"] { --platinum-dock-height: 5.3rem; }
-#playerOverlay[data-platinum-ui="custom"] .player-caption-layer {
+#playerOverlay[data-player-dock-visible] .player-caption-layer {
   bottom: max(10%, calc(var(--platinum-dock-height) + .85rem));
 }
-#playerOverlay[data-platinum-ui="custom"] #playerUpNext {
+#playerOverlay[data-player-dock-visible] #playerUpNext {
   bottom: calc(var(--platinum-dock-height) + 1rem);
 }
 #playerOverlay[data-platinum-ui="custom"] .player-header-right :is(.player-header-btn, .player-health),
@@ -171,3 +171,19 @@
   from { opacity: 0; }
   to { opacity: 1; }
 }
+
+/* These providers keep their own controls accessible along the bottom edge. */
+#playerOverlay[data-player-dock-visible][data-provider-chrome] {
+  --provider-control-clearance: 3.6rem;
+  --platinum-dock-height: calc(5.3rem + var(--provider-control-clearance));
+}
+#playerOverlay[data-provider-chrome] .platinum-controls {
+  inset-block-end: var(--provider-control-clearance, 3.6rem);
+  background: linear-gradient(to top, oklch(.085 .013 258 / .88), transparent);
+}
+.platinum-controls input[data-readonly] {
+  pointer-events: none;
+  opacity: .82;
+}
+.platinum-controls input[data-readonly]::-webkit-slider-thumb { opacity: 0; }
+.platinum-controls input[data-readonly]::-moz-range-thumb { opacity: 0; }

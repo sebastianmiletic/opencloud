@@ -13,6 +13,9 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
   const fullscreen = find('platinumFullscreen');
   const feedback = find('platinumFeedback');
   let enabled = false;
+  let transport = true;
+  let audio = true;
+  let providerChrome = false;
   let state = {};
   let previewTime;
   let previewVolume;
@@ -38,22 +41,27 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     const seconds = previewTime ?? pendingSeek?.time ?? state.position ?? 0;
     const max = state.duration || 1;
     const shown = Math.max(0, Math.min(seconds, max));
-    const seekable = state.position != null && state.duration > 0;
-    timeline.disabled = !seekable;
+    const hasPosition = state.position != null && state.duration > 0;
+    dock.hidden = !enabled || (providerChrome && !hasPosition);
+    overlay.toggleAttribute('data-player-dock-visible', !dock.hidden);
+    timeline.disabled = !hasPosition || !transport;
+    timeline.toggleAttribute('data-readonly', hasPosition && !transport);
     timeline.max = max;
     timeline.value = shown;
     elapsed.textContent = formatPlaybackTime(shown);
     durationLabel.textContent = state.duration ? formatPlaybackTime(state.duration) : '–:––';
-    if (seekable) timeline.setAttribute('aria-valuetext', `${elapsed.textContent} of ${durationLabel.textContent}`);
+    if (hasPosition) timeline.setAttribute('aria-valuetext', `${elapsed.textContent} of ${durationLabel.textContent}`);
     else timeline.removeAttribute('aria-valuetext');
     setTrack(timeline, shown / max * 100);
-    play.disabled = state.paused == null && !state.ready;
+    play.hidden = !transport;
+    play.disabled = !transport || (state.paused == null && !state.ready);
     label(play, state.paused === false ? 'Pause' : 'Play', state.paused === false ? 'pause' : 'play');
     const volume = previewVolume ?? state.volume ?? 1;
-    volumeSlider.disabled = state.volume == null;
+    volumeSlider.hidden = mute.hidden = !audio;
+    volumeSlider.disabled = !audio || state.volume == null;
     volumeSlider.value = volume * 100;
     setTrack(volumeSlider, volume * 100);
-    mute.disabled = state.muted == null;
+    mute.disabled = !audio || state.muted == null;
     label(mute, state.muted ? 'Unmute' : 'Mute', state.muted ? 'volume-xmark' : 'volume-high');
   }
 
@@ -61,18 +69,23 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     for (const command of ['getPaused', 'getDuration', 'getCurrentTime', 'getVolume', 'getMuted']) send(command);
   }
 
-  function reset(active = enabled, { newEpisode = false } = {}) {
+  function reset(active = enabled, {
+    newEpisode = false, canTransport = transport, canSetAudio = audio, hasProviderChrome = providerChrome
+  } = {}) {
     clearTimeout(pendingSeek?.timer);
     clearTimeout(pendingSeek?.check);
     clearTimeout(pendingPlay?.timer);
     clearTimeout(pendingVolume);
     clearTimeout(hydrateTimer);
     enabled = active;
+    transport = canTransport;
+    audio = canSetAudio;
+    providerChrome = hasProviderChrome;
     state = {};
     previewTime = previewVolume = pendingSeek = pendingPlay = undefined;
     hydrating = false;
     awaitMetadata = newEpisode;
-    dock.hidden = !enabled;
+    overlay.toggleAttribute('data-provider-chrome', enabled && providerChrome);
     if (enabled) overlay.dataset.platinumUi = 'custom';
     else delete overlay.dataset.platinumUi;
     feedback.textContent = '';

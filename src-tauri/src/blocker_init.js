@@ -156,6 +156,8 @@
       creditsStartSeconds: endCreditsStart(video),
       durationSeconds: Number(video.duration),
       paused: !!video.paused,
+      muted: !!video.muted,
+      volume: video.volume,
       ended: !!video.ended,
       readyState: Number(video.readyState) || 0,
       networkState: Number(video.networkState) || 0,
@@ -336,7 +338,7 @@
     for (const eventName of ['playing', 'pause', 'seeking', 'seeked', 'ratechange', 'waiting', 'ended', 'emptied']) {
       video.addEventListener(eventName, () => reportSubtitleClock(video, eventName, true), true);
     }
-    ['playing', 'pause', 'seeked', 'ended'].forEach((eventName) => {
+    ['playing', 'pause', 'seeked', 'ended', 'volumechange'].forEach((eventName) => {
       video.addEventListener(eventName, () => {
         if (eventName === 'playing') applyPendingResume(video);
         reportVideoProgress(video, eventName, true);
@@ -404,6 +406,37 @@
     if (!data) return;
 
     if (data.channel === PLAYER_CONTROL_CHANNEL && event.source === window.parent) {
+      if (data.type === 'transport') {
+        if (!data.sessionKey || data.sessionKey !== pendingResume.sessionKey) return;
+        if (data.targetFrameId !== frameId) {
+          document.querySelectorAll('iframe').forEach(frame => {
+            try { frame.contentWindow?.postMessage(data, '*'); } catch (_) {}
+          });
+          return;
+        }
+        const video = [...trackedVideos].find(video => video.isConnected &&
+          mediaIdentities.get(video)?.id === data.mediaId && Number.isFinite(video.duration) &&
+          video.duration >= MIN_CONTENT_DURATION_SECONDS);
+        if (!video) return;
+        const value = data.args?.[0];
+        try {
+          switch (data.command) {
+            case 'play': video.play()?.catch(() => {}); break;
+            case 'pause': video.pause(); break;
+            case 'seek':
+              if (typeof value === 'number' && Number.isFinite(value)) video.currentTime = Math.max(0, Math.min(video.duration, value));
+              break;
+            case 'setMuted':
+              if (typeof value === 'boolean') video.muted = value;
+              break;
+            case 'setVolume':
+              if (typeof value === 'number' && Number.isFinite(value)) video.volume = Math.max(0, Math.min(1, value));
+              break;
+          }
+        } catch (_) {}
+        if (data.command !== 'seek') reportVideoProgress(video, 'transport', true);
+        return;
+      }
       if (['subtitle-probe', 'subtitle-select', 'subtitle-reference', 'subtitle-subscribe'].includes(data.type)) {
         if (data.targetFrameId === frameId) handleSubtitleControl(data);
         else document.querySelectorAll('iframe').forEach(frame => {

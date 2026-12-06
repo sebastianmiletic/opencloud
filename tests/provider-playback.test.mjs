@@ -25,6 +25,17 @@ const plasmaEvent = (seconds = 321.4, status = 'playing', info = movie, duration
   }
 });
 
+test('Plasma transport maps only supported play, pause and seek commands', () => {
+  assert.deepEqual(adapters.plasmaCommand('play'), { player: true, action: 'play' });
+  assert.deepEqual(adapters.plasmaCommand('pause'), { player: true, action: 'pause' });
+  assert.deepEqual(adapters.plasmaCommand('seek', [187.6]), { player: true, action: 'seek188' });
+  assert.deepEqual(adapters.plasmaCommand('seek', [0]), { player: true, action: 'seek0' });
+  for (const args of [[], [-1], [Infinity], [NaN], ['188']]) {
+    assert.equal(adapters.plasmaCommand('seek', args), null);
+  }
+  assert.equal(adapters.plasmaCommand('getCurrentTime'), null);
+});
+
 test('Plasma relay payloads normalize real VidAPI time/status fields', () => {
   for (const [status, eventName] of [['playing', 'playing'], ['paused', 'pause'], ['seeked', 'seeked'], ['completed', 'ended']]) {
     const data = plasmaEvent(321.4, status);

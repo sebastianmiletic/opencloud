@@ -150,3 +150,11 @@ export function parsePlatinumControlEvent(event, frameWindow) {
   if (data.type === 'cinesrc:seeked') signal.seeked = true;
   return Object.keys(signal).length ? signal : null;
 }
+
+export function plasmaCommand(command, args = []) {
+  if (command === 'play' || command === 'pause') return { player: true, action: command };
+  if (command === 'seek' && Number.isFinite(args[0]) && args[0] >= 0) {
+    return { player: true, action: `seek${Math.round(args[0])}` };
+  }
+  return null;
+}
