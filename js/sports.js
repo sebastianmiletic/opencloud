@@ -3,6 +3,7 @@ import { isElectron, isTauri, openExternal } from './desktop.js';
 import { fetchSports } from './sports-api.js';
 import { filterSportsMatches, isMainFootballMatch, normalizeSportsMatches, sportsStreams, sportsStreamLabel, sportsCompetitionColors, crestVerticalOffset, selectFeaturedSportsMatches } from './sports-data.js';
 import { createSportsPlayback } from './sports-playback.js';
+import { fetchBroadcasts, isBroadcastLeague } from './sports-broadcasts.js';
 import { bindPlayerChrome } from './player-chrome.js';
 import { fetchSportsContent, getStandingsLeague, initSportsStandings, standingsLeagueForMatch, standingsLeagues } from './sports-standings.js';
 import { additionalLeagues, groupFixtureLeagues, highlightLeagues, highlightVideoSource, readHighlights, readScoreboard, sportsCatalog, sportsWatchGuide } from './sports-catalog.js';
@@ -22,6 +23,7 @@ const BOARD_DAYS = [...SCHEDULE_DAYS, -1];
 const RECENT_DAYS = Array.from({ length: 7 }, (_, day) => -day);
 const scoreCache = new Map();
 const scoreRequests = new Map();
+const broadcastRequests = new Map();
 const viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localDate = (time = Date.now()) => {
   const date = new Date(time);
@@ -83,6 +85,25 @@ function neighboringDates(date) {
 }
 
 async function loadScoreDay(id, date, force = false) {
+  const matches = await readScoreDay(id, date, force);
+  if (window.ENV?.SPORTS_BROADCASTS_ENABLED !== true || !isBroadcastLeague(id) ||
+      !matches.some(match => match.live)) return matches;
+
+  let cached = broadcastRequests.get(id);
+  if (!cached || cached.expiresAt <= Date.now()) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    const events = fetchBroadcasts(id, null, controller.signal)
+      .then(ids => new Set(ids), () => new Set()).finally(() => clearTimeout(timeout));
+    cached = { events, expiresAt: Date.now() + 30_000 };
+    broadcastRequests.set(id, cached);
+  }
+  const events = await cached.events;
+  return matches.map(match => match.live && events.has(match.eventId)
+    ? { ...match, broadcast: true, watchable: true } : match);
+}
+
+async function readScoreDay(id, date, force) {
   const key = `${id}:${date || 'current'}`;
   const cached = scoreCache.get(key);
   if (!force && cached && Date.now() - cached.loadedAt < (date && date < utcDate(-1) ? 15 * CACHE_MS : CACHE_MS)) {
@@ -1055,10 +1076,12 @@ export function initLiveGames() {
     if (video.volume === 0) video.volume = 1;
     renderGames();
     try {
-      const available = sportsStreams(await fetchSports('streams', { matchId: match.id }, streamController.signal));
+      const available = match.broadcast
+        ? await fetchBroadcasts(match.standingsId, match.eventId, streamController.signal)
+        : sportsStreams(await fetchSports('streams', { matchId: match.id }, streamController.signal));
       if (run !== selection) return;
       streams = available;
-      if (!streams.length) throw new Error('Camel has no video feed for this match right now. Try again shortly.');
+      if (!streams.length) throw new Error('No in-app stream is available for this match right now. Try again shortly.');
       streams.forEach((stream, index) => {
         const option = element('option', '', sportsStreamLabel(stream, index)); option.value = String(index); source.append(option);
       });

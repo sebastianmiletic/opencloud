@@ -272,6 +272,7 @@ function streamPreference(url) {
 }
 
 export function sportsStreamLabel(stream, index) {
+  if (stream.kind === 'broadcast') return stream.label || `Source ${index + 1}`;
   const name = sportsStreamName(stream.url);
   const parts = [];
   if (name.startsWith('hd-')) parts.push('HD');

@@ -126,6 +126,38 @@ The full player also passed mocked cross-origin browser tests for movie close,
 real page navigation/reload and per-episode TV resume. Unit tests exercise the
 actual storage/persistence functions with network/UI dependencies stubbed.
 
+## In-app sports broadcasts
+
+NBA, WNBA, NFL, NHL and MLB games use the existing live player when the
+scoreboard marks the game live and a matching in-app feed exists. Other games
+retain their broadcaster links and scores. Soccer keeps its existing feed.
+
+Set `SPORTS_BROADCAST_CATALOG_URL` to your provider's HTTPS JSON catalog and
+`SPORTS_BROADCAST_MEDIA_ORIGINS` to a comma-separated list of permitted HTTPS
+playlist origins. The catalog uses the ESPN scoreboard event ID as a string,
+the league slug, and an ISO 8601 expiry timestamp. For example:
+
+```json
+{
+  "broadcasts": [
+    {
+      "league": "nba",
+      "eventId": "401000001",
+      "expiresAt": "2027-01-15T03:00:00Z",
+      "sources": [
+        { "url": "https://media.example.com/live/game.m3u8", "label": "Main feed" }
+      ]
+    }
+  ]
+}
+```
+
+Use browser-playable HLS feeds you are authorized to publish. The media host
+must permit the app origin to fetch the manifest and segments. Catalog requests
+stay on the server. The player requests stream URLs only when a viewer opens a
+game. The server refreshes the catalog every 30 seconds on demand and never
+offers expired entries.
+
 ## Local production smoke test
 
 ```

@@ -1,4 +1,5 @@
 import { fetchSports } from './sports-api.js';
+import { broadcastSource } from './sports-broadcasts.js';
 import { authorizeSportsStream, sportsStreamName } from './sports-data.js';
 
 /** Independent live playback. Never writes movie history, accounts or progress. */
@@ -81,11 +82,16 @@ export function createSportsPlayback({ video, onState, onSourceChange = () => {}
     // Includes token requests and the lazy HLS import, not only the media load.
     startupTimer = timers.setTimeout(() => fail('The provider is not delivering video. Try again shortly.'), 25000);
     try {
-      const rawUrl = sources[index];
-      const token = await request('token', { streamName: sportsStreamName(rawUrl) }, signal);
-      if (!current()) return;
-      const url = await authorizeSportsStream(rawUrl, token);
-      if (!current()) return;
+      const source = sources[index];
+      let url = source.url;
+      let expires = NaN;
+      if (source.kind === 'camel') {
+        const token = await request('token', { streamName: sportsStreamName(url) }, signal);
+        if (!current()) return;
+        url = await authorizeSportsStream(url, token);
+        if (!current()) return;
+        expires = parseInt(token.txTime, 16) * 1000;
+      }
       listen('playing', () => {
         startedPlaying = true; recovering = false; lastProgress = now(); lastTime = video.currentTime;
         timers.clearTimeout(startupTimer); startupTimer = null;
@@ -122,7 +128,6 @@ export function createSportsPlayback({ video, onState, onSourceChange = () => {}
         }
       }, 2000);
       // Camel's authorization expires. Renew before that, including native HLS.
-      const expires = parseInt(token.txTime, 16) * 1000;
       if (Number.isFinite(expires) && expires > now()) {
         refreshTimer = timers.setTimeout(() => {
           if (!current()) return;
@@ -179,7 +184,11 @@ export function createSportsPlayback({ video, onState, onSourceChange = () => {}
 
   async function start(available, preferred = 0) {
     stop();
-    sources = (Array.isArray(available) ? available : [available]).map(source => typeof source === 'string' ? source : source?.url).filter(Boolean).slice(0, 8);
+    sources = (Array.isArray(available) ? available : [available]).map(source => {
+      if (source?.kind === 'broadcast') return broadcastSource(source);
+      const url = typeof source === 'string' ? source : source?.url;
+      return url ? { kind: 'camel', url } : null;
+    }).filter(Boolean).slice(0, 8);
     if (!sources.length) { onState('error', 'No live streams are available for this match.'); return; }
     selected = Number.isInteger(preferred) && sources[preferred] ? preferred : 0;
     attempted = new Set(); tokenRetries = new Set(); wantsPlayback = true;

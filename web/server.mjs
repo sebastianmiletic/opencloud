@@ -4,17 +4,19 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sportsUpstream } from '../js/sports-data.js';
 import { createStandingsHandler } from '../js/sports-standings-server.js';
+import { createSportsBroadcasts } from './sports-broadcasts.mjs';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
   '.json': 'application/json', '.mp4': 'video/mp4', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 
-export function publicConfig(env, version) {
+export function publicConfig(env, version, broadcastsEnabled = false) {
   return { TMDB_API_BASE: '/api/tmdb', OMDB_API_BASE: '/api/omdb',
     SUPABASE_URL: env.SUPABASE_URL || '', SUPABASE_ANON_KEY: env.SUPABASE_ANON_KEY || '',
     MOVIE_DOWNLOAD_CATALOG_URL: env.MOVIE_DOWNLOAD_CATALOG_URL || '',
     APP_VERSION: version, APP_PLATFORM: 'web', APP_ARCHITECTURE: 'browser',
+    SPORTS_BROADCASTS_ENABLED: broadcastsEnabled,
     ...(env.RENDER === 'true' && env.IS_PULL_REQUEST !== 'true' && env.RENDER_EXTERNAL_URL
       ? { WHATS_NEW_ORIGIN: env.RENDER_EXTERNAL_URL } : {}) };
 }
@@ -45,6 +47,7 @@ export function upstreamFor(url, env) {
 export function createWebServer({ env = process.env, root = path.join(project, 'web-dist'), version = 'web', fetchImpl = fetch } = {}) {
   const cache = new Map();
   const standings = createStandingsHandler({ fetchImpl });
+  const broadcasts = createSportsBroadcasts(env, fetchImpl);
   let inFlight = 0;
   return http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -59,8 +62,12 @@ export function createWebServer({ env = process.env, root = path.join(project, '
       if ((req.url || '').length > 4096) return send(414, '{}');
       const url = new URL(req.url, 'http://localhost');
       if (['/api/standings', '/api/sports-content'].includes(url.pathname)) return await standings(req, res, url);
+      if (url.pathname === '/api/sports-broadcasts') {
+        const data = await broadcasts.lookup(url.searchParams);
+        return data ? send(200, JSON.stringify(data)) : send(404, '{}');
+      }
       if (url.pathname === '/healthz') return send(200, '{"ok":true}');
-      if (url.pathname === '/env.js') return send(200, `window.ENV = ${JSON.stringify(publicConfig(env, version))};`, 'application/javascript');
+      if (url.pathname === '/env.js') return send(200, `window.ENV = ${JSON.stringify(publicConfig(env, version, broadcasts.enabled))};`, 'application/javascript');
       if (url.pathname.startsWith('/api/')) {
         const upstream = upstreamFor(url, env);
         if (!upstream) return send(404, '{}');

@@ -137,6 +137,22 @@ test('closing or selecting another stream invalidates delayed authorization and 
   await second; assert.equal(instantiated, 0);
 });
 
+test('broadcast HLS uses the same native player without requesting a Camel token', async () => {
+  const video = fakeVideo(), states = [], requests = [];
+  const source = { kind: 'broadcast', url: 'https://media.example.com/live/game.m3u8', label: 'Main feed' };
+  const player = createSportsPlayback({ video, onState: (...state) => states.push(state),
+    request: async (...args) => { requests.push(args); return token; } });
+  try {
+    await player.start([source]);
+    assert.equal(video.src, source.url);
+    assert.equal(video.plays, 1);
+    assert.deepEqual(requests, []);
+    video.emit('playing');
+    assert.equal(states.at(-1)[0], 'playing');
+    assert.equal(sportsStreamLabel(source, 0), 'Main feed');
+  } finally { player.stop(); }
+});
+
 test('non-native playback loads local HLS lazily, without workers, and destroys its buffers', async () => {
   const video = fakeVideo(false), handlers = {}, options = [], instances = [];
   class Hls {
