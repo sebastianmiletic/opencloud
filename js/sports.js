@@ -29,7 +29,6 @@ const utcDate = (offset = 0) => {
   const day = new Date(); day.setUTCDate(day.getUTCDate() + offset);
   return day.toISOString().slice(0, 10);
 };
-const scoreRange = (from, to) => [from, to].map(day => day.replace(/-/g, '')).join('-');
 
 function mergeMatches(groups) {
   const merged = new Map();
@@ -90,9 +89,7 @@ async function loadScoreDay(id, date, force = false) {
   if (!scoreRequests.has(key)) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9500);
-    const request = fetchSportsContent('scores', id, {
-      date: date?.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1$2$3'), signal: controller.signal
-    })
+    const request = fetchSportsContent('scores', id, { date: date?.replace(/-/g, ''), signal: controller.signal })
       .then(data => {
         const matches = readScoreboard(data, getStandingsLeague(id));
         if (scoreCache.size >= 120 && !scoreCache.has(key)) scoreCache.delete(scoreCache.keys().next().value);
@@ -105,6 +102,15 @@ async function loadScoreDay(id, date, force = false) {
     scoreRequests.set(key, request);
   }
   return scoreRequests.get(key);
+}
+
+async function loadLeagueSchedule(id, dates, force) {
+  const days = await Promise.allSettled(dates.map(date => loadScoreDay(id, date, force)));
+  const fetched = days.filter(day => day.status === 'fulfilled');
+  const games = mergeMatches(fetched.map(day => day.value));
+  if (games.length || dates.includes(undefined) && fetched.length) return games;
+  if (!fetched.length) return loadScoreDay(id, undefined, force);
+  return loadScoreDay(id, undefined, force).catch(() => []);
 }
 
 export async function loadFollowedGames(teams, followedLeagues) {
@@ -877,12 +883,9 @@ export function initLiveGames() {
     const available = [];
     const current = () => contentRequest === controller && sport === currentSport && view === 'games';
     try {
-      const range = scoreRange(utcDate(-1), utcDate(currentSport.id === 'football' ? 7 : 3));
+      const dates = currentSport.id === 'football' ? [undefined, utcDate(), utcDate(1)] : [-1, 0, 1, 2, 3].map(utcDate);
       const sets = await Promise.allSettled(currentSport.leagues.map(async ([id]) => {
-        let scores = await loadScoreDay(id, range, force).catch(() => null);
-        if (!current() || controller.signal.aborted) return;
-        if (scores === null) scores = await loadScoreDay(id, undefined, force);
-        else if (!scores.length) scores = await loadScoreDay(id, undefined, force).catch(() => []);
+        const scores = await loadLeagueSchedule(id, dates, force);
         available.push(scores);
         if (!current() || !scores.length || controller.signal.aborted) return;
         extraGames.set(currentSport.id, { matches: mergeMatches(available), error: false });
@@ -924,10 +927,7 @@ export function initLiveGames() {
     renderGames();
     const available = selectedSport.id === 'soccer'
       ? await Promise.allSettled(dates.map(date => loadMatchDay(date, { force })))
-      : await Promise.allSettled(selectedSport.leagues.map(([id]) => {
-        const range = pickedDate ? scoreRange(dates[0], dates[2]) : scoreRange(utcDate(-7), utcDate(1));
-        return loadScoreDay(id, range, force);
-      }));
+      : await Promise.allSettled(selectedSport.leagues.flatMap(([id]) => dates.map(date => loadScoreDay(id, date, force))));
     if (run !== resultRun || !active || view !== 'results' || resultsKey() !== key) return;
     const ok = available.filter(result => result.status === 'fulfilled');
     const games = mergeMatches(ok.map(result => result.value)).filter(match => {

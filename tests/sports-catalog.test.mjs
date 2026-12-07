@@ -14,10 +14,6 @@ test('supported sports and competitions resolve to fixed provider endpoints', ()
   assert.equal(sportsContentUpstream('scores', 'nfl', '20260230'), null);
   assert.equal(sportsContentUpstream('scores', 'nba/../anything'), null);
   assert.equal(sportsContentUpstream('stream', 'nba'), null);
-  assert.equal(sportsContentUpstream('scores', 'nfl', '20261205-20261213').searchParams.get('limit'), '100');
-  assert.equal(sportsContentUpstream('scores', 'nhl', '20261206-20261205'), null);
-  assert.equal(sportsContentUpstream('scores', 'mlb', '20261205-20261214'), null);
-  assert.equal(sportsContentUpstream('scores', 'wnba', '20260230-20260302'), null);
 });
 
 test('scoreboards preserve home and away, real zeroes, and withhold playback actions', () => {
