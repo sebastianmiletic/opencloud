@@ -1,10 +1,11 @@
 import { fireTV } from './fire-tv.js';
+import { isElectron, isTauri, openExternal } from './desktop.js';
 import { fetchSports } from './sports-api.js';
 import { filterSportsMatches, isMainFootballMatch, normalizeSportsMatches, sportsStreams, sportsStreamLabel, sportsCompetitionColors, crestVerticalOffset, selectFeaturedSportsMatches } from './sports-data.js';
 import { createSportsPlayback } from './sports-playback.js';
 import { bindPlayerChrome } from './player-chrome.js';
 import { fetchSportsContent, getStandingsLeague, initSportsStandings, standingsLeagueForMatch, standingsLeagues } from './sports-standings.js';
-import { additionalLeagues, groupFixtureLeagues, highlightLeagues, highlightVideoSource, readHighlights, readScoreboard, sportsCatalog } from './sports-catalog.js';
+import { additionalLeagues, groupFixtureLeagues, highlightLeagues, highlightVideoSource, readHighlights, readScoreboard, sportsCatalog, sportsWatchGuide } from './sports-catalog.js';
 import { createSportsPicker } from './sports-picker.js';
 import { sportsIcon } from './sports-icons.js';
 import { bindSportsTimeline } from './sports-timeline.js';
@@ -28,6 +29,7 @@ const utcDate = (offset = 0) => {
   const day = new Date(); day.setUTCDate(day.getUTCDate() + offset);
   return day.toISOString().slice(0, 10);
 };
+const scoreRange = (from, to) => [from, to].map(day => day.replace(/-/g, '')).join('-');
 
 function mergeMatches(groups) {
   const merged = new Map();
@@ -88,7 +90,9 @@ async function loadScoreDay(id, date, force = false) {
   if (!scoreRequests.has(key)) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 9500);
-    const request = fetchSportsContent('scores', id, { date: date?.replace(/-/g, ''), signal: controller.signal })
+    const request = fetchSportsContent('scores', id, {
+      date: date?.replace(/^(\d{4})-(\d{2})-(\d{2})$/, '$1$2$3'), signal: controller.signal
+    })
       .then(data => {
         const matches = readScoreboard(data, getStandingsLeague(id));
         if (scoreCache.size >= 120 && !scoreCache.has(key)) scoreCache.delete(scoreCache.keys().next().value);
@@ -251,6 +255,8 @@ export function initLiveGames() {
   const detailsTable = document.getElementById('sportsMatchTable');
   const detailsClips = document.getElementById('sportsMatchClips');
   const detailsWatch = document.getElementById('sportsMatchWatch');
+  const detailsCoverage = document.getElementById('sportsMatchCoverage');
+  const viewingOptions = document.getElementById('sportsViewingOptions');
   let captainRequest;
   let detailsKey;
   const detailsArt = document.getElementById('sportsMatchDetailsArt');
@@ -311,6 +317,20 @@ export function initLiveGames() {
     if (className) node.className = className;
     if (text != null) node.textContent = text;
     return node;
+  }
+
+  function viewingLink({ label, url }) {
+    const link = element('a', 'sports-pill', label);
+    link.href = url;
+    if (!fireTV) {
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+    }
+    if (isTauri() || isElectron()) link.onclick = event => {
+      event.preventDefault();
+      void openExternal(url);
+    };
+    return link;
   }
 
   function alignCrest(image, logo) {
@@ -559,6 +579,14 @@ export function initLiveGames() {
     resultControls.hidden = view !== 'results';
     highlightsBoard.classList.toggle('hidden', view !== 'highlights');
     timezoneNote.hidden = view === 'highlights';
+    const viewing = view === 'highlights' ? [] : (league.value ? [league.value] : sport.leagues.map(([id]) => id))
+      .map(id => sportsWatchGuide(id, timezone)).filter(Boolean);
+    const viewingKey = viewing.map(guide => guide.url).join(' ');
+    if (viewingOptions.dataset.sources !== viewingKey) {
+      viewingOptions.dataset.sources = viewingKey;
+      viewingOptions.replaceChildren(...viewing.map(viewingLink));
+    }
+    viewingOptions.hidden = !viewing.length;
     const refreshLabel = `Refresh ${view}`;
     refresh.setAttribute('aria-label', refreshLabel);
     refresh.title = refreshLabel;
@@ -849,16 +877,17 @@ export function initLiveGames() {
     const available = [];
     const current = () => contentRequest === controller && sport === currentSport && view === 'games';
     try {
-      const sets = await Promise.allSettled(currentSport.leagues.flatMap(([id]) => {
-        const dates = ['nba', 'nhl'].includes(id) ? [undefined, utcDate()] : [undefined];
-        return dates.map(async date => {
-          const scores = await loadScoreDay(id, date, force);
-          available.push(scores);
-          if (!current() || !scores.length || controller.signal.aborted) return;
-          extraGames.set(currentSport.id, { matches: mergeMatches(available), error: false });
-          syncLeagueFilter(true);
-          renderGames();
-        });
+      const range = scoreRange(utcDate(-1), utcDate(currentSport.id === 'football' ? 7 : 3));
+      const sets = await Promise.allSettled(currentSport.leagues.map(async ([id]) => {
+        let scores = await loadScoreDay(id, range, force).catch(() => null);
+        if (!current() || controller.signal.aborted) return;
+        if (scores === null) scores = await loadScoreDay(id, undefined, force);
+        else if (!scores.length) scores = await loadScoreDay(id, undefined, force).catch(() => []);
+        available.push(scores);
+        if (!current() || !scores.length || controller.signal.aborted) return;
+        extraGames.set(currentSport.id, { matches: mergeMatches(available), error: false });
+        syncLeagueFilter(true);
+        renderGames();
       }));
       if (!current()) return;
       const failed = sets.every(result => result.status === 'rejected');
@@ -895,7 +924,10 @@ export function initLiveGames() {
     renderGames();
     const available = selectedSport.id === 'soccer'
       ? await Promise.allSettled(dates.map(date => loadMatchDay(date, { force })))
-      : await Promise.allSettled(selectedSport.leagues.flatMap(([id]) => dates.map(date => loadScoreDay(id, date, force))));
+      : await Promise.allSettled(selectedSport.leagues.map(([id]) => {
+        const range = pickedDate ? scoreRange(dates[0], dates[2]) : scoreRange(utcDate(-7), utcDate(1));
+        return loadScoreDay(id, range, force);
+      }));
     if (run !== resultRun || !active || view !== 'results' || resultsKey() !== key) return;
     const ok = available.filter(result => result.status === 'fulfilled');
     const games = mergeMatches(ok.map(result => result.value)).filter(match => {
@@ -1104,6 +1136,7 @@ export function initLiveGames() {
       : 'To be confirmed';
     const facts = [['League', match.competition], ['Kickoff', kickoff],
       ['Status', match.statusLabel || (match.live ? 'Live' : match.phase === 'results' ? 'Final' : 'Upcoming')]];
+    if (match.broadcasters?.length) facts.push(['Listed broadcasters', match.broadcasters.join(', ')]);
     if (espn && score) facts.push(['Score', score]);
     document.getElementById('sportsMatchScore').textContent = !espn && score ? `Score ${score}` : '';
     document.getElementById('sportsMatchFacts').replaceChildren(...facts.map(([label, value]) => {
@@ -1111,7 +1144,18 @@ export function initLiveGames() {
       fact.append(element('dt', '', label), element('dd', '', value));
       return fact;
     }));
-    const tableAvailable = Boolean(standingsLeagueForMatch(match));
+    const leagueId = standingsLeagueForMatch(match);
+    const coverage = [
+      match.watchUrl && { label: 'Watch on ESPN', url: match.watchUrl },
+      sportsWatchGuide(leagueId, timezone)
+    ].filter(Boolean);
+    const coverageKey = coverage.map(guide => guide.url).join(' ');
+    if (detailsCoverage.dataset.sources !== coverageKey) {
+      if (detailsCoverage.contains(document.activeElement)) detailsClose.focus({ preventScroll: true });
+      detailsCoverage.dataset.sources = coverageKey;
+      detailsCoverage.replaceChildren(...coverage.map(viewingLink));
+    }
+    const tableAvailable = Boolean(leagueId);
     detailsTable.hidden = !tableAvailable;
     detailsClips.hidden = !tableAvailable;
   }

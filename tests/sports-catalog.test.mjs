@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { groupFixtureLeagues, highlightVideoSource, readHighlights, readScoreboard } from '../js/sports-catalog.js';
+import { groupFixtureLeagues, highlightVideoSource, isSportsGuideUrl, readHighlights, readScoreboard, sportsWatchGuide } from '../js/sports-catalog.js';
 import { getStandingsLeague, readStandings, sportsContentUpstream, standingsUpstream } from '../js/sports-standings.js';
 
 import { readMatchPlayers, sameTeams } from '../js/sports-match-players.js';
@@ -14,6 +14,10 @@ test('supported sports and competitions resolve to fixed provider endpoints', ()
   assert.equal(sportsContentUpstream('scores', 'nfl', '20260230'), null);
   assert.equal(sportsContentUpstream('scores', 'nba/../anything'), null);
   assert.equal(sportsContentUpstream('stream', 'nba'), null);
+  assert.equal(sportsContentUpstream('scores', 'nfl', '20261205-20261213').searchParams.get('limit'), '100');
+  assert.equal(sportsContentUpstream('scores', 'nhl', '20261206-20261205'), null);
+  assert.equal(sportsContentUpstream('scores', 'mlb', '20261205-20261214'), null);
+  assert.equal(sportsContentUpstream('scores', 'wnba', '20260230-20260302'), null);
 });
 
 test('scoreboards preserve home and away, real zeroes, and withhold playback actions', () => {
@@ -30,6 +34,29 @@ test('scoreboards preserve home and away, real zeroes, and withhold playback act
   assert.equal(live.watchable, false);
   assert.equal(result.phase, 'results');
   assert.equal(upcoming.homeScore, null);
+});
+
+test('game viewing options accept official guides and ESPN event player links only', () => {
+  for (const id of ['nba', 'wnba', 'nfl', 'nhl', 'mlb']) {
+    assert.ok(isSportsGuideUrl(sportsWatchGuide(id, 'Australia/Sydney').url));
+  }
+  assert.match(sportsWatchGuide('nfl', 'Australia/Sydney').url, /\/australia$/);
+  assert.equal(isSportsGuideUrl('https://www.nhl.com/redirect'), false);
+  const [game] = readScoreboard({ events: [{
+    id: '4', date: '2026-12-07T11:30:00Z',
+    links: [
+      { rel: ['watch'], href: 'https://www.espn.com.example.test/watch/player/_/eventCalendarId/19' },
+      { rel: ['watch'], href: 'https://www.espn.com/watch/player/_/eventCalendarId/20?tracking=remove' }
+    ],
+    competitions: [{
+      status: { type: { state: 'in' } },
+      competitors: ['home', 'away'].map(homeAway => ({ homeAway, team: { displayName: homeAway } })),
+      broadcasts: [{ names: ['ESPN', 'ABC', null, 'ESPN'] }]
+    }]
+  }] }, getStandingsLeague('nhl'));
+  assert.equal(game.watchUrl, 'https://www.espn.com/watch/player/_/eventCalendarId/20');
+  assert.deepEqual(game.broadcasters, ['ESPN', 'ABC']);
+  assert.equal(game.watchable, false);
 });
 
 test('sports highlights are public ESPN videos, with analysis distinguished from game highlights', () => {

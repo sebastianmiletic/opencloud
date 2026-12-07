@@ -56,7 +56,7 @@ export function createStandingsHandler({ fetchImpl = fetch } = {}) {
         signal: AbortSignal.timeout(8000)
       });
       if (!result.ok) return send(502);
-      const limit = ['team-schedule', 'match-summary'].includes(kind) ? 3 * MAX_BODY_BYTES : MAX_BODY_BYTES;
+      const limit = ['scores', 'team-schedule', 'match-summary'].includes(kind) ? 3 * MAX_BODY_BYTES : MAX_BODY_BYTES;
       if (Number(result.headers.get('content-length')) > limit) return send(502);
       let body = await result.text();
       if (Buffer.byteLength(body) > limit) return send(502);

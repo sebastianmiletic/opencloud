@@ -522,9 +522,13 @@ fn open_external(url: String) -> Result<(), String> {
                     id.len() == 36 && id.bytes().all(|byte| byte.is_ascii_hexdigit() || byte == b'-')
                 })
             });
+    let sports_guide = matches!(url.as_str(),
+        "https://www.nba.com/league-pass-purchase" | "https://www.wnba.com/leaguepass"
+        | "https://www.nfl.com/ways-to-watch/" | "https://www.nfl.com/international/ways-to-watch/australia"
+        | "https://www.nhl.com/info/how-to-watch-and-stream-nhl-games" | "https://www.mlb.com/live-stream-games");
     let permitted = parsed.scheme() == "https"
         && parsed.username().is_empty() && parsed.password().is_none() && parsed.port().is_none()
-        && (matches!(parsed.host_str(), Some("www.themoviedb.org") | Some("github.com")) || espn_clip || espn_replay);
+        && (matches!(parsed.host_str(), Some("www.themoviedb.org") | Some("github.com")) || espn_clip || espn_replay || sports_guide);
     if !permitted {
         return Err("external URL is outside the Open Cloud allowlist".into());
     }

@@ -70,11 +70,19 @@ fn upstream(resource: &str, date: Option<&str>, match_id: Option<&str>, stream_n
             url.query_pairs_mut().append_pair("team", team);
         }
         if let Some(value) = date.filter(|_| resource == "scores") {
-            let parsed = NaiveDate::parse_from_str(value, "%Y%m%d").map_err(|_| "invalid score date")?;
-            if parsed.format("%Y%m%d").to_string() != value {
-                return Err("invalid score date".into());
+            let parse_day = |day: &str| {
+                NaiveDate::parse_from_str(day, "%Y%m%d").ok()
+                    .filter(|parsed| parsed.format("%Y%m%d").to_string() == day)
+                    .ok_or("invalid score date")
+            };
+            if let Some((from, to)) = value.split_once('-') {
+                let span = (parse_day(to)? - parse_day(from)?).num_days();
+                if !(0..=8).contains(&span) { return Err("invalid score date range".into()); }
+                url.query_pairs_mut().append_pair("dates", value).append_pair("limit", "100");
+            } else {
+                parse_day(value)?;
+                url.query_pairs_mut().append_pair("dates", value);
             }
-            url.query_pairs_mut().append_pair("dates", value);
         }
         return Ok(url);
     }

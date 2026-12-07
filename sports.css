@@ -628,6 +628,10 @@ body.sports-details-open { overflow: hidden; }
 .sports-match-actions { display: flex; flex-wrap: wrap; gap: 0.4rem; }
 .sports-match-actions .sports-pill { border-color: var(--border-color); }
 .sports-match-actions button[hidden] { display: none; }
+.sports-coverage-links { display: flex; flex-wrap: wrap; gap: .4rem; }
+.sports-coverage-links[hidden], .sports-coverage-links:empty { display: none; }
+#sportsViewingOptions { margin-block: .65rem 0; }
+.sports-coverage-links .sports-pill { text-decoration: none; }
 
 @media (max-width: 760px) {
   .sports-leagues, .sports-league-group[data-size="wide"] .live-games-grid {

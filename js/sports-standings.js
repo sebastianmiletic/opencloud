@@ -196,11 +196,17 @@ export function sportsContentUpstream(kind, id, date, { query, team } = {}) {
   if (!league || !['scores', 'highlights'].includes(kind)) return null;
   const url = new URL(`https://site.api.espn.com/apis/site/v2/sports/${league.sport}/${id}/${kind === 'scores' ? 'scoreboard' : 'news'}`);
   if (kind === 'scores' && date) {
-    if (!/^\d{8}$/.test(date)) return null;
-    const iso = `${date.slice(0, 4)}-${date.slice(4, 6)}-${date.slice(6, 8)}`;
-    const day = new Date(`${iso}T00:00:00Z`);
-    if (!Number.isFinite(day.getTime()) || day.toISOString().slice(0, 10) !== iso) return null;
+    if (!/^\d{8}(?:-\d{8})?$/.test(date)) return null;
+    const days = date.split('-').map(value => {
+      const iso = `${value.slice(0, 4)}-${value.slice(4, 6)}-${value.slice(6, 8)}`;
+      const day = new Date(`${iso}T00:00:00Z`);
+      return Number.isFinite(day.getTime()) && day.toISOString().slice(0, 10) === iso ? day.getTime() : NaN;
+    });
+    if (days.some(day => !Number.isFinite(day))) return null;
+    const span = days.at(-1) - days[0];
+    if (span < 0 || span > 8 * 86_400_000) return null;
     url.searchParams.set('dates', date);
+    if (days.length > 1) url.searchParams.set('limit', '100');
   }
   if (kind === 'highlights') url.searchParams.set('limit', '40');
   return url;

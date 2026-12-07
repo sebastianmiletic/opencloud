@@ -11,6 +11,37 @@ export const additionalLeagues = sportsCatalog.flatMap(sport =>
 
 export const highlightLeagues = ['eng.1', 'uefa.champions', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'aus.1', 'usa.1'];
 
+const watchGuides = new Map([
+  ['nba', { label: 'NBA League Pass', url: 'https://www.nba.com/league-pass-purchase' }],
+  ['wnba', { label: 'WNBA League Pass', url: 'https://www.wnba.com/leaguepass' }],
+  ['nfl', { label: 'NFL ways to watch', url: 'https://www.nfl.com/ways-to-watch/' }],
+  ['nhl', { label: 'NHL ways to watch', url: 'https://www.nhl.com/info/how-to-watch-and-stream-nhl-games' }],
+  ['mlb', { label: 'MLB.TV', url: 'https://www.mlb.com/live-stream-games' }]
+]);
+const nflAustralia = { label: 'NFL ways to watch', url: 'https://www.nfl.com/international/ways-to-watch/australia' };
+
+export function sportsWatchGuide(id, zone = Intl.DateTimeFormat().resolvedOptions().timeZone) {
+  return id === 'nfl' && zone?.startsWith('Australia/') ? nflAustralia : watchGuides.get(id);
+}
+
+export function isSportsGuideUrl(url) {
+  return url === nflAustralia.url || [...watchGuides.values()].some(guide => guide.url === url);
+}
+
+function espnWatchUrl(event) {
+  for (const link of Array.isArray(event.links) ? event.links : []) {
+    if (!Array.isArray(link?.rel) || !link.rel.includes('watch')) continue;
+    try {
+      const url = new URL(link.href);
+      if (url.origin === 'https://www.espn.com' && !url.username && !url.password &&
+          /^\/watch\/player\/_\/(?:eventCalendarId\/\d{1,20}|id\/[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\/?$/i.test(url.pathname)) {
+        return url.origin + url.pathname;
+      }
+    } catch { /* Ignore malformed links in the scoreboard. */ }
+  }
+  return '';
+}
+
 export function espnImage(raw) {
   try {
     const url = new URL(raw);
@@ -49,7 +80,11 @@ export function readScoreboard(payload, league) {
       awayScore: phase === 'upcoming' ? null : score(away.score?.value ?? away.score),
       sportName, competition: league.name, competitionId: league.id, standingsId: league.id, startTime, live, phase,
       status: phase === 'upcoming' ? 1 : phase === 'results' ? 8 : 2,
-      statusLabel: status.detail || status.description || '', watchable: false
+      statusLabel: status.detail || status.description || '', watchable: false,
+      watchUrl: espnWatchUrl(event),
+      broadcasters: [...new Set((Array.isArray(game.broadcasts) ? game.broadcasts : [])
+        .flatMap(entry => Array.isArray(entry?.names) ? entry.names : [])
+        .filter(name => typeof name === 'string' && name.trim()).map(name => name.trim()))].slice(0, 8)
     }];
   });
 }
