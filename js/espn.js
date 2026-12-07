@@ -1,4 +1,4 @@
-import { loadFollowedGames, openLiveGame, openSportsStandings, searchLiveGames } from './sports.js';
+import { loadFollowedGames, openLiveGame, openSportsStandings, searchLiveGames, sportsViewingLabel } from './sports.js';
 import { sportsTeamCard } from './sports-teams.js';
 import { searchSportsTeams } from './sports-teams-data.js';
 import { getStandingsLeague, standingsLeagues } from './sports-standings.js';
@@ -26,7 +26,7 @@ function button(text, className, handler) {
 }
 
 function gameCard(match) {
-  const card = button('', 'espn-game-card', () => openLiveGame(match, { play: false, trigger: card }));
+  const card = button('', 'espn-game-card', () => openLiveGame(match, { trigger: card }));
   const status = match.live ? 'LIVE' : match.phase === 'results' ? 'Final' :
     Number.isFinite(match.startTime) ? kickoff.format(match.startTime) : 'Time to be confirmed';
   const state = element('span', 'espn-game-state', status);
@@ -49,6 +49,8 @@ function gameCard(match) {
   comparison.insertBefore(element('span', '', score), comparison.lastChild);
   card.append(state, comparison, element('strong', '', `${match.home} vs ${match.away}`),
     element('small', '', match.competition));
+  const viewing = sportsViewingLabel(match);
+  if (viewing) card.append(element('span', 'espn-game-state', viewing));
   return card;
 }
 

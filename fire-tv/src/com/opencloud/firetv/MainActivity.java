@@ -156,7 +156,7 @@ public final class MainActivity extends Activity {
         String path = uri.getPath();
         if (uri.getQuery() == null && uri.getFragment() == null) {
             switch (uri.toString()) {
-                case "https://www.nba.com/league-pass-purchase":
+                case "https://www.nba.com/games":
                 case "https://www.wnba.com/leaguepass":
                 case "https://www.nfl.com/ways-to-watch/":
                 case "https://www.nfl.com/international/ways-to-watch/australia":

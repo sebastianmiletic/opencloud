@@ -597,6 +597,14 @@ body.standings-open { overflow: hidden; }
   stroke-linejoin: round;
 }
 .match-play .sports-icon { width: 0.9rem; height: 0.9rem; }
+.match-play.match-play-labelled {
+  width: auto;
+  gap: .3rem;
+  padding-inline: .45rem;
+  inset-block-start: auto;
+  inset-block-end: .35rem;
+  white-space: nowrap;
+}
 
 .sports-fixtures > .sports-shelf + .sports-shelf {
   padding-top: 1.2rem;

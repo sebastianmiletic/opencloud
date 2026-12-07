@@ -10,6 +10,7 @@ import { createSportsPicker } from './sports-picker.js';
 import { sportsIcon } from './sports-icons.js';
 import { bindSportsTimeline } from './sports-timeline.js';
 import { followedMatch, readMatchPlayers, sameTeams } from './sports-match-players.js';
+import { showToast } from './utils.js';
 
 let initialized = false;
 const scheduleCache = new Map();
@@ -21,6 +22,7 @@ const BOARD_DAYS = [...SCHEDULE_DAYS, -1];
 const RECENT_DAYS = Array.from({ length: 7 }, (_, day) => -day);
 const scoreCache = new Map();
 const scoreRequests = new Map();
+const viewerTimeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const localDate = (time = Date.now()) => {
   const date = new Date(time);
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -201,6 +203,11 @@ export async function searchLiveGames(query, { onUpdate, isCurrent = () => true 
 
 let openKnownGame = () => false;
 export function openLiveGame(match, options) { return openKnownGame(match, options); }
+export function sportsViewingLabel(match) {
+  if (match?.live && (match.watchable || match.watchUrl)) return 'Watch live';
+  if (match?.watchUrl || sportsWatchGuide(standingsLeagueForMatch(match), viewerTimeZone)) return 'Where to watch';
+  return '';
+}
 let openKnownClip = () => {};
 export function openSportsClip(clip, trigger) { openKnownClip(clip, trigger); }
 let openKnownStandings = () => {};
@@ -315,7 +322,7 @@ export function initLiveGames() {
 
     }
   });
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'your timezone';
+  const timezone = viewerTimeZone || 'your timezone';
   timezoneNote.textContent = `Times in ${timezone}.`;
 
   function element(tag, className, text) {
@@ -328,13 +335,9 @@ export function initLiveGames() {
   function viewingLink({ label, url }) {
     const link = element('a', 'sports-pill', label);
     link.href = url;
-    if (!fireTV) {
-      link.target = '_blank';
-      link.rel = 'noopener noreferrer';
-    }
     if (isTauri() || isElectron()) link.onclick = event => {
       event.preventDefault();
-      void openExternal(url);
+      void openExternal(url).catch(() => showToast('Could not open the broadcaster.', 'error'));
     };
     return link;
   }
@@ -517,13 +520,14 @@ export function initLiveGames() {
     featureMatch.textContent = `${match.home} vs ${match.away}`;
     featureDetail.textContent = `${match.competition} · ${matchTiming(match)}`;
     if (score) featureDetail.append(element('span', 'sr-only', `. Score ${score}`));
-    const watchable = match.live && match.watchable;
-    featureAction.firstElementChild.replaceWith(sportsIcon(watchable ? 'play' : 'details'));
-    featureAction.querySelector('span').textContent = watchable ? (staleLive ? 'Open stream' : 'Watch live') : match.live ? 'View scores' : 'View fixture';
+    const viewing = sportsViewingLabel(match);
+    featureAction.firstElementChild.replaceWith(sportsIcon(viewing ? 'play' : 'details'));
+    featureAction.querySelector('span').textContent = match.live && match.watchable && staleLive ? 'Open stream' :
+      viewing || (match.live ? 'View scores' : 'View fixture');
   }
 
   function renderMatch(match) {
-    const watchable = match.live && match.watchable;
+    const viewing = sportsViewingLabel(match);
     const item = element('button', 'match-tile');
     item.dataset.liveMatchId = match.id;
     item.type = 'button';
@@ -542,7 +546,9 @@ export function initLiveGames() {
       art.append(badge);
     }
     const action = element('span', 'match-play');
-    action.append(sportsIcon(watchable ? 'play' : match.phase === 'upcoming' ? 'calendar' : 'details'));
+    if (viewing) action.classList.add('match-play-labelled');
+    action.append(sportsIcon(viewing ? 'play' : match.phase === 'upcoming' ? 'calendar' : 'details'));
+    if (viewing) action.append(element('span', '', viewing));
     art.append(action);
     const score = matchScore(match);
     art.append(matchTeams(match, score));
@@ -554,7 +560,7 @@ export function initLiveGames() {
     const status = element(!match.live && hasTime ? 'time' : 'span', 'match-timing', timing);
     if (status.tagName === 'TIME') status.dateTime = start.toISOString();
     meta.append(element('span', 'match-competition', match.competition), status);
-    item.setAttribute('aria-label', `${watchable ? 'Watch' : 'View'} ${title}, ${match.competition}, ${timing}${score ? `, ${score}` : ''}`);
+    item.setAttribute('aria-label', `${viewing || 'View match'} · ${title}, ${match.competition}, ${timing}${score ? `, ${score}` : ''}`);
     item.append(art, element('strong', 'match-title', title), meta);
     return item;
   }
@@ -1086,7 +1092,7 @@ export function initLiveGames() {
     detailsMatch = match;
     const espn = document.body.classList.contains('espn-active');
     matchDetails.toggleAttribute('data-espn-match', espn);
-    detailsWatch.hidden = !espn || !match.live || !match.watchable;
+    detailsWatch.hidden = !match.live || !match.watchable;
     document.getElementById('sportsMatchDetailsTitle').textContent = `${match.home} vs ${match.away}`;
     const score = matchScore(match);
     applyCompetitionColors(detailsArt, match.competition);
@@ -1160,12 +1166,13 @@ export function initLiveGames() {
     detailsClips.hidden = !tableAvailable;
   }
 
-  function openMatchDetails(match, trigger) {
+  function openMatchDetails(match, trigger, showViewing = false) {
     detailsTrigger = trigger;
     updateMatchDetails(match);
     matchDetails.classList.remove('hidden');
     document.body.classList.add('sports-details-open');
-    detailsClose.focus({ preventScroll: true });
+    const viewingTarget = !detailsWatch.hidden ? detailsWatch : detailsCoverage.querySelector('a');
+    (showViewing && viewingTarget || detailsClose).focus({ preventScroll: true });
   }
 
   function closeMatchDetails(restoreFocus = true) {
@@ -1193,8 +1200,22 @@ export function initLiveGames() {
 
   openKnownGame = (match, { play = true, trigger } = {}) => {
     if (!match) return false;
-    if (play && match.live && match.watchable && !document.body.classList.contains('espn-active')) activateMatch(match);
-    else openMatchDetails(match, trigger);
+    const showViewing = play && Boolean(sportsViewingLabel(match));
+    const espn = document.body.classList.contains('espn-active');
+    if (showViewing && match.live && !espn) {
+      if (match.watchable) {
+        activateMatch(match);
+        return true;
+      }
+      if (match.watchUrl) {
+        const link = viewingLink({ label: 'Watch on ESPN', url: match.watchUrl });
+        document.body.append(link);
+        link.click();
+        link.remove();
+        return true;
+      }
+    }
+    openMatchDetails(match, trigger, showViewing);
     return true;
   };
 

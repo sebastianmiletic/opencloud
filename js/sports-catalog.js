@@ -12,7 +12,7 @@ export const additionalLeagues = sportsCatalog.flatMap(sport =>
 export const highlightLeagues = ['eng.1', 'uefa.champions', 'esp.1', 'ita.1', 'ger.1', 'fra.1', 'aus.1', 'usa.1'];
 
 const watchGuides = new Map([
-  ['nba', { label: 'NBA League Pass', url: 'https://www.nba.com/league-pass-purchase' }],
+  ['nba', { label: 'NBA broadcasts', url: 'https://www.nba.com/games' }],
   ['wnba', { label: 'WNBA League Pass', url: 'https://www.wnba.com/leaguepass' }],
   ['nfl', { label: 'NFL ways to watch', url: 'https://www.nfl.com/ways-to-watch/' }],
   ['nhl', { label: 'NHL ways to watch', url: 'https://www.nhl.com/info/how-to-watch-and-stream-nhl-games' }],

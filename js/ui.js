@@ -28,7 +28,7 @@ import { rankWatchedSeries } from './hero-personalization.js';
 import { getCurrentAuthUser } from './auth.js';
 import { recommendationProfile, recommendationKey, recommendationsForSeed } from './recommendations.js';
 import { getWatchSessions } from './supabase.js';
-import { initLiveGames, openLiveGame, searchLiveGames } from './sports.js';
+import { initLiveGames, openLiveGame, searchLiveGames, sportsViewingLabel } from './sports.js';
 import { initSportsTeams, sportsTeamCard } from './sports-teams.js';
 import { initEspn } from './espn.js';
 import { searchSportsTeams, teamKey } from './sports-teams-data.js';
@@ -918,12 +918,13 @@ function renderGameSearchGallery(games) {
       <span class="game-search-competition">${escapeHtml(match.competition)}</span>
       <span class="game-search-team">${match.homeLogo ? `<img src="${escapeAttribute(match.homeLogo)}" alt="" loading="lazy">` : ''}<strong>${escapeHtml(match.home)}</strong></span>
       <span class="game-search-team">${match.awayLogo ? `<img src="${escapeAttribute(match.awayLogo)}" alt="" loading="lazy">` : ''}<strong>${escapeHtml(match.away)}</strong></span>
-      <span class="game-search-card-footer">${score}<span>${match.watchable ? '<i class="fas fa-play" aria-hidden="true"></i> Watch live' : match.phase === 'results' ? 'View result' : 'View match'}</span></span>
+      <span class="game-search-card-footer">${score}<span>${escapeHtml(sportsViewingLabel(match) ||
+        (match.phase === 'results' ? 'View result' : 'View match'))}</span></span>
     </button>`;
   }).join('');
   gameSearchGrid.querySelectorAll('.game-search-card').forEach(card => card.addEventListener('click', () => {
     const match = games.find(item => item.id === card.dataset.matchId);
-    if (match) openLiveGame(match, { play: match.watchable, trigger: card });
+    if (match) openLiveGame(match, { trigger: card });
   }));
   if (focused) [...gameSearchGrid.children].find(card => card.dataset.matchId === focused)?.focus({ preventScroll: true });
 }

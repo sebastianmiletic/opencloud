@@ -523,7 +523,7 @@ fn open_external(url: String) -> Result<(), String> {
                 })
             });
     let sports_guide = matches!(url.as_str(),
-        "https://www.nba.com/league-pass-purchase" | "https://www.wnba.com/leaguepass"
+        "https://www.nba.com/games" | "https://www.wnba.com/leaguepass"
         | "https://www.nfl.com/ways-to-watch/" | "https://www.nfl.com/international/ways-to-watch/australia"
         | "https://www.nhl.com/info/how-to-watch-and-stream-nhl-games" | "https://www.mlb.com/live-stream-games");
     let permitted = parsed.scheme() == "https"
