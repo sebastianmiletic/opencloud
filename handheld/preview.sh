@@ -13,7 +13,7 @@ trap cleanup EXIT
 trap 'exit 130' INT TERM
 cc -O2 -std=c11 $(sdl2-config --cflags) opencloud.c playback.c $(sdl2-config --libs) -lm -o "$scratch/opencloud"
 mkfifo "$scratch/controls"
-ln -s "$PWD/vendor/Inter.ttf" "$scratch/Inter.ttf"
+ln -s "$PWD/vendor/Inter.ttf" "$PWD/vendor/Inter-Bold.ttf" "$scratch/"
 export OPENCLOUD_FRAME="$scratch/frame.bmp" OPENCLOUD_CONTROLS="$scratch/controls"
 export OPENCLOUD_API=http://127.0.0.1:1446 OPENCLOUD_STATE="$scratch/preview-state"
 node preview/server.mjs "$OPENCLOUD_FRAME" "$OPENCLOUD_CONTROLS" &

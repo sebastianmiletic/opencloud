@@ -6,6 +6,7 @@ import { sportsUpstream } from '../js/sports-data.js';
 import { createStandingsHandler } from '../js/sports-standings-server.js';
 import { createSportsBroadcasts } from './sports-broadcasts.mjs';
 import { createHandheld } from './handheld.mjs';
+import { createHandheldAccount } from './handheld-account.mjs';
 import { sportsContentUpstream, standingsUpstream } from '../js/sports-standings.js';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
@@ -50,7 +51,7 @@ export function createWebServer({ env = process.env, root = path.join(project, '
   const cache = new Map();
   const standings = createStandingsHandler({ fetchImpl });
   const broadcasts = createSportsBroadcasts(env, fetchImpl);
-  const handheld = createHandheld({ env, broadcasts, fetchImpl, async request(route) {
+  async function handheldRequest(route) {
     const url = new URL(route, 'http://localhost');
     const kind = url.searchParams.get('kind');
     const espn = url.pathname === '/api/standings' ? standingsUpstream(url.searchParams.get('league'))
@@ -65,7 +66,10 @@ export function createWebServer({ env = process.env, root = path.join(project, '
     const body = await response.text();
     if (body.length > 4 * 1024 * 1024) throw new Error('Oversized handheld response');
     return JSON.parse(body);
-  } });
+  }
+  const handheld = createHandheld({ env, broadcasts, fetchImpl, request: handheldRequest });
+  const handheldAccount = createHandheldAccount({ env, fetchImpl, request: handheldRequest });
+  let accountRequests = 0;
   let inFlight = 0;
   return http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -76,9 +80,36 @@ export function createWebServer({ env = process.env, root = path.join(project, '
       res.end(req.method === 'HEAD' ? undefined : body);
     };
     try {
-      if (!['GET', 'HEAD'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return send(405, '{}'); }
       if ((req.url || '').length > 4096) return send(414, '{}');
       const url = new URL(req.url, 'http://localhost');
+      if (url.pathname === '/api/handheld/account' && req.method === 'POST') {
+        if (!String(req.headers['content-type']).startsWith('application/x-www-form-urlencoded')) return send(415, '{}');
+        if (accountRequests >= 12) return send(429, 'error\tAccount service is busy.\n', 'text/plain; charset=utf-8');
+        accountRequests++;
+        try {
+          let size = 0;
+          const chunks = [];
+          for await (const chunk of req.iterator({ destroyOnReturn: false })) {
+            size += chunk.length;
+            if (size > 12_000) return send(413, '{}');
+            chunks.push(chunk);
+          }
+          const result = await handheldAccount(new URLSearchParams(Buffer.concat(chunks).toString('utf8')));
+          return send(200, result, 'text/plain; charset=utf-8');
+        } catch { return send(200, 'error\tAccount service unavailable. Try again.\n', 'text/plain; charset=utf-8'); }
+        finally { accountRequests--; }
+      }
+      if (!['GET', 'HEAD'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return send(405, '{}'); }
+      if (url.pathname === '/handheld/sign-in' || url.pathname === '/handheld/sign-in.js') {
+        const script = url.pathname.endsWith('.js');
+        if (!script) {
+          const authOrigin = env.SUPABASE_URL ? new URL(env.SUPABASE_URL).origin : "'none'";
+          res.setHeader('Content-Security-Policy', `default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self' ${authOrigin}; form-action 'none'; frame-ancestors 'none'`);
+          res.setHeader('Referrer-Policy', 'no-referrer');
+        }
+        const source = await readFile(new URL(script ? './handheld-sign-in.js' : './handheld-sign-in.html', import.meta.url));
+        return send(200, source, script ? 'application/javascript; charset=utf-8' : 'text/html; charset=utf-8');
+      }
       if (url.pathname === '/api/handheld') {
         if (inFlight >= 24) return send(429, 'Busy. Try again.', 'text/plain; charset=utf-8');
         inFlight++;

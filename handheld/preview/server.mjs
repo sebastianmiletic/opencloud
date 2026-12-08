@@ -36,6 +36,17 @@ createServer(async (req, res) => {
       const data = await handheld(url.searchParams);
       return send(data === null ? 404 : 200, 'text/plain; charset=utf-8', data ?? '');
     }
+    if (req.method === 'POST' && url.pathname === '/api/handheld/account') {
+      let body = '';
+      for await (const chunk of req) {
+        body += chunk;
+        if (body.length > 12000) return send(413, 'text/plain', '');
+      }
+      const response = await fetch(origin + url.pathname, { method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body,
+        signal: AbortSignal.timeout(24000) });
+      return send(response.status, 'text/plain; charset=utf-8', await response.text());
+    }
     if (req.method === 'GET' && url.pathname === '/frame') {
       const meta = await stat(frame);
       const tag = '"' + meta.mtimeMs + '"';

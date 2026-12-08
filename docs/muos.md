@@ -7,7 +7,7 @@ the handheld build. The handheld app runs without a browser.
 ## Install on the RG35XX Pro
 
 1. Download `OpenCloud-muOS.muxapp` from the
-   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.0).
+   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.1).
 2. Copy the archive into the SD card's `ARCHIVE` directory. Eject the card safely.
 3. In muOS, open **Applications → Archive Manager**, select the archive, and
    confirm installation. Return to **Applications** and open **OpenCloud**.
@@ -21,14 +21,24 @@ Use the D-pad or either stick to move, **A** to select, **B** to go back,
 keyboard. In the player, **A** pauses or resumes, **B** closes the player, and
 left/right seek through videos on demand.
 
+## Link your OpenCloud account
+
+On the handheld, open **Saved → Sign in**. On a phone or laptop, open
+[OpenCloud handheld sign-in](https://opencloud-web.onrender.com/handheld/sign-in),
+enter the code from the handheld, and sign in. The code expires after five
+minutes. **Saved** then shows **Continue Watching** and **My Collection**.
+Select an entry from Continue Watching to open its saved movie or exact
+episode. That action requires a compatible stream on the handheld. When
+connected, exiting video playback saves its checkpoint to your account.
+
 ## Playback and coverage
 
-Movies and series browse the existing OpenCloud catalog, including episode and
+Find movies and series from Home or Search. Series still support episode and
 season selection. The native player handles direct media and HLS. Movie and
 episode playback uses the configured OpenCloud download catalog with sources at
-480p or below. Website-only embedded players, sign-in, desktop settings, and
-cross-device sync are outside this build. Saved titles and resume positions
-are local to the handheld.
+480p or below. Website-only embedded players and desktop settings are outside
+this build. Without an account, saved titles and resume positions are local to
+the handheld.
 
 Sports shows soccer and NBA, WNBA, NFL, NHL and MLB scores, standings and
 available ESPN clips. Press **X** on Sports to switch views. The Football

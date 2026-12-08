@@ -34,3 +34,51 @@ test('handheld playback requires exact episode coordinates and selects a 480p-or
   assert.equal(await get(new URLSearchParams(episode)), null);
   assert.equal(await get(new URLSearchParams({ ...episode, episode: '3' })), 'https://video.example.test/sd.mp4\tvod\n');
 });
+
+test('handheld pairing protects account data and is redeemed once for the exact device', async () => {
+  const { createHandheldAccount } = await import('../web/handheld-account.mjs');
+  const env = { SUPABASE_URL: 'https://auth.example.test', SUPABASE_ANON_KEY: 'public-test-key' };
+  let now = 3000;
+  const records = {
+    collections: [{ tmdb_id: 15, media_type: 'movie', title: 'Saved film' }],
+    watch_progress: [{ tmdb_id: 42, media_type: 'tv', season: 1, episode: 2,
+      episode_progress: { s1e2: { playbackSeconds: 2400, durationSeconds: 2400, completed: true,
+        updated_at: '2026-12-08T10:00:00Z' } } }]
+  };
+  const account = createHandheldAccount({ env, now: () => now,
+    request: async path => {
+      assert.equal(path, '/api/tmdb/tv/42');
+      return { name: 'Example series', seasons: [{ season_number: 1, episode_count: 4 }] };
+    },
+    makeClient: () => ({
+      auth: { refreshSession: async ({ refresh_token }) => {
+        assert.match(refresh_token, /^testrefresh/);
+        return { data: { session: { refresh_token: 'testrefresh-rotated' }, user: { id: 'user-a', email: 'user@example.test' } } };
+      } },
+      rpc: async name => { assert.equal(name, 'get_my_access'); return { data: { state: 'active' } }; },
+      from: table => {
+        const query = {
+          select: () => query, order: () => query,
+          eq(key, value) { assert.equal(key, 'user_id'); assert.equal(value, 'user-a'); return query; },
+          range: () => Promise.resolve({ data: records[table] }),
+          limit: () => Promise.resolve({ data: records[table] })
+        };
+        return query;
+      }
+    })
+  });
+  const send = data => account(new URLSearchParams(data));
+  const [, code, key] = (await send({ action: 'start' })).trim().split('\t');
+  assert.match(code, /^[A-F0-9]{8}$/);
+  assert.equal(await send({ action: 'check', code, key: 'wrong' }), 'expired\n');
+  assert.equal(await send({ action: 'check', code, key }), 'pending\n');
+  assert.equal(await send({ action: 'link', code, refresh: 'testrefresh-initial' }), 'ok\n');
+  assert.equal(await send({ action: 'check', code, key }), 'linked\tuser@example.test\ttestrefresh-rotated\n');
+  assert.equal(await send({ action: 'check', code, key }), 'expired\n');
+  const library = await send({ action: 'library', refresh: 'testrefresh-rotated' });
+  assert.match(library, /resume\t42\tExample series\tS1 E3\t\t\ttv\/1\/3\/0/);
+  assert.match(library, /saved\t15\tSaved film/);
+  const [, otherCode, otherKey] = (await send({ action: 'start' })).trim().split('\t');
+  now += 301000;
+  assert.equal(await send({ action: 'check', code: otherCode, key: otherKey }), 'expired\n');
+});

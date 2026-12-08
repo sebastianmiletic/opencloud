@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Link OpenCloud handheld</title>
+<style>
+:root{color-scheme:dark;background:#0c1019;color:#f4f6fb;font-family:system-ui,sans-serif}body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:22px;box-sizing:border-box}main{width:min(100%,370px)}strong{font-size:24px}h1{font-size:30px;letter-spacing:-.035em;margin:20px 0 8px}p{color:#aebbd1;line-height:1.5}form{display:grid;gap:14px;margin-top:25px}label{display:grid;gap:6px;font-size:14px}input,button{box-sizing:border-box;width:100%;border-radius:12px;border:1px solid #3a465e;background:#192234;color:#f4f6fb;padding:12px 14px;font:inherit}button{margin-top:6px;background:#e6edfb;color:#141e30;font-weight:700;cursor:pointer}button:disabled{opacity:.55}input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #adc6f5;outline-offset:3px}a{color:#c5d8fa}#result{min-height:24px}#code{text-transform:uppercase;letter-spacing:.14em}
+</style>
+<script src="/env.js" defer></script>
+<script src="/handheld/sign-in.js" defer></script>
+</head>
+<body><main>
+<strong>OpenCloud</strong>
+<h1>Link your handheld</h1>
+<p>Enter the code shown on your handheld and sign in to your OpenCloud account.</p>
+<form id="pair" method="post">
+<label>Handheld code <input id="code" required maxlength="8" minlength="8" pattern="[0-9a-fA-F]{8}" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+<label>Email <input id="email" type="email" required autocomplete="username"></label>
+<label>Password <input id="password" type="password" required autocomplete="current-password"></label>
+<button type="submit">Sign in and link</button>
+</form>
+<p id="result" role="status" aria-live="polite"></p>
+<a href="/">Back to OpenCloud</a>
+</main></body></html>

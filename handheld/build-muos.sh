@@ -13,7 +13,7 @@ target="$scratch/OpenCloud"
 "$ZIG" cc -target aarch64-linux-gnu.2.38 -mcpu=cortex_a53 -O2 -s -std=c11 \
     -I "$MUOS_SDL_HEADERS" opencloud.c playback.c "$MUOS_SDL_LIBRARY" -lc -lm -o "$target/opencloud"
 cp mux_launch.sh "$target/"
-cp vendor/Inter.ttf vendor/Inter-OFL.txt "$target/"
+cp vendor/Inter.ttf vendor/Inter-Bold.ttf vendor/Inter-OFL.txt "$target/"
 if [ -z "${OPENCLOUD_ARM_FFMPEG:-}" ]; then
     # Pin the ARM64 static build by hash. Keep the upstream license with it.
     ffmpeg_base=https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0
