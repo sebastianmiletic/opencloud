@@ -8,6 +8,8 @@
 
 OpenCloud brings movie and TV discovery, a personal collection, playback progress, and live sports together in one app. Use it on the web, sideload it on Fire TV, or download the Tauri desktop app for macOS, Windows, or Linux.
 
+On Anbernic RG35XX Pro, try the native **muOS handheld preview**. [Download the muOS app and follow the setup guide](docs/muos.md).
+
 ## What’s in OpenCloud
 
 - **Home** brings featured titles, your most-watched unfinished series, and a movie you can resume into one carousel. Continue Watching shows the season and episode and restores your saved position.

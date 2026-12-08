@@ -43,7 +43,7 @@ export function getMovieDownloadSources(id) {
   };
 }
 
-export async function lookupMovieDownloadSources(baseURL, movieId, { signal, season, episode } = {}) {
+export async function lookupMovieDownloadSources(baseURL, movieId, { signal, season, episode, fetchImpl = fetch } = {}) {
   if (!baseURL || !Number.isSafeInteger(movieId) || movieId < 1) return null;
   const base = directMovieURL(baseURL);
   const series = Number.isSafeInteger(season) && Number.isSafeInteger(episode) && season > 0 && episode > 0;
@@ -51,7 +51,7 @@ export async function lookupMovieDownloadSources(baseURL, movieId, { signal, sea
   base.pathname = `${base.pathname.replace(/\/$/, '')}/${route}`;
   base.search = '';
   base.hash = '';
-  const response = await fetch(base, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
+  const response = await fetchImpl(base, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' });
   if (response.status === 404 || response.status === 204) return null;
   if (!response.ok) throw new Error('Movie download catalog unavailable');
   const entry = await response.json();

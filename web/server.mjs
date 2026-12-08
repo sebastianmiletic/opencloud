@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { sportsUpstream } from '../js/sports-data.js';
 import { createStandingsHandler } from '../js/sports-standings-server.js';
 import { createSportsBroadcasts } from './sports-broadcasts.mjs';
+import { createHandheld } from './handheld.mjs';
+import { sportsContentUpstream, standingsUpstream } from '../js/sports-standings.js';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
 const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
@@ -48,6 +50,22 @@ export function createWebServer({ env = process.env, root = path.join(project, '
   const cache = new Map();
   const standings = createStandingsHandler({ fetchImpl });
   const broadcasts = createSportsBroadcasts(env, fetchImpl);
+  const handheld = createHandheld({ env, broadcasts, fetchImpl, async request(route) {
+    const url = new URL(route, 'http://localhost');
+    const kind = url.searchParams.get('kind');
+    const espn = url.pathname === '/api/standings' ? standingsUpstream(url.searchParams.get('league'))
+      : url.pathname === '/api/sports-content'
+        ? sportsContentUpstream(kind, url.searchParams.get(kind === 'highlight-clip' ? 'id' : 'league')) : null;
+    const upstream = espn ? { url: espn, headers: { Accept: 'application/json' } } : upstreamFor(url, env);
+    if (!upstream) throw new Error('Invalid handheld request');
+    const response = await fetchImpl(upstream.url, {
+      headers: upstream.headers, redirect: 'error', signal: AbortSignal.timeout(8000)
+    });
+    if (!response.ok) throw new Error('Handheld catalog unavailable');
+    const body = await response.text();
+    if (body.length > 4 * 1024 * 1024) throw new Error('Oversized handheld response');
+    return JSON.parse(body);
+  } });
   let inFlight = 0;
   return http.createServer(async (req, res) => {
     res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -61,6 +79,14 @@ export function createWebServer({ env = process.env, root = path.join(project, '
       if (!['GET', 'HEAD'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return send(405, '{}'); }
       if ((req.url || '').length > 4096) return send(414, '{}');
       const url = new URL(req.url, 'http://localhost');
+      if (url.pathname === '/api/handheld') {
+        if (inFlight >= 24) return send(429, 'Busy. Try again.', 'text/plain; charset=utf-8');
+        inFlight++;
+        try {
+          const body = await handheld(url.searchParams);
+          return send(body === null ? 404 : 200, body ?? '', 'text/plain; charset=utf-8');
+        } finally { inFlight--; }
+      }
       if (['/api/standings', '/api/sports-content'].includes(url.pathname)) return await standings(req, res, url);
       if (url.pathname === '/api/sports-broadcasts') {
         const data = await broadcasts.lookup(url.searchParams);

@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OpenCloud for muOS</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#0c0f17;color:#eceff6}
+body{margin:0;padding:28px;min-height:calc(100vh - 56px);display:grid;place-items:center}
+main{width:min(100%,640px)}
+header, footer{display:flex;justify-content:space-between;align-items:center;gap:14px}
+header{margin-bottom:13px}h1{margin:0;font-size:19px}p{font-size:13px;color:#a8b4c9}
+img{width:100%;aspect-ratio:4/3;border-radius:15px;display:block;background:#121722;outline:1px solid #313a4b}
+img:focus-visible,button:focus-visible{outline:2px solid #fff;outline-offset:3px}
+footer{margin-top:12px;flex-wrap:wrap}button{border:1px solid #404a5c;background:#19202e;padding:6px 10px;border-radius:7px;cursor:pointer}
+</style>
+</head>
+<body><main>
+<header><h1>OpenCloud for muOS</h1><p>RG35XX Pro · 640 × 480</p></header>
+<img id="screen" tabindex="0" alt="Interactive native OpenCloud screen" draggable="false">
+<footer><p>Arrow keys to move · Enter to select · Esc to go back</p><button id="search">Open search</button></footer>
+</main>
+<script>
+const img = document.querySelector('#screen');
+let etag = '', frameUrl;
+async function frame() {
+  try {
+    const response = await fetch('/frame', { headers: { 'If-None-Match': etag } });
+    if (response.ok) {
+      etag = response.headers.get('ETag') || '';
+      const previous = frameUrl;
+      frameUrl = URL.createObjectURL(await response.blob());
+      img.src = frameUrl;
+      if (previous) URL.revokeObjectURL(previous);
+    }
+  } finally { setTimeout(frame, 135); }
+}
+const keys = { ArrowUp: 0, ArrowDown: 1, ArrowLeft: 2, ArrowRight: 3, Enter: 4, ' ': 4, Escape: 5, Backspace: 5, y: 6, '/': 6, x: 7, PageDown: 8, PageUp: 9 };
+const send = key => fetch('/input?key=' + encodeURIComponent(key), { method: 'POST' });
+window.addEventListener('keydown', event => {
+  if (!(event.key in keys)) return;
+  event.preventDefault();
+  void send(keys[event.key]);
+});
+document.querySelector('#search').addEventListener('click', () => void send(6));
+img.addEventListener('pointerdown', event => {
+  const bounds = img.getBoundingClientRect();
+  const x = Math.floor(640 * (event.clientX - bounds.left) / bounds.width);
+  const y = Math.floor(480 * (event.clientY - bounds.top) / bounds.height);
+  void send('click ' + x + ' ' + y);
+});
+void frame();
+</script>
+</body></html>
