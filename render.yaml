@@ -21,3 +21,7 @@ services:
         sync: false
       - key: SUPABASE_ANON_KEY
         sync: false
+      - key: MOVIE_DOWNLOAD_CATALOG_URL
+        sync: false
+      - key: HANDHELD_VIDEO_CATALOG_URL
+        sync: false

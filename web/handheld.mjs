@@ -140,7 +140,9 @@ export function createHandheld({ request, broadcasts, env = {}, fetchImpl = fetc
         });
       }
       const files = [...(source?.files || [])].filter(file => file.height <= 480).sort((a, b) => b.height - a.height);
-      return sourcesReply(files.map(file => file.url), 'vod');
+      if (files.length) return sourcesReply(files.map(file => file.url), 'vod');
+      return line('status', env.HANDHELD_VIDEO_CATALOG_URL || env.MOVIE_DOWNLOAD_CATALOG_URL
+        ? 'no-title-feed' : 'catalog-not-configured') + '\n';
     }
     return null;
   };

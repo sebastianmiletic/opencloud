@@ -751,8 +751,17 @@ static void receive(SDL_Event *event) {
     if (event->user.code==1) {
         int i=resume_index(), live=0;
         char *save=NULL;
+        char *line=strtok_r(reply->body,"\r\n",&save);
+        if (line && !strcmp(line,"status\tcatalog-not-configured")) {
+            copy(status,sizeof(status),"Video catalog isn't configured on the server.");
+            free(reply); return;
+        }
+        if (line && !strcmp(line,"status\tno-title-feed")) {
+            copy(status,sizeof(status),"No playable feed is listed for this title.");
+            free(reply); return;
+        }
         video_count=video_next=0;
-        for (char *line=strtok_r(reply->body,"\r\n",&save);line && video_count<4;line=strtok_r(NULL,"\r\n",&save)) {
+        for (;line && video_count<4;line=strtok_r(NULL,"\r\n",&save)) {
             char *tab=strchr(line,'\t');
             if (!tab) continue;
             *tab++=0;

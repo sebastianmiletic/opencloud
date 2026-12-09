@@ -38,13 +38,24 @@ Find movies and series from Home or Search. Series still support episode and
 season selection. The native player handles direct media and HLS. Movie and
 episode playback uses the configured OpenCloud download catalog with sources at
 480p or below. Website-only embedded players and desktop settings are outside
-this build. Without an account, saved titles and resume positions are local to
+this build. Plasma and Platinum are browser-based embedded players; their page
+URLs cannot be rendered by this SDL/FFmpeg app. Adding a browser engine would
+raise memory and CPU use and still would not make every provider or title
+playable. Without an account, saved titles and resume positions are local to
 the handheld.
 
-Set `HANDHELD_VIDEO_CATALOG_URL` on the OpenCloud server to use a direct
-streaming catalog for films and episodes. An HTTPS catalog can serve
-`movie/10378.json` or `tv/42/season/2/episode/3.json`. Each record identifies
-the exact title and declares its direct HTTPS variants.
+Set `HANDHELD_VIDEO_CATALOG_URL` in the Render environment for OpenCloud's
+server to use a direct streaming catalog for films and episodes. The Render
+blueprint also declares `MOVIE_DOWNLOAD_CATALOG_URL` as an optional fallback.
+An HTTPS catalog can serve `movie/10378.json` or
+`tv/42/season/2/episode/3.json`. Each record identifies the exact title and
+declares its direct HTTPS variants. The server returns a specific handheld
+message when no catalog is configured or when a title has no listed feed.
+
+The catalog must contain a licensed, directly playable source for every movie
+and episode you want to watch. OpenCloud's title database supplies artwork and
+metadata, not the video itself. Setting the catalog URL alone does not add
+video coverage.
 
 ```json
 {

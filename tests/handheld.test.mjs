@@ -103,9 +103,17 @@ test('handheld streaming catalog prefers SD and returns distinct fallbacks for t
   const action = new URLSearchParams({ action: 'play', type: 'tv', id: '42', season: '2', episode: '3' });
   assert.equal(await get(action), 'https://video.example.test/preferred.m3u8\tvod\nhttps://video.example.test/admissible.mp4\tvod\n');
   action.set('episode', '4');
-  assert.equal(await get(action), '\n');
+  assert.equal(await get(action), 'status\tno-title-feed\n');
   assert.deepEqual(requested, [
     'https://catalog.example.test/media/tv/42/season/2/episode/3.json',
     'https://catalog.example.test/media/tv/42/season/2/episode/4.json'
   ]);
+});
+
+test('handheld distinguishes an unconfigured video catalog from an unlisted title', async () => {
+  const get = createHandheld({ request: async () => ({}) });
+  const movie = new URLSearchParams({ action: 'play', type: 'movie', id: '603' });
+  const episode = new URLSearchParams({ action: 'play', type: 'tv', id: '1399', season: '1', episode: '1' });
+  assert.equal(await get(movie), 'status\tcatalog-not-configured\n');
+  assert.equal(await get(episode), 'status\tcatalog-not-configured\n');
 });
