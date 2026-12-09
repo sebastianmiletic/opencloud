@@ -1,7 +1,7 @@
 # OpenCloud for muOS
 
 OpenCloud Handheld is an experimental native SDL2 app for the Anbernic RG35XX Pro
-running MustardOS. The browser preview displays the same 640 × 480 renderer as
+running muOS or its MustardOS 2606.0 Andromeda build. The browser preview displays the same 640 × 480 renderer as
 the handheld build. The handheld app runs without a browser.
 
 ## Install on the RG35XX Pro
@@ -35,14 +35,20 @@ Press **R1** in Continue Watching to refresh the account.
 ## Playback and coverage
 
 Find movies and series from Home or Search. Series still support episode and
-season selection. The native player handles direct media and HLS. Movie and
-episode playback uses the configured OpenCloud download catalog with sources at
-480p or below. Website-only embedded players and desktop settings are outside
-this build. Plasma and Platinum are browser-based embedded players; their page
-URLs cannot be rendered by this SDL/FFmpeg app. Adding a browser engine would
-raise memory and CPU use and still would not make every provider or title
-playable. Without an account, saved titles and resume positions are local to
-the handheld.
+season selection. The native player accepts local MP4, MKV, WebM and MOV files,
+plus direct media-file URLs and directly playable HLS URLs. FFmpeg must support
+the stream's codecs; container names alone do not guarantee playback. Catalog
+video sources are limited to 480p or below and the decoded display surface is
+640 × 360. These are practical limits, not a promise that every source will
+play smoothly.
+
+Plasma and Platinum embed provider pages in a browser. Their iframe/page URLs
+are not media URLs the SDL/FFmpeg player can play. This build has no browser
+engine. A browser engine has not been benchmarked on the RG35XX Pro, so there is
+no evidence here that it would meet the device's memory and playback needs; it
+is not included. Use only directly playable media URLs you are authorized to
+access. Without an account, saved titles and resume positions are local to the
+handheld.
 
 Set `HANDHELD_VIDEO_CATALOG_URL` in the Render environment for OpenCloud's
 server to use a direct streaming catalog for films and episodes. The Render
@@ -81,7 +87,11 @@ OpenCloud's existing stream lookup. The other leagues use the sports broadcast
 catalog when a matching game feed is available. Score-only events remain
 score-only. Limit feeds on the handheld to compatible SD versions where possible.
 
-The 100–200 MB playback budget is a target for the app and decoder combined.
+The 100–200 MB playback budget is a target for the app and decoder combined,
+not a measured result for this release. The connected handheld reported
+MustardOS 2606.0 Andromeda (`db2a3bd0`), ARM64, and 973 MiB total memory; no
+OpenCloud playback session or browser-engine benchmark was run during that
+connection.
 Playback uses a 640 × 360 video surface, capped decoder threads, and bounded
 audio and video buffers. The player uses the audio clock to schedule frames
 and rebuilds its buffer after a stall. The playback log records late frames,
