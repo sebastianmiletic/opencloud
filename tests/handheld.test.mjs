@@ -82,3 +82,30 @@ test('handheld pairing protects account data and is redeemed once for the exact 
   now += 301000;
   assert.equal(await send({ action: 'check', code: otherCode, key: otherKey }), 'expired\n');
 });
+
+test('handheld streaming catalog prefers SD and returns distinct fallbacks for the exact episode', async () => {
+  const requested = [];
+  const get = createHandheld({
+    env: { HANDHELD_VIDEO_CATALOG_URL: 'https://catalog.example.test/media/' },
+    fetchImpl: async (url, options) => {
+      requested.push(url.href);
+      assert.equal(options.redirect, 'error');
+      return Response.json({ type: 'tv', tmdbId: 42, season: 2, episode: 3, sources: [
+        { height: 480, url: 'https://video.example.test/admissible.mp4' },
+        { height: 360, url: 'https://video.example.test/preferred.m3u8' },
+        { height: 360, url: 'https://video.example.test/preferred.m3u8' },
+        { height: 720, url: 'https://video.example.test/oversized.mp4' },
+        { height: 360, url: 'https://video.example.test/embed.html' },
+        { height: 360, url: 'http://video.example.test/insecure.mp4' }
+      ] });
+    }
+  });
+  const action = new URLSearchParams({ action: 'play', type: 'tv', id: '42', season: '2', episode: '3' });
+  assert.equal(await get(action), 'https://video.example.test/preferred.m3u8\tvod\nhttps://video.example.test/admissible.mp4\tvod\n');
+  action.set('episode', '4');
+  assert.equal(await get(action), '\n');
+  assert.deepEqual(requested, [
+    'https://catalog.example.test/media/tv/42/season/2/episode/3.json',
+    'https://catalog.example.test/media/tv/42/season/2/episode/4.json'
+  ]);
+});

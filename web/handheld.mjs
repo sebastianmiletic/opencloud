@@ -3,6 +3,7 @@ import { authorizeSportsStream, camelData, filterSportsMatches, isMainFootballMa
 import { highlightVideoSource, readHighlights, readScoreboard } from '../js/sports-catalog.js';
 import { getStandingsLeague, readStandings } from '../js/sports-standings.js';
 import { isBroadcastLeague } from '../js/sports-broadcasts.js';
+import { directMovieURL, videoFileType } from '../js/download-storage.js';
 
 const numeric = value => /^\d{1,9}$/.test(value || '') && Number(value) > 0;
 const art = (path, size) => /^\/[a-zA-Z0-9_.-]+\.jpg$/.test(path || '') ? 'https://image.tmdb.org/t/p/' + size + path : '';
@@ -14,6 +15,37 @@ const titleRow = (item, group) => line(item.media_type === 'tv' || group === 'tv
   art(item.poster_path, 'w185'), art(item.backdrop_path, 'w780'), Number(item.vote_average || 0).toFixed(1));
 const list = rows => rows.slice(0, 24).join('\n') + '\n';
 const openFilm = 'https://test-streams.mux.dev/x36xhzz/url_6/193039199_mp4_h264_aac_hq_7.m3u8';
+const sourcesReply = (urls, mode) => list([...new Set(urls.filter(Boolean))].slice(0, 4).map(url => line(url, mode)));
+
+async function nativeVideos(catalog, target, fetchImpl) {
+  if (!catalog) return [];
+  try {
+    const url = directMovieURL(catalog);
+    const { type, id, season, episode } = target;
+    const suffix = type === 'tv' ? `tv/${id}/season/${season}/episode/${episode}.json` : `movie/${id}.json`;
+    url.pathname = url.pathname.replace(/\/$/, '') + '/' + suffix;
+    url.search = ''; url.hash = '';
+    const reply = await fetchImpl(url, {
+      redirect: 'error', signal: AbortSignal.timeout(5500), headers: { Accept: 'application/json' }
+    });
+    if (!reply.ok || Number(reply.headers.get('content-length')) > 64_000) return [];
+    const body = await reply.text();
+    if (Buffer.byteLength(body) > 64_000) return [];
+    const entry = JSON.parse(body);
+    if (entry.tmdbId !== Number(id) || entry.type !== type || !Array.isArray(entry.sources) ||
+      (type === 'tv' && (entry.season !== Number(season) || entry.episode !== Number(episode)))) return [];
+    return entry.sources.slice(0, 12).flatMap(source => {
+      if (!Number.isInteger(source?.height) || source.height < 1 || source.height > 480) return [];
+      try {
+        const media = directMovieURL(source.url);
+        if (media.hash || media.href.length >= 4096 ||
+          !(/\.m3u8$/i.test(media.pathname) || videoFileType(media.pathname))) return [];
+        return [{ url: media.href, height: source.height }];
+      } catch { return []; }
+    }).sort((a, b) => Number(b.height <= 360) - Number(a.height <= 360) || b.height - a.height)
+      .map(source => source.url);
+  } catch { return []; }
+}
 
 export function createHandheld({ request, broadcasts, env = {}, fetchImpl = fetch }) {
   return async function handheld(params) {
@@ -84,19 +116,22 @@ export function createHandheld({ request, broadcasts, env = {}, fetchImpl = fetc
       if (type === 'sport') {
         if (league === 'soccer' && id) {
           const data = camelData(await request(camel('streams', { matchId: id })));
-          const sources = sportsStreams(data);
-          // Prefer an SD feed on the handheld when the provider supplies one.
-          const source = sources.find(item => sportsStreamName(item.url).startsWith('sd-')) || sources[0];
-          if (!source) return '\n';
-          const token = camelData(await request(camel('token', { streamName: sportsStreamName(source.url) })));
-          return line(await authorizeSportsStream(source.url, token), 'live') + '\n';
+          const sources = sportsStreams(data).sort((a, b) =>
+            Number(sportsStreamName(b.url).startsWith('sd-')) - Number(sportsStreamName(a.url).startsWith('sd-')));
+          const feeds = await Promise.allSettled(sources.slice(0, 3).map(async source => {
+            const token = camelData(await request(camel('token', { streamName: sportsStreamName(source.url) })));
+            return authorizeSportsStream(source.url, token);
+          }));
+          return sourcesReply(feeds.filter(result => result.status === 'fulfilled').map(result => result.value), 'live');
         }
         if (!isBroadcastLeague(league)) return null;
         const result = await broadcasts.lookup(new URLSearchParams({ league, event: id || '' }));
-        return result?.sources?.[0] ? line(result.sources[0].url, 'live') + '\n' : '\n';
+        return sourcesReply((result?.sources || []).map(source => source.url), 'live');
       }
       if (!['movie', 'tv'].includes(type) || !numeric(id) || (type === 'tv' && (!numeric(season) || !numeric(episode)))) return null;
       if (type === 'movie' && id === '10378') return line(openFilm, 'vod') + '\n';
+      const direct = await nativeVideos(env.HANDHELD_VIDEO_CATALOG_URL, { type, id, season, episode }, fetchImpl);
+      if (direct.length) return sourcesReply(direct, 'vod');
       let source = type === 'movie' ? getMovieDownloadSources(Number(id)) : null;
       if (!source && env.MOVIE_DOWNLOAD_CATALOG_URL) {
         source = await lookupMovieDownloadSources(env.MOVIE_DOWNLOAD_CATALOG_URL, Number(id), {
@@ -105,7 +140,7 @@ export function createHandheld({ request, broadcasts, env = {}, fetchImpl = fetc
         });
       }
       const files = [...(source?.files || [])].filter(file => file.height <= 480).sort((a, b) => b.height - a.height);
-      return files.length ? line(files[0].url, 'vod') + '\n' : '\n';
+      return sourcesReply(files.map(file => file.url), 'vod');
     }
     return null;
   };

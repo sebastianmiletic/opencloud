@@ -10,8 +10,15 @@ scratch=$(mktemp -d)
 trap 'find "$scratch" -depth -delete' EXIT
 mkdir -p "$scratch/OpenCloud"
 target="$scratch/OpenCloud"
-"$ZIG" cc -target aarch64-linux-gnu.2.38 -mcpu=cortex_a53 -O2 -s -std=c11 \
-    -I "$MUOS_SDL_HEADERS" opencloud.c playback.c "$MUOS_SDL_LIBRARY" -lc -lm -o "$target/opencloud"
+set --
+if [ -n "${MUOS_PIPEWIRE_INCLUDE:-}" ] || [ -n "${MUOS_PIPEWIRE_LIBRARY:-}" ]; then
+    : "${MUOS_PIPEWIRE_INCLUDE:?Set MUOS_PIPEWIRE_INCLUDE to the root of the PipeWire and SPA headers}"
+    : "${MUOS_PIPEWIRE_LIBRARY:?Set MUOS_PIPEWIRE_LIBRARY to muOS libpipewire-0.3.so.0}"
+    set -- -DOPENCLOUD_PIPEWIRE -I "$MUOS_PIPEWIRE_INCLUDE/pipewire-0.3" \
+        -I "$MUOS_PIPEWIRE_INCLUDE/spa-0.2" "$MUOS_PIPEWIRE_LIBRARY" -Wl,--allow-shlib-undefined
+fi
+"$ZIG" cc -target aarch64-linux-gnu.2.38 -mcpu=cortex_a53 -O2 -s -std=gnu11 \
+    -I "$MUOS_SDL_HEADERS" opencloud.c playback.c audio-output.c "$MUOS_SDL_LIBRARY" "$@" -lc -lm -o "$target/opencloud"
 cp mux_launch.sh "$target/"
 cp vendor/Inter.ttf vendor/Inter-Bold.ttf vendor/Inter-OFL.txt "$target/"
 chmod +x "$target/mux_launch.sh" "$target/opencloud"

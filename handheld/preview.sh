@@ -11,7 +11,7 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 130' INT TERM
-cc -O2 -std=c11 $(sdl2-config --cflags) opencloud.c playback.c $(sdl2-config --libs) -lm -o "$scratch/opencloud"
+cc -O2 -std=c11 $(sdl2-config --cflags) opencloud.c playback.c audio-output.c $(sdl2-config --libs) -lm -o "$scratch/opencloud"
 mkfifo "$scratch/controls"
 ln -s "$PWD/vendor/Inter.ttf" "$PWD/vendor/Inter-Bold.ttf" "$scratch/"
 export OPENCLOUD_FRAME="$scratch/frame.bmp" OPENCLOUD_CONTROLS="$scratch/controls"

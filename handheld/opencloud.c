@@ -61,6 +61,8 @@ static int keyboard, keypos, loading, dirty=1, done, season, result_top, playing
 static Uint64 control_until, last_press, poll_after;
 static int held=-1;
 static char status[130], overview[512], query[73], media_key[80];
+static char video_sources[4][4096];
+static int video_count, video_next;
 static const char *api, *frame_file, *state_file;
 static FILE *controls;
 static SDL_Rect hit[40];
@@ -379,7 +381,7 @@ static int resume_index(void) {
 }
 static void stop_video(int complete) {
     if (playing && player.child && !player.live && player.frames && media_key[0]) {
-        int seconds=player.resume+player.frames/VIDEO_FPS;
+        int seconds=player_position(&player);
         if (signed_in && strncmp(media_key,"local:",6)) {
             char id[32], args[180]; int s=0,e=0;
             int tv=sscanf(media_key,"tv:%31[0-9]:%d:%d",id,&s,&e)==3;
@@ -446,6 +448,7 @@ static void search(void) {
 }
 static void watch(Item item) {
     chosen=item;
+    video_count=video_next=0;
     resume_override=0;
     char args[220];
     if (!strcmp(item.kind,"resume")) {
@@ -482,6 +485,15 @@ static void watch(Item item) {
         snprintf(media_key,sizeof(media_key),"movie:%s",item.id);
     }
     request(args,1);
+}
+static int start_next_feed(int live,int resume) {
+    while (video_next<video_count) {
+        if (player_start(&player,renderer,video_sources[video_next++],live,resume)) {
+            playing=1; control_until=SDL_GetTicks64()+4500;
+            return 1;
+        }
+    }
+    return 0;
 }
 static void details(Item item) {
     memcpy(catalog,rows,(size_t)count*sizeof(*rows)); catalog_count=count;
@@ -576,7 +588,7 @@ static void handle(int command) {
         if (command==BACK) stop_video(0);
         else if (command==OK) player_pause(&player);
         else if (!player.live && (command==LEFT || command==RIGHT)) {
-            int seek=max(0,player.resume+player.frames/VIDEO_FPS+(command==LEFT ? -10 : 10));
+            int seek=max(0,player_position(&player)+(command==LEFT ? -10 : 10));
             if (!player_start(&player,renderer,player.url,0,seek)) { playing=0; copy(status,sizeof(status),"Could not seek in this video."); }
         }
         return;
@@ -737,18 +749,23 @@ static void receive(SDL_Event *event) {
     }
     if (!reply->body[0]) { copy(status,sizeof(status),"Connection failed. Check Wi-Fi and try again."); free(reply); return; }
     if (event->user.code==1) {
-        char *tab=strchr(reply->body,'\t');
-        if (!tab) copy(status,sizeof(status),"No direct video feed is available on muOS for this title.");
-        else {
+        int i=resume_index(), live=0;
+        char *save=NULL;
+        video_count=video_next=0;
+        for (char *line=strtok_r(reply->body,"\r\n",&save);line && video_count<4;line=strtok_r(NULL,"\r\n",&save)) {
+            char *tab=strchr(line,'\t');
+            if (!tab) continue;
             *tab++=0;
-            int i=resume_index(), live=!strncmp(tab,"live",4);
-            if (strncmp(reply->body,"https://",8) && !(frame_file && !strncmp(reply->body,"http://127.0.0.1:",17))) {
-                copy(status,sizeof(status),"This stream address is unsupported.");
-            } else if (player_start(&player,renderer,reply->body,live,
-                signed_in ? resume_override : i>=0 ? history[i].position : resume_override)) {
-                playing=1; control_until=SDL_GetTicks64()+4500;
-            } else copy(status,sizeof(status),"FFmpeg could not start. Check the playback runtime.");
+            if (strlen(line)>=sizeof(video_sources[0]) ||
+                (strncmp(line,"https://",8) && !(frame_file && !strncmp(line,"http://127.0.0.1:",17)))) continue;
+            int is_live=!strcmp(tab,"live");
+            if (video_count && live!=is_live) continue;
+            live=is_live;
+            copy(video_sources[video_count++],sizeof(video_sources[0]),line);
         }
+        if (!video_count) copy(status,sizeof(status),"No direct video feed is available on muOS for this title.");
+        else if (!start_next_feed(live,signed_in ? resume_override : i>=0 ? history[i].position : resume_override))
+            copy(status,sizeof(status),"FFmpeg could not start. Check the playback runtime.");
         free(reply); return;
     }
     count=0; top=home_index=0;
@@ -811,11 +828,12 @@ static void draw(void) {
     fill(rect(0,0,WIDTH,HEIGHT),12,15,23,255);
     if (playing) {
         if (player.frames) SDL_RenderCopy(renderer,player.texture,NULL,&(SDL_Rect){0,60,640,360});
-        if (!player.frames) text(2,"Connecting to video…",26,209,580,232);
+        if (!player.frames) text(2,"Starting video...",26,209,580,232);
+        else if (player.buffering && !player.paused) text(2,"Buffering...",26,428,580,232);
         else if (SDL_GetTicks64()<control_until || player.paused) {
             fill(rect(0,372,640,108),9,13,21,238);
             text(2,chosen.title,25,384,590,255);
-            char clock[100]; int secs=player.resume+player.frames/VIDEO_FPS;
+            char clock[100]; int secs=player_position(&player);
             snprintf(clock,sizeof(clock),"%s   %s",player.live ? "LIVE" : "",player.paused ? "Paused" : "Playing");
             if (!player.live) snprintf(clock,sizeof(clock),"%02d:%02d   %s",secs/60,secs%60,player.paused ? "Paused" : "Playing");
             text(0,clock,25,420,580,201);
@@ -1057,9 +1075,12 @@ int main(void) {
                 int decoded=player.frames;
                 int eof=result==-2;
                 fprintf(stderr,"Decoded %d frames\n",decoded);
-                stop_video(eof && decoded);
-                copy(status,sizeof(status),decoded && eof ? "Playback ended." : "Stream disconnected. Press A to retry.");
-                if (attempted_preview) done=1;
+                if (!eof && video_next<video_count && start_next_feed(player.live,player_position(&player))) dirty=1;
+                else {
+                    stop_video(eof && decoded);
+                    copy(status,sizeof(status),decoded && eof ? "Playback ended." : "Stream disconnected. Press A to retry.");
+                    if (attempted_preview) done=1;
+                }
             }
         }
         if (dirty) display();

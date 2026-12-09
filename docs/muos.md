@@ -7,7 +7,7 @@ the handheld build. The handheld app runs without a browser.
 ## Install on the RG35XX Pro
 
 1. Download `OpenCloud-muOS.muxapp` from the
-   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.2).
+   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.3).
 2. Copy the archive into the SD card's `ARCHIVE` directory. Eject the card safely.
 3. In muOS, open **Applications → Archive Manager**, select the archive, and
    confirm installation. Return to **Applications** and open **OpenCloud**.
@@ -41,6 +41,28 @@ episode playback uses the configured OpenCloud download catalog with sources at
 this build. Without an account, saved titles and resume positions are local to
 the handheld.
 
+Set `HANDHELD_VIDEO_CATALOG_URL` on the OpenCloud server to use a direct
+streaming catalog for films and episodes. An HTTPS catalog can serve
+`movie/10378.json` or `tv/42/season/2/episode/3.json`. Each record identifies
+the exact title and declares its direct HTTPS variants.
+
+```json
+{
+  "type": "tv",
+  "tmdbId": 42,
+  "season": 2,
+  "episode": 3,
+  "sources": [
+    { "url": "https://media.example.com/series/42/2/3-360p.m3u8", "height": 360 },
+    { "url": "https://media.example.com/series/42/2/3-480p.mp4", "height": 480 }
+  ]
+}
+```
+
+Use authorized media. Prefer single-variant 360p H.264/AAC streams and supply
+separate URLs for alternatives. The handheld tries another available feed
+when one fails. Titles without a playable feed remain browsable.
+
 Sports shows soccer and NBA, WNBA, NFL, NHL and MLB scores, standings and
 available ESPN clips. Press **X** on Sports to switch views. The Football
 standings and highlights use the Premier League. Soccer uses
@@ -49,10 +71,10 @@ catalog when a matching game feed is available. Score-only events remain
 score-only. Limit feeds on the handheld to compatible SD versions where possible.
 
 The 100–200 MB playback budget is a target for the app and decoder combined.
-Playback uses a 640 × 360 video surface, capped decoder threads, and a small
-audio queue. The package is cross-compiled for ARM64 against the muOS SDL2 ABI.
-Physical playback, audio and peak resident memory still need verification on
-the RG35XX Pro.
+Playback uses a 640 × 360 video surface, capped decoder threads, and bounded
+audio and video buffers. The player uses the audio clock to schedule frames
+and rebuilds its buffer after a stall. The playback log records late frames,
+rebuffering and audio underruns.
 
 ## Preview and build
 
@@ -66,6 +88,10 @@ To make a muOS archive, point `MUOS_SDL_HEADERS` to the directory containing
 or set `ZIG` to the executable. The package uses the muOS firmware's SDL2, curl
 and FFmpeg. FFmpeg runs as a separate process and uses the firmware's DNS
 resolver.
+For the release audio path, also set `MUOS_PIPEWIRE_INCLUDE` to the directory
+with `pipewire-0.3` and `spa-0.2` headers and `MUOS_PIPEWIRE_LIBRARY` to the
+firmware's ARM64 `libpipewire-0.3.so.0`. These builds send PCM directly to
+PipeWire, with SDL audio available as a fallback.
 The bundled Inter font is licensed under the SIL Open Font License.
 
 After running on the handheld, measure the `VmRSS` fields of both
