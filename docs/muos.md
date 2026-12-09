@@ -7,7 +7,7 @@ the handheld build. The handheld app runs without a browser.
 ## Install on the RG35XX Pro
 
 1. Download `OpenCloud-muOS.muxapp` from the
-   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.1).
+   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.2).
 2. Copy the archive into the SD card's `ARCHIVE` directory. Eject the card safely.
 3. In muOS, open **Applications → Archive Manager**, select the archive, and
    confirm installation. Return to **Applications** and open **OpenCloud**.
@@ -30,6 +30,7 @@ minutes. **Saved** then shows **Continue Watching** and **My Collection**.
 Select an entry from Continue Watching to open its saved movie or exact
 episode. That action requires a compatible stream on the handheld. When
 connected, exiting video playback saves its checkpoint to your account.
+Press **R1** in Continue Watching to refresh the account.
 
 ## Playback and coverage
 
@@ -62,11 +63,9 @@ Escape, X, Y and mouse clicks are supported in the preview.
 To make a muOS archive, point `MUOS_SDL_HEADERS` to the directory containing
 `SDL.h` and `MUOS_SDL_LIBRARY` to the firmware's ARM64
 `libSDL2-2.0.so.0`. Run `handheld/build-muos.sh` with Zig 0.15 on PATH,
-or set `ZIG` to the executable. The package uses the firmware's SDL2 and curl
-and includes a pinned ARM64 FFmpeg runtime with its upstream license and
-attribution. The runtime is a separate process. The FFmpeg binary and matching
-build references are available from
-[ffmpeg-static b6.0](https://github.com/eugeneware/ffmpeg-static/releases/tag/b6.0).
+or set `ZIG` to the executable. The package uses the muOS firmware's SDL2, curl
+and FFmpeg. FFmpeg runs as a separate process and uses the firmware's DNS
+resolver.
 The bundled Inter font is licensed under the SIL Open Font License.
 
 After running on the handheld, measure the `VmRSS` fields of both

@@ -32,7 +32,7 @@ typedef struct { int epoch, slot, w, h; unsigned char *pixels; } Picture;
 typedef struct { char key[80]; int position; } Resume;
 
 enum { HOME, SPORTS, FIND, SAVED, TAB_COUNT };
-enum { FETCH_LIST, FETCH_PLAY, FETCH_ART, ACCOUNT, ACCOUNT_PROGRESS, ACCOUNT_LOGOUT };
+enum { FETCH_LIST, FETCH_PLAY, FETCH_ART, ACCOUNT, ACCOUNT_PROGRESS, ACCOUNT_LOGOUT, ACCOUNT_LIBRARY };
 static const char *tabs[] = {"Home","Sports","Search","Saved"};
 static const char *routes[] = {"home","sports","search","library"};
 static const char *leagues[] = {"soccer","nba","wnba","nfl","nhl","mlb"};
@@ -51,6 +51,8 @@ static Uint32 events;
 static Item rows[ROWS], catalog[ROWS], detail, chosen, saved[48];
 static Item cloud_saved[12], cloud_resume[10];
 static int cloud_count, cloud_resumes, saved_mode, saved_offset, signed_in, resume_override;
+static int account_loaded, account_retry;
+static Uint64 account_retry_at;
 static char refresh_token[4097], account_name[92], pair_code[9], pair_key[65], account_file[640];
 static Resume history[96];
 static Player player;
@@ -175,8 +177,8 @@ static int fetch(const char *url,unsigned char *data,size_t cap,const char *body
     if (pipe(fds)!=0) return 0;
     if (body && pipe(input)!=0) { close(fds[0]); close(fds[1]); return 0; }
     const char *protocols=!strncmp(url,"http://127.0.0.1:",17) ? "=http" : "=https";
-    char *argv[]={"curl","-q","-fsS","--proto",(char *)protocols,"--connect-timeout","3","--max-time",
-        body ? "24" : "8",body ? "--data-binary" : "--",body ? "@-" : (char *)url,body ? "--" : NULL,
+    char *argv[]={"curl","-q","-fsS","--proto",(char *)protocols,"--connect-timeout","8","--max-time",
+        body ? "35" : "14",body ? "--data-binary" : "--",body ? "@-" : (char *)url,body ? "--" : NULL,
         body ? (char *)url : NULL,NULL};
     posix_spawn_file_actions_t actions;
     posix_spawn_file_actions_init(&actions);
@@ -335,6 +337,7 @@ static void restore_session(void) {
 }
 static void reset_account(void) {
     signed_in=cloud_count=cloud_resumes=saved_offset=0;
+    account_loaded=account_retry=0; account_retry_at=0;
     memset(refresh_token,0,sizeof(refresh_token));
     account_name[0]=pair_code[0]=pair_key[0]=0;
     save_session();
@@ -356,7 +359,8 @@ static void account_request(const char *action,int source) {
 }
 static void load_account(void) {
     char args[80]; snprintf(args,sizeof(args),"action=library&offset=%d",saved_offset);
-    account_request(args,ACCOUNT);
+    account_retry_at=0;
+    account_request(args,ACCOUNT_LIBRARY);
 }
 static void check_pair(void) {
     char args[120];
@@ -399,7 +403,7 @@ static void select_page(int tab) {
     if (tab==FIND) { keyboard=1; keypos=0; return; }
     if (tab==SAVED) {
         saved_offset=0; account_snapshot();
-        if (signed_in) load_account();
+        if (signed_in) { account_retry=0; load_account(); }
         return;
     }
     char params[128]; snprintf(params,sizeof(params),"action=%s&league=%s",tab==SPORTS ? sport_pages[sport_page] : routes[tab],leagues[league]);
@@ -580,6 +584,9 @@ static void handle(int command) {
     if (command==BACK) { back(); return; }
     if (command==SEARCH && !loading) { nav=FIND; select_page(FIND); return; }
     if (loading) return;
+    if (command==NEXT && page==SAVED && screen==BROWSE && signed_in && focus<0) {
+        account_retry=0; load_account(); return;
+    }
     if (keyboard) {
         if (command==LEFT) keypos=wrap(keypos-1,39);
         if (command==RIGHT) keypos=wrap(keypos+1,39);
@@ -613,8 +620,9 @@ static void handle(int command) {
         if (signed_in && saved_mode && (command==NEXT || command==PREVIOUS)) {
             if ((command==NEXT && cloud_count==12) || (command==PREVIOUS && saved_offset>=12)) {
                 saved_offset+=command==NEXT ? 12 : -12; top=0; focus=0; load_account();
-            }
+            } else if (command==NEXT) { account_retry=0; load_account(); }
         }
+        if (signed_in && !saved_mode && command==NEXT) { account_retry=0; load_account(); }
         if (focus>=2) top=max(0,min(focus-2,max(top,focus-8)));
         return;
     }
@@ -657,12 +665,19 @@ static void handle(int command) {
         top=focus-1<top ? focus-1 : focus-visible; ++epoch; redraw_art();
     }
 }
+static void account_sync_error(const char *message,int source) {
+    copy(status,sizeof(status),message);
+    if (source==ACCOUNT_LIBRARY && !account_retry) {
+        account_retry=1;
+        account_retry_at=SDL_GetTicks64()+2500;
+    }
+}
 static void receive_account(char *body,int source) {
     char *save=NULL, *header=strtok_r(body,"\r\n",&save);
     if (source==ACCOUNT_LOGOUT) {
         reset_account(); account_snapshot(); copy(status,sizeof(status),"Signed out on this device."); return;
     }
-    if (!header) { copy(status,sizeof(status),"Could not reach OpenCloud. Try again."); return; }
+    if (!header) { account_sync_error("Account connection failed. Press R1 to retry.",source); return; }
     char *first=strchr(header,'\t'), *second=NULL;
     if (first) { *first++=0; second=strchr(first,'\t'); }
     if (second) *second++=0;
@@ -678,7 +693,7 @@ static void receive_account(char *body,int source) {
         reset_account(); account_snapshot(); copy(status,sizeof(status),"Sign-in expired. Please sign in again."); return;
     }
     if (!strcmp(header,"error")) {
-        copy(status,sizeof(status),first ? first : "Could not sync. Try again."); return;
+        account_sync_error(first ? first : "Could not sync. Press R1 to retry.",source); return;
     }
     if (first && second && (!strcmp(header,"account") || !strcmp(header,"linked"))) {
         copy(refresh_token,sizeof(refresh_token),second); copy(account_name,sizeof(account_name),first);
@@ -686,7 +701,7 @@ static void receive_account(char *body,int source) {
         if (!strcmp(header,"linked")) { saved_mode=saved_offset=focus=0; load_account(); return; }
     }
     char *entry=strtok_r(NULL,"\r\n",&save);
-    if (entry && !strncmp(entry,"error\t",6)) { copy(status,sizeof(status),entry+6); return; }
+    if (entry && !strncmp(entry,"error\t",6)) { account_sync_error(entry+6,source); return; }
     if (source==ACCOUNT_PROGRESS) {
         if (page==SAVED && screen==BROWSE) { saved_offset=0; load_account(); }
         return;
@@ -698,6 +713,7 @@ static void receive_account(char *body,int source) {
         if (!strcmp(item.kind,"saved") && cloud_count<12) cloud_saved[cloud_count++]=item;
         if (!strcmp(item.kind,"resume") && cloud_resumes<10) cloud_resume[cloud_resumes++]=item;
     }
+    account_loaded=1; account_retry=0; account_retry_at=0;
     account_snapshot();
 }
 static void receive(SDL_Event *event) {
@@ -722,7 +738,7 @@ static void receive(SDL_Event *event) {
     if (!reply->body[0]) { copy(status,sizeof(status),"Connection failed. Check Wi-Fi and try again."); free(reply); return; }
     if (event->user.code==1) {
         char *tab=strchr(reply->body,'\t');
-        if (!tab) copy(status,sizeof(status),"No compatible stream is available for this title.");
+        if (!tab) copy(status,sizeof(status),"No direct video feed is available on muOS for this title.");
         else {
             *tab++=0;
             int i=resume_index(), live=!strncmp(tab,"live",4);
@@ -777,7 +793,8 @@ static void draw_saved(void) {
             text(1,i ? "My Collection" : "Continue Watching",tab.x+12,tab.y+6,tab.w-20,235);
             button(tab,i ? COLLECTION : CONTINUE);
         }
-        if (!count) text(1,loading ? "Syncing your account..." :
+        if (!count) text(1,loading || account_retry_at ? "Syncing your account..." :
+            !account_loaded ? "Collection and progress are unavailable." :
             saved_mode ? "Your collection is empty." : "You're all caught up.",24,193,585,217);
     }
     for (int i=0;i<6 && top+i<count;i++) {
@@ -903,6 +920,7 @@ static void draw(void) {
     if (status[0]) text(0,status,23,y_footer,596,230);
     else text(0,page==SPORTS ? "A  Select    B  Back    X  View    L / R  League" :
         page==SAVED && signed_in && saved_mode ? "A  Open    B  Back    X  Remove    L / R  More" :
+        page==SAVED && signed_in ? "A  Resume    B  Back    R1  Refresh" :
         "A  Select    B  Back    X  Save    Y  Search",23,y_footer,596,183);
 }
 static void display(void) {
@@ -980,17 +998,26 @@ int main(void) {
     if (!state_file) state_file="opencloud-state.bin";
     snprintf(account_file,sizeof(account_file),"%s.account",state_file);
     api=getenv("OPENCLOUD_API"); if (!api) api="https://opencloud-web.onrender.com";
-    if (SDL_Init(SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER)<0) { fprintf(stderr,"%s\n",SDL_GetError()); return 1; }
+    Uint32 subsystems=frame_file ? SDL_INIT_EVENTS|SDL_INIT_TIMER : SDL_INIT_VIDEO|SDL_INIT_GAMECONTROLLER;
+    if (SDL_Init(subsystems)<0) { fprintf(stderr,"%s\n",SDL_GetError()); return 1; }
     SDL_InitSubSystem(SDL_INIT_AUDIO);
     const char *mapping=getenv("SDL_GAMECONTROLLERCONFIG_FILE");
-    if (mapping) SDL_GameControllerAddMappingsFromFile(mapping);
-    SDL_Window *window=SDL_CreateWindow("OpenCloud",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,640,480,
-        frame_file ? SDL_WINDOW_HIDDEN : SDL_WINDOW_FULLSCREEN_DESKTOP);
-    if (window) renderer=SDL_CreateRenderer(window,-1,frame_file ? SDL_RENDERER_SOFTWARE : SDL_RENDERER_ACCELERATED);
-    if (!renderer && window) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
+    if (mapping && !frame_file) SDL_GameControllerAddMappingsFromFile(mapping);
+    SDL_Surface *preview=NULL;
+    SDL_Window *window=NULL;
+    if (frame_file) {
+        preview=SDL_CreateRGBSurfaceWithFormat(0,WIDTH,HEIGHT,32,SDL_PIXELFORMAT_RGBA32);
+        if (preview) renderer=SDL_CreateSoftwareRenderer(preview);
+    } else {
+        window=SDL_CreateWindow("OpenCloud",SDL_WINDOWPOS_CENTERED,SDL_WINDOWPOS_CENTERED,WIDTH,HEIGHT,
+            SDL_WINDOW_FULLSCREEN_DESKTOP);
+        if (window) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_ACCELERATED);
+        if (!renderer && window) renderer=SDL_CreateRenderer(window,-1,SDL_RENDERER_SOFTWARE);
+    }
     if (!renderer || !load_fonts()) { fprintf(stderr,"Could not initialise display or Inter.ttf: %s\n",SDL_GetError()); return 1; }
     SDL_RenderSetLogicalSize(renderer,640,480); SDL_SetRenderDrawBlendMode(renderer,SDL_BLENDMODE_BLEND);
-    SDL_ShowCursor(SDL_DISABLE); events=SDL_RegisterEvents(1);
+    if (window) SDL_ShowCursor(SDL_DISABLE);
+    events=SDL_RegisterEvents(1);
     for (int i=0;i<SDL_NumJoysticks();i++) {
         if (SDL_IsGameController(i)) SDL_GameControllerOpen(i);
         else SDL_JoystickOpen(i);
@@ -1021,6 +1048,8 @@ int main(void) {
         }
         if (held>=0 && SDL_GetTicks64()>last_press) { handle(held); last_press=SDL_GetTicks64()+100; }
         if (!loading && !playing && page==SAVED && pair_code[0] && SDL_GetTicks64()>poll_after) check_pair();
+        if (!loading && !playing && page==SAVED && signed_in && account_retry_at &&
+            SDL_GetTicks64()>=account_retry_at) load_account();
         if (playing) {
             int result=player_tick(&player);
             if (result>0) dirty=1;
@@ -1039,6 +1068,9 @@ int main(void) {
     if (network) SDL_WaitThread(network,NULL);
     if (artwork) SDL_WaitThread(artwork,NULL);
     if (controls) fclose(controls);
+    SDL_DestroyRenderer(renderer);
+    if (preview) SDL_FreeSurface(preview);
+    if (window) SDL_DestroyWindow(window);
     SDL_Quit();
     return 0;
 }

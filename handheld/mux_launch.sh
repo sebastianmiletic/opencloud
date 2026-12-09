@@ -11,8 +11,6 @@ if [ -r /opt/muos/script/var/display.sh ]; then
     SET_VAR system foreground_process opencloud
 fi
 export OPENCLOUD_STATE="$PWD/opencloud-state.bin"
-if [ -x "$PWD/ffmpeg" ]; then
-    export OPENCLOUD_FFMPEG="$PWD/ffmpeg"
-fi
+export OPENCLOUD_FFMPEG="${OPENCLOUD_FFMPEG:-/usr/bin/ffmpeg}"
 # Log errors from SDL and the decoder without recording the stream addresses.
 exec ./opencloud 2>"$PWD/opencloud.log"
