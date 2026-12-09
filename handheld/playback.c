@@ -179,11 +179,12 @@ int player_tick(Player *p) {
         return result == 1 && !audio ? -2 : result < 0 ? -1 : 0;
     }
     if (now - p->last_frame > 20000) {
+        fprintf(stderr, "Playback timed out with %d video frames and %u audio bytes buffered\n", p->queued, audio);
         SDL_UnlockMutex(p->queue_lock);
         return -1;
     }
     if (p->buffering) {
-        if (!p->queued || (!result && !video_eof &&
+        if (!p->queued || (!result && !video_eof && p->queued < VIDEO_QUEUE && audio < AUDIO_BUFFER &&
             (p->queued < VIDEO_PREROLL || (audio_enabled(&p->output) && audio < AUDIO_PREROLL)))) {
             SDL_UnlockMutex(p->queue_lock);
             return 0;
