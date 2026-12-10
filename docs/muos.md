@@ -7,7 +7,7 @@ the handheld build. The handheld app runs without a browser.
 ## Install on the RG35XX Pro
 
 1. Download `OpenCloud-muOS.muxapp` from the
-   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.4).
+   [handheld release](https://github.com/sebastianmiletic/opencloud/releases/tag/muos-v0.1.5).
 2. Copy the archive into the SD card's `ARCHIVE` directory. Eject the card safely.
 3. In muOS, open **Applications → Archive Manager**, select the archive, and
    confirm installation. Return to **Applications** and open **OpenCloud**.
