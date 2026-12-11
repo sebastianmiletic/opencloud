@@ -98,3 +98,29 @@ body.device-muos .muos-keyboard {
   body.device-muos .player-header-right { row-gap: .2rem; flex-wrap: wrap; justify-content: end; }
   body.device-muos .player-header-title { min-width: 0; }
 }
+
+
+body.device-muos .main-nav {
+  gap: .35rem;
+  padding: 3px;
+}
+
+body.device-muos .main-nav::before { display: none; }
+
+body.device-muos .main-nav .nav-btn {
+  border-radius: 7px;
+  transform: none;
+  transition: none;
+}
+
+body.device-muos .main-nav .nav-btn.active { background: var(--text-primary); }
+
+body.device-muos :is(.category-card, .up-next-card, .provider-title-card, .match-tile):focus-visible {
+  transform: none;
+  transition: none;
+}
+
+body.device-muos input[data-muos-adjusting]:focus-visible {
+  outline: 2px solid oklch(83% .1 245);
+  outline-offset: 4px;
+}

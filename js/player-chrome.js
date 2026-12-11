@@ -1,4 +1,7 @@
+import { muos } from './muos-mode.js';
+
 const IDLE_DELAY = 3500;
+const HANDHELD_IDLE_DELAY = 8000;
 const revealKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab'];
 
 export function bindPlayerChrome(root, selector, { menuOpen = () => false, onReveal = () => {} } = {}) {
@@ -10,11 +13,11 @@ export function bindPlayerChrome(root, selector, { menuOpen = () => false, onRev
 
   function arm() {
     clearTimeout(timer);
-    if (playing && !root.classList.contains('hidden')) timer = setTimeout(hide, IDLE_DELAY);
+    if (playing && !root.classList.contains('hidden')) timer = setTimeout(hide, muos ? HANDHELD_IDLE_DELAY : IDLE_DELAY);
   }
 
   function hide() {
-    if (menuOpen()) { arm(); return; }
+    if (menuOpen() || (muos && document.activeElement?.hasAttribute('data-muos-adjusting'))) { arm(); return; }
     const focused = document.activeElement;
     previousFocus = controls.some(control => control.contains(focused)) ? focused : null;
     root.setAttribute('data-controls-idle', '');
@@ -31,8 +34,10 @@ export function bindPlayerChrome(root, selector, { menuOpen = () => false, onRev
         const focused = previousFocus;
         requestAnimationFrame(() => {
           if (document.activeElement !== root || root.hasAttribute('data-controls-idle')) return;
-          const target = focused?.getClientRects().length && !focused.disabled
-            ? focused : root.querySelector('[data-chrome-focus]');
+          const preferred = muos && root.querySelector('#platinumPlay:not(:disabled), #sportsPause:not(:disabled), #sportsPlay:not(:disabled)');
+          const available = element => element && !element.disabled && !element.closest('[hidden], .hidden, [inert]') &&
+            element.getClientRects().length;
+          const target = available(focused) ? focused : available(preferred) ? preferred : root.querySelector('[data-chrome-focus]');
           target?.focus({ preventScroll: true });
         });
       }

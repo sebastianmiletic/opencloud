@@ -14,6 +14,7 @@ const FOCUSABLE_SELECTOR = [
 
 function visibleRect(element) {
   if (!element || element.closest('.hidden,[hidden],[aria-hidden="true"],[inert]')) return null;
+  if (muos && element.checkVisibility?.({ visibilityProperty: true }) === false) return null;
   const rect = element.getBoundingClientRect();
   return rect.width > 0 && rect.height > 0 ? rect : null;
 }
@@ -97,7 +98,7 @@ const tvTiles = '.category-card, .up-next-card, .watch-app-card, .grid-item, .co
 let shelfCenterFrame;
 
 function focusScrollBehavior() {
-  return matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
+  return muos || matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth';
 }
 
 function centerFireTarget(rect, behavior) {
@@ -353,9 +354,24 @@ function handleFireRemote(event) {
   return true;
 }
 
+function handheldRangeNavigation(event, target) {
+  if (!muos || !target.matches('#platinumSeek, #platinumVolume, #sportsSeek')) return false;
+  const adjusting = target.hasAttribute('data-muos-adjusting');
+  const back = event.key === 'Escape' || fireRemoteAction(event.key, event.keyCode) === 'back';
+  if (event.key === 'Enter' || (back && adjusting)) {
+    if (!event.repeat) target.toggleAttribute('data-muos-adjusting', event.key === 'Enter' && !adjusting);
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    return true;
+  }
+  if (event.key === 'ArrowUp' || event.key === 'ArrowDown') target.removeAttribute('data-muos-adjusting');
+  return false;
+}
+
 function handleKeydown(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (handheldRangeNavigation(event, target)) return;
   if (fireTV && handleFireRemote(event)) return;
   if (target.hasAttribute('data-layout-grabbed') && /^Arrow(Up|Down)$/.test(event.key)) return;
   if (target.closest('#playerHealth, #playerProviderMenu') && ['ArrowUp', 'ArrowDown'].includes(event.key)) return;
@@ -434,12 +450,16 @@ function handleKeydown(event) {
     ['ArrowUp', 'ArrowDown'].includes(event.key);
   const muosTextVertical = muos && target.matches('input:not([type="range"]):not([type="date"]),textarea') &&
     ['ArrowUp', 'ArrowDown'].includes(event.key);
-  if ((!playerRangeVertical && !muosTextVertical && target.matches('input,textarea,select')) || target.closest('iframe')) return;
+  const muosRangeNavigation = muos && target.matches('#platinumSeek, #platinumVolume, #sportsSeek') &&
+    !target.hasAttribute('data-muos-adjusting');
+  if ((!playerRangeVertical && !muosTextVertical && !muosRangeNavigation &&
+      target.matches('input,textarea,select')) || target.closest('iframe')) return;
   if (!tv && target.matches('.category-row')) return;
   const useSpatialNavigation = tv || target.matches(INTERACTIVE_SELECTOR);
   if (useSpatialNavigation) {
     const moved = moveSpatially(target, event.key, tv);
     if (tv || moved) event.preventDefault();
+    if (muosRangeNavigation) event.stopImmediatePropagation();
   }
 }
 
@@ -482,6 +502,7 @@ export function initAccessibility() {
   enhanceElement(document.body);
   observeDialogs();
   initMuOSKeyboard();
+  if (muos) document.addEventListener('focusout', ({ target }) => target.removeAttribute?.('data-muos-adjusting'));
   document.addEventListener('keydown', handleKeydown, true);
   if (fireTV) {
     document.getElementById('heroSection')?.addEventListener('focusin', event => {
