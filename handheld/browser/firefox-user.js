@@ -7,3 +7,4 @@ user_pref("browser.sessionhistory.max_total_viewers", 0);
 user_pref("dom.ipc.processPrelaunch.enabled", false);
 user_pref("gfx.webrender.software", true);
 user_pref("ui.prefersReducedMotion", 1);
+user_pref("signon.rememberSignons", false);
