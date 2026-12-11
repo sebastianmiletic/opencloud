@@ -119,3 +119,42 @@ After running on the handheld, measure the `VmRSS` fields of both
 `opencloud` and its `ffmpeg` child in `/proc/<pid>/status` while a movie and
 a live match are playing. Startup and first-frame checks are insufficient for
 the playback budget.
+
+## OpenCloud Browser
+
+This experimental app opens the OpenCloud website in a fullscreen Firefox ESR
+session on the RG35XX Pro. Wi-Fi is required for the online catalog. Sign in
+using the same OpenCloud account for Collection and Continue Watching. Movies
+and series request 480p from Platinum where the provider offers it. Sports
+uses the website's existing match feeds.
+
+- D-pad or either stick moves focus. **A** selects and **B** goes back.
+- **Y** opens search or the on-screen keyboard for the focused field. Select
+  **Done** or press **B** to close the keyboard. Press **A** on a sign-in field
+  to type.
+- Press **Start + Select** together to return to muOS.
+
+### Build and install
+
+On a computer with Zig and Python 3, run
+`handheld/browser/build.sh /absolute/path/OpenCloud-Browser-muOS.tar.gz`.
+Transfer the archive to the handheld and run the following as root from a
+writable folder with an Internet connection and at least 1.2 GiB free on the
+system partition.
+
+```sh
+gzip -dc OpenCloud-Browser-muOS.tar.gz | tar -xf -
+sh OpenCloud-Browser/install.sh
+```
+
+Open **Applications → OpenCloud Browser**. It has its own browser profile and
+uses the hosted website, so the website must include the `?muos=1` layout. The
+existing **OpenCloud** app remains available for local files and direct streams.
+To check the layout with a keyboard, run `npm run dev:web` with the repository's
+web environment configured and open `http://127.0.0.1:1420/?muos=1` at 640 × 480.
+
+Firefox and the virtual display server used about 534 MiB of proportional memory
+during an initial media test, above the 100–200 MB target. The framebuffer
+display completed an authorized 360p test with one dropped frame out of 528.
+Provider availability, audio quality and higher resolutions require separate
+on-device verification.

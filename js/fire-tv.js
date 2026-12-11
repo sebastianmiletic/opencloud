@@ -1,3 +1,5 @@
+import { muos } from './muos-mode.js';
+
 export function isNativeFireTV(userAgent) {
   return /(?:^|\s)OpenCloudFireTV\/\d/i.test(userAgent);
 }
@@ -7,7 +9,7 @@ export function isFireTV(userAgent, search = '') {
     new URLSearchParams(search).get('firetv') === '1';
 }
 
-export const fireTV = typeof window !== 'undefined' && isFireTV(navigator.userAgent, window.location.search);
+export const fireTV = typeof window !== 'undefined' && (muos || isFireTV(navigator.userAgent, window.location.search));
 export const nativeFireTV = typeof window !== 'undefined' && isNativeFireTV(navigator.userAgent);
 
 export function fireRemoteAction(key, keyCode) {

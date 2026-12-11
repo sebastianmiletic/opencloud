@@ -1,0 +1,9 @@
+user_pref("browser.shell.checkDefaultBrowser", false);
+user_pref("browser.aboutwelcome.enabled", false);
+user_pref("browser.sessionstore.resume_from_crash", false);
+user_pref("browser.newtab.preload", false);
+user_pref("browser.newtabpage.enabled", false);
+user_pref("browser.sessionhistory.max_total_viewers", 0);
+user_pref("dom.ipc.processPrelaunch.enabled", false);
+user_pref("gfx.webrender.software", true);
+user_pref("ui.prefersReducedMotion", 1);

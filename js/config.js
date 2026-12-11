@@ -1,4 +1,5 @@
 import { fireTV, nativeFireTV } from './fire-tv.js';
+import { muos } from './muos-mode.js';
 
 /** API Configuration & Settings */
 // Read from env.js (injected by server from .env file), fallback to empty
@@ -264,6 +265,11 @@ export function getProviderUrlFor(providerKey, type, id, season = 1, episode = 1
   const p = PROVIDERS[providerKey] || PROVIDERS[DEFAULT_PROVIDER];
   let url = type === 'movie' ? p.movieUrl : p.tvUrl;
   url = url.replace(/{id}/g, id).replace(/{season}/g, season).replace(/{episode}/g, episode);
+  if (muos && providerKey === 'platinum') {
+    const handheldUrl = new URL(url);
+    handheldUrl.searchParams.set('quality', '480');
+    return handheldUrl.href;
+  }
   return url;
 }
 
@@ -272,7 +278,7 @@ export function getProviderUrl(type, id, season = 1, episode = 1) {
 }
 
 export function getProviderCandidates(type) {
-  if (nativeFireTV) return ['platinum'];
+  if (nativeFireTV || muos) return ['platinum'];
   const selected = getSettings().provider;
   return Object.entries(PROVIDERS)
     .filter(([, provider]) => provider.userVisible !== false && provider[type] !== false)
@@ -302,5 +308,6 @@ export function applyDeviceClass() {
   document.body.classList.remove('device-laptop', 'device-tv', 'device-phone');
   document.body.classList.add(DEVICES[device].class);
   if (fireTV) document.body.classList.add('device-fire-tv');
+  if (muos) document.body.classList.add('device-muos');
   window.dispatchEvent(new CustomEvent('opencloud:device-layout', { detail: { device } }));
 }

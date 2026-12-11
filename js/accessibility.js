@@ -1,4 +1,5 @@
 import { fireTV, fireRemoteAction } from './fire-tv.js';
+import { initMuOSKeyboard, muos } from './muos-mode.js';
 
 const INTERACTIVE_SELECTOR = [
   '.category-card', '.grid-item', '.collection-card',
@@ -298,6 +299,7 @@ function handleFireRemote(event) {
       document.querySelector('#homeView.layout-editing, #providerView.layout-editing'),
       document.querySelector('#recommendationSeed[aria-expanded="true"]'),
       document.querySelector('#searchToggle[aria-expanded="true"]'),
+      muos && document.querySelector('#providerView:not(.hidden) #providerSearch[aria-expanded="true"]'),
       document.querySelector('#sportsTeamView:not(.hidden) #sportsTeamBack'),
       document.querySelector('#providerLaunch:not([hidden])'),
       document.querySelector('#providerView:not(.hidden) #providerBack'),
@@ -430,7 +432,9 @@ function handleKeydown(event) {
   if (target.id === 'accountBtn' && event.key === 'ArrowDown') return;
   const playerRangeVertical = tv && ['platinumSeek', 'platinumVolume', 'sportsSeek'].includes(target.id) &&
     ['ArrowUp', 'ArrowDown'].includes(event.key);
-  if ((!playerRangeVertical && target.matches('input,textarea,select')) || target.closest('iframe')) return;
+  const muosTextVertical = muos && target.matches('input:not([type="range"]):not([type="date"]),textarea') &&
+    ['ArrowUp', 'ArrowDown'].includes(event.key);
+  if ((!playerRangeVertical && !muosTextVertical && target.matches('input,textarea,select')) || target.closest('iframe')) return;
   if (!tv && target.matches('.category-row')) return;
   const useSpatialNavigation = tv || target.matches(INTERACTIVE_SELECTOR);
   if (useSpatialNavigation) {
@@ -477,6 +481,7 @@ export function announce(message) {
 export function initAccessibility() {
   enhanceElement(document.body);
   observeDialogs();
+  initMuOSKeyboard();
   document.addEventListener('keydown', handleKeydown, true);
   if (fireTV) {
     document.getElementById('heroSection')?.addEventListener('focusin', event => {

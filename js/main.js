@@ -11,10 +11,11 @@ import {
   addToUserCollection
 } from './ui.js';
 import { lockScroll, unlockScroll } from './utils.js';
-import { applyAppearanceSettings, hydrateSettingsFromCloud } from './config.js';
+import { applyAppearanceSettings, applyDeviceClass, hydrateSettingsFromCloud } from './config.js';
 import { initSupabase, isSupabaseReachable, checkSession, signIn, signUp, getUserDisplayName, signOut } from './auth.js';
 import { initUpdater } from './updater.js';
 import { initAccessibility, setAccountMenu } from './accessibility.js';
+import { muos } from './muos-mode.js';
 import { initializeSignedInRuntime, showConnectionRequired, stopSignedInRuntime } from './account-access.js';
 import { initSeasonalTheme } from './seasonal.js';
 
@@ -37,6 +38,7 @@ document.addEventListener('visibilitychange', () => {
 
 /* Splash */
 applyAppearanceSettings();
+if (muos) applyDeviceClass();
 initSeasonalTheme();
 
 const startupTips = [
