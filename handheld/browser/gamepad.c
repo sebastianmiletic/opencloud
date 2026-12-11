@@ -101,7 +101,7 @@ int main(void)
         return EXIT_FAILURE;
     }
     int virtual_device = -1;
-    for (int i = 0; i < 40 && virtual_device < 0; i++) {
+    for (int i = 0; i < 120 && virtual_device < 0; i++) {
         virtual_device = find_input(keyboard_name, path, sizeof(path));
         if (virtual_device < 0) usleep(50000);
     }

@@ -19,6 +19,7 @@ url=${OPENCLOUD_BROWSER_URL:-https://opencloud-web.onrender.com/?muos=1}
 old_vt=$(cat /sys/class/tty/tty0/active)
 auth=/run/opencloud.Xauthority
 pad_pid= x_pid= wm_pid= browser_pid= audio_pid=
+paused_menus=
 proc_mounted= sys_mounted= dev_mounted= shm_mounted= pulse_mounted=
 cleanup() {
     trap - EXIT HUP INT TERM
@@ -27,6 +28,10 @@ cleanup() {
     done
     wait 2>/dev/null || :
     chvt "${old_vt#tty}" 2>/dev/null || :
+    for pid in $paused_menus; do
+        [ "$(readlink "/proc/$pid/exe" 2>/dev/null)" != /opt/muos/frontend/muxfrontend ] ||
+            kill -CONT "$pid" 2>/dev/null || :
+    done
     [ -z "$pulse_mounted" ] || umount run/pipewire-0
     [ -z "$shm_mounted" ] || umount dev/shm
     [ -z "$dev_mounted" ] || umount dev
@@ -36,6 +41,19 @@ cleanup() {
 }
 trap cleanup EXIT
 trap 'exit 0' HUP INT TERM
+
+# fbdev is shared across virtual terminals. A menu still running during
+# a remote launch must stop drawing until the browser releases the screen.
+for process in /proc/[0-9]*; do
+    [ "$(readlink "$process/exe" 2>/dev/null)" = /opt/muos/frontend/muxfrontend ] || continue
+    grep -q '^State:[[:space:]]*[Tt]' "$process/status" && continue
+    for descriptor in "$process"/fd/*; do
+        [ "$(readlink "$descriptor" 2>/dev/null)" = /dev/fb0 ] || continue
+        pid=${process##*/}
+        if kill -STOP "$pid" 2>/dev/null; then paused_menus="$paused_menus $pid"; fi
+        break
+    done
+done
 
 mount -t proc -o nosuid,nodev,noexec proc proc
 proc_mounted=1
@@ -48,8 +66,9 @@ shm_mounted=1
 
 ./opencloud-gamepad >run/opencloud-pad-device &
 pad_pid=$!
-for attempt in 1 2 3 4 5 6 7 8 9 10; do
-    [ ! -s run/opencloud-pad-device ] || break
+attempt=0
+while [ "$attempt" -lt 32 ] && [ ! -s run/opencloud-pad-device ]; do
+    attempt=$((attempt + 1))
     kill -0 "$pad_pid"
     sleep .25
 done
