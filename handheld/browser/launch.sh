@@ -14,7 +14,7 @@ exec >"$runtime/launch.log" 2>&1
 
 cd "$runtime"
 # Resolve with muOS every time, including after switching Wi-Fi networks.
-cp -L /etc/resolv.conf etc/resolv.conf
+install -m 644 /etc/resolv.conf etc/resolv.conf
 url=${OPENCLOUD_BROWSER_URL:-https://opencloud-web.onrender.com/?muos=1}
 old_vt=$(cat /sys/class/tty/tty0/active)
 auth=/run/opencloud.Xauthority
