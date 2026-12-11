@@ -124,3 +124,12 @@ body.device-muos input[data-muos-adjusting]:focus-visible {
   outline: 2px solid oklch(83% .1 245);
   outline-offset: 4px;
 }
+
+body.device-muos .main-nav .nav-btn:focus-visible {
+  outline-width: 2px;
+  outline-offset: -2px;
+}
+
+body.device-muos .main-nav .nav-btn.active:focus-visible {
+  outline-color: var(--bg-primary);
+}
