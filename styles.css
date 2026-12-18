@@ -4399,6 +4399,20 @@ input[type="checkbox"] { accent-color: var(--accent); }
 .player-captions-heading h3 { font-size: 1rem; }
 .player-caption-status { color: var(--text-secondary); font-size: 0.78rem; line-height: 1.4; }
 .player-caption-status:empty { display: none; }
+.player-caption-online { display: grid; gap: 0.4rem; }
+.player-caption-online[hidden] { display: none; }
+.player-caption-online label { color: var(--text-secondary); font-size: 0.78rem; }
+.player-caption-online select {
+  min-height: 2.25rem;
+  padding: 0.3rem 0.65rem;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 0.82rem;
+}
+#settingsForm .form-hint { margin-top: 0.3rem; color: var(--text-muted); font-size: 0.75rem; }
 .player-caption-tracks {
   display: grid;
   gap: 0.16rem;
@@ -4463,6 +4477,8 @@ input[type="checkbox"] { accent-color: var(--accent); }
   font-size: clamp(1rem, 2.3vw, 2rem);
   line-height: 1.3;
 }
+:root[data-subtitle-size="small"] #playerCaptionText { font-size: clamp(0.9rem, 1.8vw, 1.6rem); }
+:root[data-subtitle-size="large"] #playerCaptionText { font-size: clamp(1.25rem, 3vw, 2.65rem); }
 
 @media (max-width: 650px) {
   #playerOverlay .player-header-left { gap: 0.35rem; }

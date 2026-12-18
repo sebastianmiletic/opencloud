@@ -817,6 +817,16 @@
             <p class="player-caption-status" id="playerCaptionsStatus" role="status"></p>
             <div id="playerCaptionsTracks" class="player-caption-tracks" aria-label="Provider tracks" hidden></div>
             <div class="player-caption-actions">
+              <button type="button" class="btn btn-secondary" id="playerCaptionsFind" aria-expanded="false" aria-controls="playerCaptionsOnline"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Subtitle languages</button>
+              <button type="button" class="btn btn-secondary" id="playerCaptionsDefault" hidden>Use default</button>
+            </div>
+            <div class="player-caption-online" id="playerCaptionsOnline" hidden>
+              <label for="playerCaptionsLanguage">Language</label>
+              <select id="playerCaptionsLanguage" disabled></select>
+              <p class="player-caption-status" id="playerCaptionsSearchStatus" role="status"></p>
+              <div id="playerCaptionsVersions" class="player-caption-tracks" aria-label="Subtitle versions"></div>
+            </div>
+            <div class="player-caption-actions">
               <button type="button" class="btn btn-secondary" id="playerCaptionsImport"><i class="fas fa-plus" aria-hidden="true"></i> Import SRT or VTT</button>
               <button type="button" class="btn btn-secondary" id="playerCaptionsOff" disabled>Off</button>
               <input type="file" id="playerCaptionsFile" accept=".srt,.vtt,text/vtt" hidden>
@@ -850,7 +860,7 @@
       </div>
     </div>
     <div class="player-frame-wrap">
-      <div class="player-caption-layer"><div id="playerCaptionText" hidden></div></div>
+      <div class="player-caption-layer"><div id="playerCaptionText" dir="auto" hidden></div></div>
       <aside class="player-up-next hidden" id="playerUpNext" aria-live="polite" aria-label="Up next">
         <img id="playerUpNextArt" alt="" hidden>
         <div class="player-up-next-copy">
@@ -1032,6 +1042,27 @@
             <div class="form-group" style="display:flex;align-items:center;gap:0.75rem;">
               <input type="checkbox" id="settingsAutoPlay" checked style="width:auto;">
               <label for="settingsAutoPlay" style="margin-bottom:0;">Automatically play the next episode when the current episode ends</label>
+            </div>
+            <div class="form-group">
+              <label for="settingsSubtitleLanguage">Default subtitle language</label>
+              <select id="settingsSubtitleLanguage" aria-describedby="settingsSubtitleHelp">
+                <option value="source">Follow video source</option>
+                <option value="off">Off when supported</option>
+              </select>
+              <p id="settingsSubtitleHelp" class="form-hint">Used when you start a movie or episode. Available tracks vary by title and source.</p>
+            </div>
+            <div class="form-group" style="display:flex;align-items:center;gap:0.75rem;">
+              <input type="checkbox" id="settingsSubtitleSDH" style="width:auto;">
+              <label for="settingsSubtitleSDH" style="margin-bottom:0;">Prefer captions with sound descriptions (SDH)</label>
+            </div>
+            <div class="form-group">
+              <label for="settingsSubtitleSize">OpenCloud subtitle size</label>
+              <select id="settingsSubtitleSize" aria-describedby="settingsSubtitleSizeHelp">
+                <option value="small">Small</option>
+                <option value="medium">Medium</option>
+                <option value="large">Large</option>
+              </select>
+              <p id="settingsSubtitleSizeHelp" class="form-hint">Applies to subtitles you find or import in OpenCloud.</p>
             </div>
             <div class="form-group">
               <button type="button" id="editHomeLayout" class="btn btn-secondary">Edit Home layout</button>

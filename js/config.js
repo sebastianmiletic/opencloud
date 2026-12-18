@@ -1,5 +1,6 @@
 import { fireTV, nativeFireTV } from './fire-tv.js';
 import { muos } from './muos-mode.js';
+import { subtitlePreference } from './subtitle-preferences.js';
 
 /** API Configuration & Settings */
 // Read from env.js (injected by server from .env file), fallback to empty
@@ -165,6 +166,9 @@ const DEFAULT_SETTINGS = Object.freeze({
   device: tvBrowser ? 'tv' : 'laptop',
   autoPlay: true,
   autoProviderFailover: false,
+  subtitleLanguage: 'source',
+  subtitleSDH: false,
+  subtitleSize: 'medium',
   theme: 'noir',
   roundedUI: false,
   _version: SETTINGS_VERSION
@@ -178,6 +182,9 @@ function normalizeSettings(settings, sourceVersion = settings?._version) {
   if (!PROVIDERS[normalized.provider] || PROVIDERS[normalized.provider].userVisible === false) {
     normalized.provider = DEFAULT_PROVIDER;
   }
+  normalized.subtitleLanguage = subtitlePreference(normalized.subtitleLanguage);
+  normalized.subtitleSDH = normalized.subtitleSDH === true;
+  if (!['small', 'medium', 'large'].includes(normalized.subtitleSize)) normalized.subtitleSize = 'medium';
   return normalized;
 }
 
@@ -197,7 +204,7 @@ export function getSettings() {
 }
 
 export function saveSettings(settings, { sync = true } = {}) {
-  const next = { ...settings, _version: SETTINGS_VERSION };
+  const next = normalizeSettings(settings, SETTINGS_VERSION);
   localStorage.setItem('openccloud_settings', JSON.stringify(next));
   applyAppearanceSettings(next);
   if (sync) queueSettingsSync();
@@ -208,6 +215,7 @@ export function applyAppearanceSettings(settings = getSettings()) {
   const theme = THEMES.includes(settings.theme) ? settings.theme : 'noir';
   document.documentElement.dataset.theme = theme;
   document.documentElement.classList.toggle('ui-rounded', settings.roundedUI === true);
+  document.documentElement.dataset.subtitleSize = settings.subtitleSize;
 }
 
 /* Sync settings to Supabase when authenticated */
@@ -227,7 +235,9 @@ async function syncSettingsToCloud() {
     if (user?.id) {
       const settings = getSettings();
       const flags = { autoProviderFailover: settings.autoProviderFailover === true,
-        theme: settings.theme, roundedUI: settings.roundedUI === true };
+        theme: settings.theme, roundedUI: settings.roundedUI === true,
+        subtitleLanguage: settings.subtitleLanguage, subtitleSDH: settings.subtitleSDH,
+        subtitleSize: settings.subtitleSize };
       await Promise.all([
         saveUserSettings(user.id, settings, { preserveDevice: fireTV }),
         getSupabaseClient()?.auth.updateUser({ data: { opencloud_preferences: flags } })
@@ -253,8 +263,9 @@ export async function hydrateSettingsFromCloud() {
     const metadata = identity?.data?.user?.id === user.id
       ? identity.data.user.user_metadata : user.user_metadata;
     const preferences = metadata?.opencloud_preferences;
-    if (cloudSettings || preferences) {
-      saveSettings(normalizeSettings({ ...getSettings(), ...preferences, ...cloudSettings }, SETTINGS_VERSION), { sync: false });
+    if (cloudSettings || preferences || identity?.data?.user?.id === user.id) {
+      saveSettings({ ...getSettings(), subtitleLanguage: 'source', subtitleSDH: false, subtitleSize: 'medium',
+        ...preferences, ...cloudSettings }, { sync: false });
     }
   } catch (err) {
     console.error('[Config] Settings hydration failed:', err);

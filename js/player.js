@@ -1315,6 +1315,7 @@ export function initPlayer() {
   if (playerOverlay) initPlayerSubtitles({
     overlay: playerOverlay,
     isNative: isTauri,
+    isFireTV: nativeFireTV,
     getContext() {
       if (!playerFrame?.contentWindow || playerOverlay.classList.contains('hidden') ||
           playerOverlay.classList.contains('closing') || !_currentProviderKey) return null;
@@ -1328,6 +1329,11 @@ export function initPlayer() {
       };
     },
     sendControl(context, type, payload) {
+      if (nativeFireTV && context.provider === 'platinum') {
+        context.frame.contentWindow?.postMessage({ channel: 'opencloud:fire-subtitles',
+          type, mediaId: context.mediaId, ...payload }, 'https://cinesrc.st');
+        return;
+      }
       context.frame.contentWindow?.postMessage({
         channel: PLAYER_CONTROL_CHANNEL, type, sessionKey: context.key,
         targetFrameId: context.targetFrameId, mediaId: context.mediaId, ...payload

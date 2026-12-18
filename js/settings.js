@@ -8,6 +8,7 @@ import { getCurrentUser, getLocalProfile, saveLocalProfile } from './storage.js'
 import { initViewingStats, renderViewingStats } from './settings-stats.js';
 import { initUser, paintAccountAvatar } from './accounts.js';
 import { getUserEmail, updatePassword, updateEmail, deleteAccount } from './auth.js';
+import { SUBTITLE_LANGUAGES } from './subtitle-preferences.js';
 
 let settings = getSettings();
 let currentSettingsTab = 'general';
@@ -27,6 +28,9 @@ export function initSettings() {
   const cancel = document.getElementById('settingsCancel');
   const form = document.getElementById('settingsForm');
   const autoFailover = document.getElementById('settingsAutoFailover');
+  document.getElementById('settingsSubtitleLanguage')?.append(
+    ...SUBTITLE_LANGUAGES.map(([code, name]) => new Option(name, code))
+  );
 
   if (btn) btn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -188,6 +192,9 @@ export function openSettingsModal() {
   }
   if (autoPlay) autoPlay.checked = settings.autoPlay !== false;
   if (autoFailover) autoFailover.checked = settings.autoProviderFailover === true;
+  document.getElementById('settingsSubtitleLanguage').value = settings.subtitleLanguage;
+  document.getElementById('settingsSubtitleSDH').checked = settings.subtitleSDH;
+  document.getElementById('settingsSubtitleSize').value = settings.subtitleSize;
 
   // Always re-render provider cards so they're fresh when the Sources tab is shown
   renderProviderCards();
@@ -276,7 +283,10 @@ async function saveSettingsFromForm() {
   const device = document.getElementById('settingsDevice')?.value || 'laptop';
   const autoPlay = document.getElementById('settingsAutoPlay')?.checked ?? true;
 
-  settings = { ...getSettings(), device, autoPlay };
+  settings = { ...getSettings(), device, autoPlay,
+    subtitleLanguage: document.getElementById('settingsSubtitleLanguage').value,
+    subtitleSDH: document.getElementById('settingsSubtitleSDH').checked,
+    subtitleSize: document.getElementById('settingsSubtitleSize').value };
 
   saveSettings(settings);
   
