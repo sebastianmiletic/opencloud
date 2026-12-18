@@ -43,3 +43,11 @@ export function rankSearchTitles(results, query) {
   }
   return [...results].sort((a, b) => score(b) - score(a) || (b.popularity || 0) - (a.popularity || 0));
 }
+
+export function titanDubQuery(query) {
+  return /^(?:(?:english|eng)(?: dub(?:bed)?| audio)? )?(?:attack on titan|aot|shingeki no kyojin)(?: (?:english|eng|dub|dubbed|audio|version|series))*$/.test(normalizeSearchText(query));
+}
+
+export function hasTitanDub(type, id) {
+  return type === 'tv' && String(id) === '1429';
+}

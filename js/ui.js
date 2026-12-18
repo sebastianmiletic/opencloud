@@ -22,7 +22,7 @@ import { setDisclosure, setAccountMenu } from './accessibility.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, selectEpisodeCheckpoint, episodeProgressKey, isEpisodeComplete, isMovieComplete, isMovieFiledAsWatched, isRecentMovieCheckpoint, hasWatchedMovieMinimum, formatPlaybackTime } from './playback-progress.js';
 import { initHomeLayout } from './home-layout.js';
 import { genreDiscoverParams, searchGenre } from './genre-search.js';
-import { mergeSearchTitles, rankSearchTitles, searchCollectionId } from './search-ranking.js';
+import { hasTitanDub, titanDubQuery, mergeSearchTitles, rankSearchTitles, searchCollectionId } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
 import { getCurrentAuthUser } from './auth.js';
@@ -720,7 +720,7 @@ function streamSearch(query, isCurrent, update) {
       { signal: AbortSignal.timeout?.(8000) }).then(data => data.results || [])]];
   }) : [
     ['movie', searchCatalog('movie', query)],
-    ['tv', searchCatalog('tv', query)],
+    ['tv', searchCatalog('tv', titanDubQuery(query) ? 'Attack on Titan' : query)],
     ['person', searchCatalog('person', query)],
     ['teams', searchSportsTeams(query)],
     ['games', searchLiveGames(query, { isCurrent, onUpdate: items => report('games', items, false, false) })]
@@ -1399,6 +1399,8 @@ function renderSearchGallery(results, query, customTitle = null) {
   const filtered = live
     ? searchGenre(query) ? [...results].sort((a, b) => (b.popularity || 0) - (a.popularity || 0)) : rankSearchTitles(results, query)
     : applySearchFilters(results, query);
+  if (titanDubQuery(query)) filtered.sort((a, b) =>
+    Number(hasTitanDub(b.media_type, b.id)) - Number(hasTitanDub(a.media_type, a.id)));
   updateSearchWash(live ? filtered[0] : null);
   updateSearchScopes();
   renderGameSearchGallery(_searchGalleryGames);
@@ -1436,7 +1438,7 @@ function renderSearchGallery(results, query, customTitle = null) {
           <span class="collection-art-fallback" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
         </span>
-        ${live ? `<span class="search-card-copy"><strong><span class="title-text-fallback">${escapeHtml(title)}</span></strong><small>${item.media_type === 'tv' ? 'TV show' : 'Movie'}${item.release_date || item.first_air_date ? ` · ${escapeHtml((item.release_date || item.first_air_date).slice(0, 4))}` : ''}</small></span>` : ''}
+        ${live ? `<span class="search-card-copy"><strong><span class="title-text-fallback">${escapeHtml(title)}</span></strong><small>${hasTitanDub(item.media_type, item.id) ? 'TV show · English dub' : item.media_type === 'tv' ? 'TV show' : 'Movie'}${item.release_date || item.first_air_date ? ` · ${escapeHtml((item.release_date || item.first_air_date).slice(0, 4))}` : ''}</small></span>` : ''}
       </button>`;
   }).join('');
 
@@ -2051,6 +2053,22 @@ export async function openItemModal(id, type, app = '') {
     }
 
     const watchBtn = document.getElementById('modalWatchBtn');
+    document.getElementById('titanDubLink')?.remove();
+    if (hasTitanDub(type, id) && watchBtn) {
+      const dub = document.createElement('a');
+      dub.id = 'titanDubLink';
+      dub.className = 'btn btn-secondary';
+      dub.textContent = 'English dub · Crunchyroll ↗';
+      dub.href = 'https://www.crunchyroll.com/watch/GG1U2M0V9/to-you-2000-years-in-the-future--the-fall-of-zhiganshina-1';
+      dub.target = '_blank';
+      dub.rel = 'noopener noreferrer';
+      dub.title = 'Start episode 1 in English on Crunchyroll';
+      if (isElectron() || isTauri()) dub.addEventListener('click', event => {
+        event.preventDefault();
+        void openExternal(dub.href).catch(() => showToast('Could not open Crunchyroll', 'error'));
+      });
+      watchBtn.after(dub);
+    }
     const savedProg = watchProgress[String(id)];
     const series = type === 'tv' ? selectEpisodeCheckpoint(savedProg) : null;
     const target = series ? resolveUpNextEpisode(data, savedProg) : null;
