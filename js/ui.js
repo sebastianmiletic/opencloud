@@ -2055,18 +2055,12 @@ export async function openItemModal(id, type, app = '') {
     const watchBtn = document.getElementById('modalWatchBtn');
     document.getElementById('titanDubLink')?.remove();
     if (hasTitanDub(type, id) && watchBtn) {
-      const dub = document.createElement('a');
+      const dub = document.createElement('button');
       dub.id = 'titanDubLink';
+      dub.type = 'button';
       dub.className = 'btn btn-secondary';
-      dub.textContent = 'English dub · Crunchyroll ↗';
-      dub.href = 'https://www.crunchyroll.com/watch/GG1U2M0V9/to-you-2000-years-in-the-future--the-fall-of-zhiganshina-1';
-      dub.target = '_blank';
-      dub.rel = 'noopener noreferrer';
-      dub.title = 'Start episode 1 in English on Crunchyroll';
-      if (isElectron() || isTauri()) dub.addEventListener('click', event => {
-        event.preventDefault();
-        void openExternal(dub.href).catch(() => showToast('Could not open Crunchyroll', 'error'));
-      });
+      dub.textContent = 'Play English dub';
+      dub.onclick = () => openPlayer(id, type, undefined, undefined, app, 'english-dub');
       watchBtn.after(dub);
     }
     const savedProg = watchProgress[String(id)];

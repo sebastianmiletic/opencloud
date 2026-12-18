@@ -8,3 +8,19 @@ test('English dub searches resolve to the TV series only', () => {
   assert.equal(hasTitanDub('movie', 1429), false);
   assert.equal(hasTitanDub('tv', 14290), false);
 });
+import { titanDubUrl } from '../js/titan-dub.js';
+test('English audio routes all 87 regular episodes to the correct part', () => {
+  const url = (season,episode) => titanDubUrl({id:1429,type:'tv',season,episode});
+  const seen = new Set();
+  for (const [season,count] of [[1,25],[2,12],[3,22],[4,28]]) {
+    for (let ep=1; ep<=count; ep++) {
+      assert.match(url(season,ep), /^https:\/\/vidlink\.pro\/anime\/\d+\/\d+\/dub$/);
+      seen.add(url(season,ep));
+    }
+    assert.equal(url(season,count+1),null);
+  }
+  assert.equal(seen.size,87);
+  assert.match(url(3,13), /38524\/1\/dub$/);
+  assert.match(url(4,17), /48583\/1\/dub$/);
+  assert.equal(url(0,1),null);
+});
