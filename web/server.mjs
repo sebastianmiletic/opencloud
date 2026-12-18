@@ -123,6 +123,28 @@ export function createWebServer({ env = process.env, root = path.join(project, '
         const data = await broadcasts.lookup(url.searchParams);
         return data ? send(200, JSON.stringify(data)) : send(404, '{}');
       }
+      const caption = /^\/api\/captions\/([a-z]{2})\/(\d{1,12})$/.exec(url.pathname);
+      if (caption && !url.search) {
+        if (inFlight >= 24) return send(429, '{}');
+        inFlight++;
+        try {
+          const source = `https://subs5.strem.io/${caption[1]}/download/subencoding-stremio-utf8/src-api/file/${caption[2]}`;
+          const upstream = await fetchImpl(source, { redirect: 'error', signal: AbortSignal.timeout(8000) });
+          if (!upstream.ok || !upstream.body || /html/i.test(upstream.headers.get('content-type') || '')) {
+            await upstream.body?.cancel();
+            return send(502, '{}');
+          }
+          const chunks = [];
+          let size = 0;
+          for await (const chunk of upstream.body) {
+            size += chunk.length;
+            if (size > 2097152) return send(413, '{}');
+            chunks.push(chunk);
+          }
+          return send(200, Buffer.concat(chunks), 'text/plain; charset=utf-8', 'public, max-age=3600');
+        } catch { return send(502, '{}'); }
+        finally { inFlight--; }
+      }
       if (url.pathname === '/healthz') return send(200, '{"ok":true}');
       if (url.pathname === '/env.js') return send(200, `window.ENV = ${JSON.stringify(publicConfig(env, version, broadcasts.enabled))};`, 'application/javascript');
       if (url.pathname.startsWith('/api/')) {

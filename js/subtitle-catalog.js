@@ -48,14 +48,30 @@ async function fetchCatalog(url, signal) {
 export async function findCatalogSubtitles(imdbId, playback, signal) {
   const url = subtitleLookupUrl(imdbId, playback);
   if (!url) return [];
-  const response = await fetchCatalog(url, signal);
+  let response;
+  try {
+    response = await fetchCatalog(url, signal);
+  } catch (error) {
+    if (signal?.aborted || globalThis.window?.ENV?.TMDB_API_BASE !== '/api/tmdb') throw error;
+    // Some versions omit CORS headers. Retry the same file through the bounded web endpoint.
+    const parts = new URL(url).pathname.split('/');
+    response = await fetchCatalog(`/api/captions/${parts[1]}/${parts.at(-1)}`, signal);
+  }
   return catalogSubtitleTracks(await response.json(), playback);
 }
 
 export async function loadCatalogSubtitle(track, signal) {
   const url = trustedSubtitleUrl(track.file);
   if (!url) throw new Error('Unsupported subtitle location.');
-  const response = await fetchCatalog(url, signal);
+  let response;
+  try {
+    response = await fetchCatalog(url, signal);
+  } catch (error) {
+    if (signal?.aborted || globalThis.window?.ENV?.TMDB_API_BASE !== '/api/tmdb') throw error;
+    // Some versions omit CORS headers. Retry the same file through the bounded web endpoint.
+    const parts = new URL(url).pathname.split('/');
+    response = await fetchCatalog(`/api/captions/${parts[1]}/${parts.at(-1)}`, signal);
+  }
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let text = '';
