@@ -78,6 +78,9 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
   const isOpen = () => !panel.classList.contains('hidden');
   const hasTrackControl = () => isNative() || isFireTV;
   const supportsFile = () => Boolean(context && (hasTrackControl() || BROWSER_PLAYBACK[context.provider]));
+  const compact = !hasTrackControl();
+  panel.classList.toggle('language-only', compact);
+  let languageRequest = 0;
   const requestNative = (type, payload) => {
     if (!context?.targetFrameId || !context.mediaId) return false;
     sendControl(context, type, payload);
@@ -86,6 +89,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
 
   function message(value) {
     status.textContent = value;
+    if (compact) status.hidden = !/could not|unavailable|not share|source’s CC menu for this video/i.test(value);
   }
 
   function updateControls() {
@@ -97,6 +101,13 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
     offButton.disabled = !hasTrackControl() && !enabled && !selection && !lookup && preference.subtitleLanguage === 'source';
     offButton.setAttribute('aria-pressed', String(manualChoice === 'off'));
     defaultButton.hidden = !manualChoice;
+    if (compact) {
+      for (const item of versions.children) {
+        const active = enabled ? selectedCatalogTrack?.language : 'off';
+        item.setAttribute('aria-pressed', String(item.dataset.language === active));
+        item.classList.toggle('pending', Boolean(selection && item.dataset.language === languageSelect.value));
+      }
+    }
     const supported = supportsFile();
     findButton.disabled = !supported;
     fileButton.disabled = !supported;
@@ -216,7 +227,10 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
       const sameTitle = next && context?.key === next.key;
       resetTrackState();
       timing = { offset: 0, scale: 1 };
+      languageRequest++;
       if (!sameTitle) {
+        searchStatus.textContent = '';
+        message('');
         lookup?.abort();
         lookup = null;
         catalog = null;
@@ -280,6 +294,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
     clearInterval(probeTimer);
     if (open) {
       checkContext();
+      if (compact && !versions.children.length) renderVersions();
       probe();
       if (supportsFile()) showCatalog();
       if (hasTrackControl()) probeTimer = setInterval(probe, 1800);
@@ -300,7 +315,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
     webClockTimer = null;
     if (!enabled || !context || context.provider !== 'platinum' || isNative() || isFireTV) return;
     requestBrowserClock();
-    webClockTimer = setInterval(requestBrowserClock, 1800);
+    webClockTimer = setInterval(requestBrowserClock, 1000);
   }
 
   function turnOffFile() {
@@ -340,7 +355,36 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
     });
   }
 
+  async function chooseLanguage(language) {
+    const ticket = ++languageRequest;
+    if (language === 'off') return setOff();
+    languageSelect.value = language;
+    manualChoice = 'file';
+    const candidates = (catalog || []).filter(track => track.language === language && !track.forced)
+      .sort((a, b) => subtitleTrackScore(b, language, preference.subtitleSDH) -
+        subtitleTrackScore(a, language, preference.subtitleSDH));
+    for (const candidate of candidates.slice(0, 3)) {
+      if (await useCatalogTrack(candidate, true)) return;
+      if (ticket !== languageRequest) return;
+    }
+    message('Could not load this language. Try another.');
+  }
+
   function renderVersions() {
+    if (compact) {
+      const options = [['off', 'Off'], ...Array.from(languageSelect.options, option => [option.value, option.text])];
+      versions.replaceChildren(...options.map(([language, label]) => {
+        const item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'player-caption-track';
+        item.dataset.language = language;
+        item.textContent = label;
+        item.addEventListener('click', () => void chooseLanguage(language));
+        return item;
+      }));
+      updateControls();
+      return;
+    }
     const language = languageSelect.value;
     const matching = (catalog || []).filter(track => (track.language || 'und') === language)
       .sort((a, b) => subtitleTrackScore(b, language, preference.subtitleSDH) -
@@ -359,10 +403,10 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
   }
 
   function renderCatalog() {
-    const labels = new Map((catalog || []).map(track => [track.language || 'und', track.label]));
+    const labels = new Map((catalog || []).filter(t => !compact || (t.language && !t.forced)).map(track => [track.language || 'und', track.label]));
     const previous = languageSelect.value;
     const preferred = preferredSubtitleTrack(catalog || [], preference.subtitleLanguage, preference.subtitleSDH);
-    languageSelect.replaceChildren(...[...labels].sort((a, b) => a[1].localeCompare(b[1]))
+    languageSelect.replaceChildren(...[...labels].sort((a, b) => Number(b[0] === 'en') - Number(a[0] === 'en') || a[1].localeCompare(b[1]))
       .map(([code, name]) => new Option(name, code)));
     if (labels.has(previous)) languageSelect.value = previous;
     else if (preferred) languageSelect.value = preferred.language;
@@ -386,7 +430,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
     const playback = context.playback;
     const { type, id } = playback;
     const timeout = setTimeout(() => request.abort(), 12000);
-    searchStatus.textContent = 'Looking up subtitle tracks…';
+    searchStatus.textContent = 'Loading languages…';
     request.promise = fetchWithAuth(`${BASE_URL}/${type}/${encodeURIComponent(id)}/external_ids`, { signal: request.signal })
       .then(metadata => findCatalogSubtitles(metadata.imdb_id, playback, request.signal))
       .then(results => {
@@ -395,9 +439,10 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
         renderCatalog();
         searchStatus.textContent = results.length ? 'Choose a language and version. Source CC tracks may also be available in the player.'
           : 'No catalog tracks for this title. Try importing a subtitle file.';
+        if (compact) searchStatus.textContent = languageSelect.options.length ? '' : 'No subtitles found.';
         return results;
       }).catch(() => {
-        if (lookup === request) searchStatus.textContent = 'Subtitle search is unavailable. Try again or import a file.';
+        if (lookup === request) searchStatus.textContent = 'Subtitles unavailable. Reopen to retry.';
         return [];
       }).finally(() => {
         clearTimeout(timeout);
@@ -429,7 +474,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
       selectedCatalogTrack = track;
       timing = { offset: 0, scale: 1 };
       enableFile();
-      for (const entry of versions.children) entry.setAttribute('aria-pressed', String(entry.dataset.subtitleFile === track.file));
+      if (!compact) for (const entry of versions.children) entry.setAttribute('aria-pressed', String(entry.dataset.subtitleFile === track.file));
       message(`${track.label} subtitles selected.`);
       return true;
     } catch (_) {
@@ -559,9 +604,10 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
         event.data?.type === 'cinesrc:response' && event.data.command === 'getPaused' &&
         typeof event.data.result === 'boolean') {
       browserSample.paused = event.data.result;
-      if (clock) {
+      // A pause reply alone cannot establish a new playback position.
+      if (clock && clock.running === browserSample.paused && performance.now() - clock.at < WEB_CLOCK_LIMIT_MS) {
         const now = performance.now();
-        if (clock.running && now - clock.at < WEB_CLOCK_LIMIT_MS) clock.seconds += (now - clock.at) * clock.rate / 1000;
+        if (clock.running) clock.seconds += (now - clock.at) * clock.rate / 1000;
         clock.at = now;
         clock.running = !browserSample.paused;
         if (enabled) renderCaption();
@@ -579,10 +625,11 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
       if (eventName === 'pause' || eventName === 'ended') browserSample.paused = true;
       if (eventName === 'playing' || (eventName === 'timeupdate' && advanced)) browserSample.paused = false;
       if (eventName === 'checkpoint' && advanced && browserSample.paused == null) browserSample.paused = false;
+      const stalled = !advanced && (eventName === 'checkpoint' || eventName === 'timeupdate');
       clock = {
         seconds: sample.seconds, at: performance.now(), rate: browserSample.rate || 1,
         seeking: eventName === 'seeking' || eventName === 'ended',
-        running: eventName === 'playing' || ((eventName === 'timeupdate' || eventName === 'checkpoint' || eventName === 'seeked') && browserSample.paused === false)
+        running: eventName === 'playing' || (!stalled && (eventName === 'timeupdate' || eventName === 'checkpoint' || eventName === 'seeked') && browserSample.paused === false)
       };
       if (enabled) renderCaption();
     }
@@ -591,11 +638,13 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
   button.addEventListener('click', () => setOpen(!isOpen(), isOpen()));
   document.getElementById('playerCaptionsClose').addEventListener('click', () => setOpen(false, true));
   function setOff() {
+    languageRequest++;
     manualChoice = 'off';
     importId++;
     cancelSelection();
     turnOffFile();
     selectProviderTrack(-1);
+    updateControls();
     message(hasTrackControl() ? 'Captions off.' : 'OpenCloud subtitles off. Use the source’s CC menu for built-in captions.');
   }
   offButton.addEventListener('click', setOff);
