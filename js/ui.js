@@ -2054,6 +2054,7 @@ export async function openItemModal(id, type, app = '') {
 
     const watchBtn = document.getElementById('modalWatchBtn');
     document.getElementById('titanDubLink')?.remove();
+    document.getElementById('titanOfficialLink')?.remove();
     if (hasTitanDub(type, id) && watchBtn) {
       const dub = document.createElement('button');
       dub.id = 'titanDubLink';
@@ -2062,6 +2063,17 @@ export async function openItemModal(id, type, app = '') {
       dub.textContent = 'Play English dub';
       dub.onclick = () => openPlayer(id, type, undefined, undefined, app, 'english-dub');
       watchBtn.after(dub);
+      if (window.ENV?.APP_PLATFORM === 'web') {
+        const official = document.createElement('a');
+        official.id = 'titanOfficialLink';
+        official.className = 'btn btn-secondary';
+        official.href = 'https://www.crunchyroll.com/series/GR751KNZY/';
+        official.target = '_blank';
+        official.rel = 'noopener noreferrer';
+        official.textContent = 'Crunchyroll ↗';
+        official.title = 'Choose English under Audio on Crunchyroll. Availability depends on your region and plan.';
+        dub.after(official);
+      }
     }
     const savedProg = watchProgress[String(id)];
     const series = type === 'tv' ? selectEpisodeCheckpoint(savedProg) : null;

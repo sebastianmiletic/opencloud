@@ -160,7 +160,9 @@ function showPlayerFrameLoading(providerKey = _currentProviderKey) {
   playerFrameStatus.classList.remove('is-failed');
   if (playerFrameStatusIcon) playerFrameStatusIcon.className = 'fas fa-circle-notch fa-spin player-frame-status-icon';
   if (playerFrameStatusTitle) playerFrameStatusTitle.textContent = `Connecting to ${providerName(providerKey)}`;
-  if (playerFrameStatusMessage) playerFrameStatusMessage.textContent = 'Your saved position will be restored when the player is ready.';
+  if (playerFrameStatusMessage) playerFrameStatusMessage.textContent = playerState.englishDub
+    ? 'If this episode is unavailable, try another English dub source from the player menu.'
+    : 'Your saved position will be restored when the player is ready.';
   playerFrameStatusActions?.classList.add('hidden');
 }
 
@@ -250,7 +252,7 @@ function renderProviderMenu() {
   const headingText = document.createElement('span');
   headingText.textContent = 'Playback source';
   const headingHint = document.createElement('small');
-  headingHint.textContent = 'Your position is saved';
+  headingHint.textContent = playerState.englishDub ? 'Choose a dub source' : 'Your position is saved';
   heading.append(headingText, headingHint);
   playerProviderMenu.appendChild(heading);
 
@@ -264,7 +266,9 @@ function renderProviderMenu() {
     option.dataset.provider = key;
     option.setAttribute('role', 'menuitemradio');
     option.setAttribute('aria-checked', String(selected));
-    option.setAttribute('aria-label', `${provider.name}${selected ? ', current provider' : ''}. ${providerMeta(provider) || 'Playback source'}`);
+    const subtitle = playerState.englishDub && titanDubUrl(playerState, key)
+      ? 'English dub' : providerMeta(provider) || 'Playback source';
+    option.setAttribute('aria-label', `${provider.name}${selected ? ', current provider' : ''}. ${subtitle}`);
 
     const check = document.createElement('span');
     check.className = 'player-provider-option-check';
@@ -278,8 +282,7 @@ function renderProviderMenu() {
     name.textContent = provider.name;
     const meta = document.createElement('span');
     meta.className = 'player-provider-option-meta';
-    meta.textContent = playerState.englishDub && titanDubUrl(playerState, key)
-      ? 'English dub' : providerMeta(provider) || 'Playback source';
+    meta.textContent = subtitle;
     copy.append(name, meta);
     option.append(check, copy);
 
