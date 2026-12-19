@@ -1,11 +1,11 @@
-import { titanDubUrl } from './titan-dub.js';
+import { titanDubUrl, dubSources } from './titan-dub.js';
 /** Player Overlay & Episode Picker */
 import { fireTV, fireRemoteAction, nativeFireTV } from './fire-tv.js';
 import { getBlockerSettings } from './blocker.js';
 import { resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
-import { getProviderCandidates, getProviderUrlFor, getSettings, PROVIDERS } from './config.js';
+import { getProviderCandidates, getProviderUrlFor, getSettings, PROVIDERS as standardProviders } from './config.js';
 import { fetchWithAuth } from './api.js';
 import { watchRegion } from './provider-browse.js';
 import { BASE_URL, IMG_BASE } from './config.js';
@@ -20,6 +20,11 @@ import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-fra
 import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent, plasmaCommand } from './provider-playback.js';
 import { initPlatinumControls } from './platinum-controls.js';
 import { bindPlayerChrome } from './player-chrome.js';
+
+// Only offered inside a supported English episode, never as a global provider.
+const PROVIDERS = { ...standardProviders, vidnest: {
+  name: 'VidNest', requiresUnsandboxedFrame: true, description: 'English dub'
+} };
 
 /* DOM refs */
 const playerOverlay = document.getElementById('playerOverlay');
@@ -273,7 +278,8 @@ function renderProviderMenu() {
     name.textContent = provider.name;
     const meta = document.createElement('span');
     meta.className = 'player-provider-option-meta';
-    meta.textContent = providerMeta(provider) || 'Playback source';
+    meta.textContent = playerState.englishDub && titanDubUrl(playerState, key)
+      ? 'English dub' : providerMeta(provider) || 'Playback source';
     copy.append(name, meta);
     option.append(check, copy);
 
@@ -357,7 +363,7 @@ async function switchPlayerProvider(providerKey) {
     || previousProvider !== _currentProviderKey
     || playerOverlay?.classList.contains('hidden')) return false;
 
-  if (playerState.englishDub && providerKey !== 'arsenal') {
+  if (playerState.englishDub && !titanDubUrl(playerState, providerKey)) {
     setPlayerState({ ...playerState, englishDub: false });
     _providerCandidates = getProviderCandidates(playerState.type);
   }
@@ -542,7 +548,9 @@ function updatePlaybackHealth(detail) {
 function tryNextProvider(reason = 'The source did not respond') {
   clearHealthTimer();
   closeProviderMenu();
-  const nextKey = playerState.englishDub ? null : getNextProviderCandidate(_providerCandidates, _attemptedProviders);
+  const nextKey = playerState.englishDub
+    ? _providerCandidates.find(key => titanDubUrl(playerState, key) && !_attemptedProviders.has(key))
+    : getNextProviderCandidate(_providerCandidates, _attemptedProviders);
   if (!nextKey && playerState.englishDub) {
     setPlayerHealth('failed', 'English dub did not load', true, 1);
     showPlayerFrameFailure('The English dub did not load. Retry or choose another source for standard playback.');
@@ -1395,6 +1403,7 @@ export function initPlayer() {
 
 function getPlayerSrc(providerKey = _currentProviderKey) {
   const p = playerState;
+  if (providerKey === 'vidnest') return titanDubUrl(p, providerKey);
   let raw = p.type === 'movie'
     ? getProviderUrlFor(providerKey, 'movie', p.id)
     : getProviderUrlFor(providerKey, 'tv', p.id, p.season, p.episode);
@@ -1446,6 +1455,7 @@ function preconnectProvider(url) {
 }
 
 function warmProviderConnections(providerKey) {
+  if (providerKey === 'vidnest') return;
   const provider = PROVIDERS[providerKey];
   if (!provider) return;
   preconnectProvider(getProviderUrlFor(providerKey, 'movie', 0));
@@ -1650,7 +1660,9 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
   const englishDub = audio === 'english-dub' && Boolean(titanDubUrl(playerState));
   resetProviderSession(type);
   if (englishDub) {
-    _currentProviderKey = 'arsenal';
+    const sources = dubSources(!isTauri() && !nativeFireTV && !isElectron());
+    _currentProviderKey = sources[0];
+    _providerCandidates = [...new Set([...sources, 'platinum', ..._providerCandidates])];
     setPlayerState({ ...playerState, englishDub: true });
   } else if (audio === 'english-dub') {
     showToast('This special has no English dub listing. Choose a regular episode.', 'info');
@@ -1885,6 +1897,7 @@ async function switchEpisode(season, episode, knownName = '', options = {}) {
   if (isNext && !handedOff) saveNextEpisodeHandoff(from, to);
   _episodeExplicitlySelected = options.explicit === true;
   setPlayerState({ ...playerState, ...to });
+  if (playerState.englishDub) _attemptedProviders.clear();
   _lastPlaybackCheckpoint = null;
   _resumeConfirmationKey = null;
   updatePlayerTitle(playerState.tmdbData?.title || 'Series', season, episode, knownName);
