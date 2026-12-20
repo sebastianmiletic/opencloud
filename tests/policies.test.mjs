@@ -293,6 +293,14 @@ test('Arsenal and Platinum expose exact movie and TV routes', () => {
   assert.equal(PROVIDERS.vixsrc.userVisible, false);
 });
 
+test('browser provider frames are always sandboxed with a bounded permission set', () => {
+  const source = readFileSync(new URL('../js/player.js', import.meta.url), 'utf8');
+  assert.match(source, /if \(!nativeFireTV\)\s*\{[\s\S]*setAttribute\('sandbox'/);
+  assert.match(source, /allow-scripts/);
+  assert.match(source, /allow-forms/);
+  assert.doesNotMatch(source, /allow-top-navigation/);
+});
+
 test('Omega retains its working tags and exact movie and TV embed URLs', () => {
   const expected = {
     omega: ['https://embedmaster.link/movie/666243', 'https://embedmaster.link/tv/94997/1/1']

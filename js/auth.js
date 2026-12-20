@@ -112,24 +112,47 @@ export async function signUp(email, password, username) {
   }
   try {
     // Sign up first — don't let username check block account creation
-    const { data, error } = await supabaseClient.auth.signUp({
+    const signupBody = JSON.stringify({
       email,
       password,
-      options: {
-        data: {
-          username: username.trim(),
-          display_name: username.trim(),
-          opencloud_install_id: getOrCreateInstallationId()
-        }
+      data: {
+        username: username.trim(),
+        display_name: username.trim(),
+        opencloud_install_id: getOrCreateInstallationId()
       }
     });
+    const response = await fetch(`${SUPABASE_URL}/auth/v1/signup`, {
+      method: 'POST',
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+        'Content-Type': 'application/json'
+      },
+      body: signupBody
+    });
+    const payload = await response.json().catch(() => ({}));
+    let data = payload;
+    let error = null;
+    if (response.ok && payload?.access_token) {
+      const { data: sessionData, error: sessionError } = await supabaseClient.auth.setSession({
+        access_token: payload.access_token,
+        refresh_token: payload.refresh_token
+      });
+      if (sessionError) error = sessionError;
+      data = { user: sessionData?.user || null, session: sessionData?.session || null };
+    } else if (!response.ok) {
+      error = new Error(payload?.msg || payload?.message || 'Signup failed');
+      error.status = response.status;
+      error.code = payload?.error_code || payload?.code;
+    }
     if (error) {
-      // Provide clearer error messages for common Supabase auth errors
-      if (error.message?.toLowerCase().includes('disabled')) {
+      const message = error.message?.toLowerCase() || '';
+      const code = String(error.code || '').toLowerCase();
+      if (message.includes('disabled') || code === 'signup_disabled') {
         throw new Error('Email signups are disabled in Supabase. Go to Authentication > Providers > Email and enable it.');
       }
-      if (error.message?.toLowerCase().includes('already registered') || error.message?.toLowerCase().includes('already exists')) {
-        throw new Error('An account with this email already exists. Try signing in instead.');
+      if (error.status === 422 || code === 'user_already_exists' || message.includes('already registered') || message.includes('already exists')) {
+        throw new Error('Create account request received. If this email is already registered, check your inbox or try signing in.');
       }
       throw error;
     }

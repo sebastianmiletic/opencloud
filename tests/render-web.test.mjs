@@ -38,6 +38,11 @@ test('Render serves build assets and public config without leaking server creden
     const config = await (await fetch(base + '/env.js')).text();
     assert.ok(config.includes('public-anon'));
     assert.ok(!config.includes('private-'));
+    const home = await fetch(base + '/');
+    assert.equal(home.headers.get('cross-origin-opener-policy'), 'same-origin');
+    assert.match(home.headers.get('permissions-policy') || '', /camera=\(\)/);
+    assert.match(home.headers.get('content-security-policy-report-only') || '', /frame-ancestors 'self'/);
+    assert.equal(home.headers.get('x-frame-options'), 'SAMEORIGIN');
     assert.equal((await fetch(base + '/.env')).status, 404);
     assert.equal((await fetch(base + '/package.json')).status, 404);
     assert.equal((await fetch(base + '/api/tmdb/account')).status, 404);

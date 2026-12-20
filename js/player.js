@@ -706,6 +706,7 @@ function sendResumeToProviderFrames() {
   playerFrame.contentWindow.postMessage({
     channel: PLAYER_CONTROL_CHANNEL,
     type: 'resume',
+    preferEnglish: Boolean(playerState.englishDub && _currentProviderKey === 'platinum'),
     seconds: resumePoint.seconds,
     durationSeconds: resumePoint.durationSeconds,
     sessionKey
@@ -1041,6 +1042,13 @@ function handlePlayerFrameInput(detail) {
     }
   }
   if (detail?.type === 'playback-progress') {
+    if (playerState.englishDub && _currentProviderKey === 'platinum' &&
+        detail.sessionKey === playbackContextKey() && detail.eventName === 'playing' &&
+        isPlausiblePlaybackSample(detail.sample) && !detail.sample.englishAudio &&
+        playerFrame && !playerFrame.dataset.audioNotice) {
+      playerFrame.dataset.audioNotice = 'shown';
+      showToast('English audio unconfirmed. Check Platinum’s audio menu or select Arsenal for the dub.', 'info');
+    }
     if (detail.sessionKey === playbackContextKey() && isPlausiblePlaybackSample(detail.sample)
       && detail.eventName === 'playing') {
       _mediaStarted = true;
@@ -1423,7 +1431,7 @@ function getPlayerSrc(providerKey = _currentProviderKey) {
   }
   if (providerKey === 'platinum') {
     const url = new URL(raw);
-    url.searchParams.set('controls', 'false');
+    url.searchParams.set('controls', p.englishDub ? 'true' : 'false');
     url.searchParams.set('color', '#f4f4f4');
     if (p.type === 'tv') url.searchParams.set('autonext', 'false');
     raw = url.toString();
@@ -1483,7 +1491,7 @@ function loadPlayerIframe() {
   platinumControls?.reset(['platinum', 'vsembed', 'arsenal'].includes(providerKey), {
     canTransport: providerKey !== 'arsenal' || desktopBridge,
     canSetAudio: providerKey === 'platinum' || desktopBridge,
-    hasProviderChrome: providerKey !== 'platinum'
+    hasProviderChrome: providerKey !== 'platinum' || Boolean(playerState.englishDub)
   });
   const resumePoint = getCurrentResumePoint();
   _sessionResumePoint = {
@@ -1531,13 +1539,18 @@ function loadPlayerIframe() {
     });
   }
   const blocker = getBlockerSettings();
-  // Plasma and Arsenal reject HTML iframe sandboxing. Desktop window and navigation guards still apply.
-  if (!PROVIDERS[providerKey]?.requiresUnsandboxedFrame && blocker.enabled && (blocker.blockAllTabs || blocker.blockAllWindows)) {
+  const providerPolicy = PROVIDERS[providerKey] || {};
+  // Always isolate cross-origin provider frames. Providers that require an
+  // unsandboxed document only receive the capabilities they need.
+  if (!nativeFireTV) {
     const crossOrigin = new URL(playerSrc, window.location.href).origin !== window.location.origin;
     const permissions = ['allow-scripts', 'allow-forms'];
-    if (crossOrigin) permissions.push('allow-same-origin');
+    const requiresUnsandboxed = providerPolicy.requiresUnsandboxedFrame === true;
+    if (requiresUnsandboxed && providerPolicy.requiresAllowSameOrigin !== false) permissions.push('allow-same-origin');
+    else if (!requiresUnsandboxed && crossOrigin) permissions.push('allow-same-origin');
+    if (requiresUnsandboxed) permissions.push('allow-popups');
     if (nextFrame.sandbox.supports('allow-presentation')) permissions.push('allow-presentation');
-    nextFrame.setAttribute('sandbox', permissions.join(' '));
+    nextFrame.setAttribute('sandbox', [...new Set(permissions)].join(' '));
   }
   nextFrame.src = playerSrc;
   playerFrame = nextFrame;

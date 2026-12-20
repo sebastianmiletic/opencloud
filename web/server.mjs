@@ -75,6 +75,15 @@ export function createWebServer({ env = process.env, root = path.join(project, '
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
     res.setHeader('X-Frame-Options', 'SAMEORIGIN');
+    res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), usb=(), serial=()');
+    res.setHeader('Content-Security-Policy-Report-Only',
+      "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'; " +
+      "script-src 'self' 'unsafe-inline' https://*.supabase.co; " +
+      "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " +
+      "img-src 'self' data: blob: https://image.tmdb.org https://*.tmdb.org https://a.espncdn.com https://*.espncdn.com https://*.akamaized.net https://img.thesports.com https://*.thesports.com https://upload.wikimedia.org; " +
+      "connect-src 'self' https://*.supabase.co https://api.themoviedb.org https://image.tmdb.org https://*.tmdb.org https://api.cameltv.live https://opensubtitles-v3.strem.io https://subs5.strem.io; " +
+      "media-src 'self' blob: https:; frame-src https://vidsrc.cc https://embedmaster.link https://vsembed.ru https://vidsrc.me https://vidsrc.to https://moviesapi.to https://vixsrc.to https://vidlink.pro https://vidnest.fun https://cinesrc.st https://vidfast.pro https://*.cineflix.st https://*.aether.bar https://cloudorchestranova.com https://stellarconductornexus.com https://data.vidsrcme.ru https://www.espn.com https://espnmedia-cdn.akamaized.net;")
     const send = (status, body, type = 'application/json', caching = 'no-store') => {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': caching });
       res.end(req.method === 'HEAD' ? undefined : body);
