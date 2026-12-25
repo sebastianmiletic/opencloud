@@ -720,18 +720,32 @@
       <input type="search" maxlength="120" aria-label="Title or author" placeholder="Search by title or author" autofocus>
       <button class="btn btn-primary">Search</button>
     </form>
-    <div id="bookSources" role="group" aria-label="Book catalog">
-      <button data-source="auto" aria-pressed="true">Auto</button>
-      <button data-source="archive" aria-pressed="false">Archive PDFs</button>
-      <button data-source="library" aria-pressed="false">Open Library</button>
-      <button data-source="index" aria-pressed="false">Z-Library</button>
+    <div id="bookFilters" role="group" aria-label="Search filters">
+      <select name="field" aria-label="Search by">
+        <option value="all">All fields</option><option value="title">Book title</option>
+        <option value="author">Author</option><option value="isbn">ISBN</option>
+      </select>
+      <select name="genre" aria-label="Genre">
+        <option value="">Genre</option><option value="fiction">Fiction</option><option value="fantasy">Fantasy</option>
+        <option value="mystery">Mystery</option><option value="romance">Romance</option><option value="science fiction">Science fiction</option>
+        <option value="horror">Horror</option><option value="adventure">Adventure</option><option value="history">History</option>
+        <option value="biography">Biography</option><option value="science">Science</option><option value="poetry">Poetry</option>
+        <option value="classics">Classics</option>
+      </select>
+      <select name="age" aria-label="Reading age" title="Based on catalog audience tags">
+        <option value="">Reading age</option><option value="children">Children</option>
+        <option value="teen">Young adults</option><option value="adult">Adults</option>
+      </select>
+      <select name="format" aria-label="Format">
+        <option value="">All formats</option><option value="pdf">PDF</option><option value="epub">EPUB</option>
+      </select>
+      <input name="year" aria-label="Publication year" inputmode="numeric" maxlength="4" placeholder="Year">
+      <button id="bookClear" type="button" hidden>Reset</button>
     </div>
     <p id="bookStatus" role="status"></p>
     <div id="bookGrid"></div>
     <footer>
-      <button id="bookPrev" class="btn btn-secondary" disabled>Previous</button>
-      <span id="bookPage"></span>
-      <button id="bookNext" class="btn btn-secondary" disabled>Next</button>
+      <button id="bookNext" class="btn btn-secondary" disabled>Load more</button>
     </footer>
   </dialog>
   <dialog class="books" id="bookDetails" aria-labelledby="bookTitle">
@@ -740,8 +754,9 @@
       <div><h2 id="bookTitle"></h2><p id="bookAuthor"></p></div>
       <form method="dialog"><button class="book-close" aria-label="Close book details"><i class="fas fa-xmark" aria-hidden="true"></i></button></form>
     </header>
-    <button id="bookEditions" class="btn btn-primary" hidden>Find PDF editions</button>
+    <div id="bookLinks"></div>
     <div class="book-actions">
+      <a id="bookEpub" class="btn btn-primary" target="_blank" rel="noopener noreferrer" hidden>Download EPUB</a>
       <a id="bookPdf" class="btn btn-primary" download>Download PDF</a>
       <button id="bookShare" class="btn btn-secondary">Send to Kindle</button>
     </div>
@@ -757,7 +772,7 @@
     </form>
     <p role="status" id="bookHint"></p>
     <a id="bookAmazon" href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">Open Send to Kindle ↗</a>
-    <a id="bookSource" target="_blank" rel="noopener noreferrer">View edition ↗</a>
+
   </dialog>
 
   <dialog id="personDialog" class="person-dialog" aria-label="Person profile">

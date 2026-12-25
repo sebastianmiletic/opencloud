@@ -1,3 +1,5 @@
+import { groupBooks } from './book-works.js';
+
 async function request(url, signal) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error('Book request failed: ' + response.status);
@@ -12,7 +14,6 @@ export function initBooks(closeMenu, getClient, getUser) {
   const search = byId('bookSearch');
   const grid = byId('bookGrid');
   const status = byId('bookStatus');
-  const prev = byId('bookPrev');
   const next = byId('bookNext');
   const pdf = byId('bookPdf');
   const share = byId('bookShare');
@@ -23,13 +24,13 @@ export function initBooks(closeMenu, getClient, getUser) {
   const remember = byId('rememberKindle');
   const submit = delivery.querySelector('button');
   const feedback = byId('kindleStatus');
-  const editions = byId('bookEditions');
-  const sources = byId('bookSources').querySelectorAll('button');
+  const filters = byId('bookFilters');
+  const clear = byId('bookClear');
   const input = search.querySelector('input');
-  let source = 'auto';
-  let currentSource;
+  const year = filters.querySelector('[name=year]');
   let page = 1;
-  let query = '';
+  let books = [];
+  let criteria = {};
   let listing;
   let selection;
   const fallback = 'Download the PDF, then upload it on Amazon’s Send to Kindle page.';
@@ -94,49 +95,55 @@ export function initBooks(closeMenu, getClient, getUser) {
     };
   }
 
-  function switchSource(value, text = input.value) {
-    source = value;
-    for (const button of sources) button.setAttribute('aria-pressed', String(button.dataset.source === source));
-    input.value = text.slice(0, 120);
-    query = input.value.trim();
-    void load(1, source);
-  }
-  for (const button of sources) button.onclick = () => switchSource(button.dataset.source);
-
   async function openBook(book, image) {
     selection?.abort();
     selection = new AbortController();
     const { signal } = selection;
-    const path = '/api/books/' + book.id;
+    let path;
     byId('bookTitle').textContent = book.title;
     byId('bookAuthor').textContent = [book.author, book.year].filter(Boolean).join(' · ');
-    const link = byId('bookSource');
-    link.href = book.work ? 'https://openlibrary.org' + book.work : 'https://archive.org/details/' + book.id;
-    link.textContent = book.work ? 'View on Open Library ↗' : 'View edition ↗';
     byId('bookCover').src = image.src;
-    editions.hidden = !!book.id;
-    editions.textContent = 'Find PDF editions';
-    editions.onclick = () => {
-      details.close();
-      switchSource(book.id ? 'library' : 'archive', book.title);
-    };
-    if (book.listing) {
-      link.href = 'https://rary.z-lib.id/book/' + book.listing;
-      link.textContent = 'View third-party listing ↗';
+    const links = byId('bookLinks');
+    links.replaceChildren();
+    function addLink(label, url) {
+      const link = document.createElement('a');
+      link.href = url;
+      link.textContent = label + ' ↗';
+      link.target = '_blank';
+      link.rel = 'noopener noreferrer';
+      links.append(link);
     }
+    if (book.work) addLink('Book details', 'https://openlibrary.org' + book.work);
+    if (book.gutenberg) addLink('Read online', 'https://www.gutenberg.org/ebooks/' + book.gutenberg);
+    if (book.apple) addLink('Apple Books', 'https://books.apple.com/us/book/id' + book.apple);
+    if (book.doi) addLink('Publisher', 'https://doi.org/' + book.doi);
+    if (!links.childElementCount && book.listing) addLink('Book listing', 'https://rary.z-lib.id/book/' + book.listing);
+    const epub = byId('bookEpub');
+    epub.hidden = !book.epub;
+    if (book.epub) epub.href = 'https://www.gutenberg.org/ebooks/' + book.epub + '.epub3.images';
     address.disabled = remember.disabled = false;
     delivery.hidden = pdf.hidden = share.hidden = amazon.hidden = true;
     share.onclick = null;
-    hint.textContent = 'Checking PDF availability…';
     details.showModal();
     details.scrollTop = 0;
-    if (!book.id) {
-      hint.textContent = 'Search Internet Archive for downloadable editions of this title.';
-      return;
-    }
+    hint.textContent = book.epub ? 'Download the EPUB, then upload it on Amazon’s Send to Kindle page.' : 'No public download found for this book.';
+    amazon.hidden = !book.epub;
+    if (!book.id) return;
+    hint.textContent = 'Checking PDF availability…';
     try {
-      const { size, kindle } = await (await request(path, signal)).json();
-      if (signal.aborted) return;
+      let metadata;
+      for (const id of book.pdfs.slice(0, 4)) {
+        path = '/api/books/' + id;
+        try {
+          metadata = await (await request(path, signal)).json();
+          break;
+        } catch {
+          if (signal.aborted) return;
+        }
+      }
+      if (!metadata || signal.aborted) throw new Error('No PDF');
+      const { size, kindle } = metadata;
+      addLink('PDF edition', 'https://archive.org/details/' + path.split('/').pop());
       pdf.href = path + '/pdf';
       pdf.textContent = 'Download PDF · ' + (size / 1e6).toFixed(1) + ' MB';
       pdf.hidden = amazon.hidden = false;
@@ -174,78 +181,135 @@ export function initBooks(closeMenu, getClient, getUser) {
       };
     } catch {
       if (signal.aborted) return;
-      hint.textContent = 'No public PDF available for this edition.';
-      editions.textContent = 'Search Open Library';
-      editions.hidden = false;
+      hint.textContent = book.epub ? 'The PDF is unavailable. You can download the EPUB.' : 'No public PDF available for these editions.';
+      if (!links.childElementCount) addLink('View edition', 'https://archive.org/details/' + book.id);
     }
   }
 
-  async function load(number, requested = currentSource || source) {
+  function draw() {
+    const top = grid.scrollTop;
+    grid.replaceChildren();
+    for (const book of books) {
+      const tile = document.createElement('button');
+      const cover = new Image();
+      cover.alt = '';
+      cover.loading = 'lazy';
+      cover.onerror = () => {
+        cover.onerror = null;
+        cover.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><path d="M60 71Q43 61 22 66V117Q43 112 60 122Q77 112 98 117V66Q77 61 60 71V122" stroke="#aaa" stroke-width="3" fill="none"/></svg>');
+      };
+      if (book.cover) cover.src = 'https://covers.openlibrary.org/b/id/' + book.cover + '-M.jpg?default=false';
+      else if (book.gutenberg) cover.src = 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg';
+      else if (book.art) cover.src = book.art;
+      else if (book.isbn) cover.src = 'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-M.jpg?default=false';
+      else if (book.id) cover.src = 'https://archive.org/services/img/' + book.id;
+      else cover.onerror();
+      const title = document.createElement('strong');
+      title.textContent = book.title;
+      const author = document.createElement('small');
+      author.textContent = [book.author, book.year].filter(Boolean).join(' · ');
+      tile.append(cover, title, author);
+      if (book.id || book.epub) {
+        const formats = document.createElement('span');
+        formats.textContent = [book.id && 'PDF', book.epub && 'EPUB'].filter(Boolean).join(' · ');
+        tile.append(formats);
+      }
+      tile.onclick = () => openBook(book, cover);
+      grid.append(tile);
+    }
+    grid.scrollTop = top;
+  }
+
+  async function load(number) {
     listing?.abort();
     listing = new AbortController();
     const { signal } = listing;
-    grid.replaceChildren();
-    page = number;
-    shelf.scrollTop = grid.scrollTop = 0;
-    prev.disabled = next.disabled = true;
-    byId('bookPage').textContent = '';
+    if (number === 1) {
+      books = [];
+      grid.replaceChildren();
+      shelf.scrollTop = grid.scrollTop = 0;
+    }
+    next.disabled = true;
+    next.hidden = number === 1;
+    next.textContent = 'Loading…';
     status.textContent = 'Searching books…';
     grid.setAttribute('aria-busy', 'true');
     try {
-      const params = new URLSearchParams({ q: query, page, source: requested });
+      const params = new URLSearchParams({ ...criteria, page: number });
       const data = await (await request('/api/books?' + params, signal)).json();
       if (signal.aborted) return;
-      currentSource = data.source;
-      if (data.fallback) page = 1;
-      const library = currentSource === 'library';
-      const label = currentSource === 'index' ? 'Z-Library (.id)' : library ? 'Open Library' : 'Internet Archive';
-      const reason = data.fallback === 'empty' ? 'No matching PDFs. ' : data.fallback ? 'Catalog unavailable. Showing ' : '';
-      const count = data.total === null ? (query ? 'Catalog listings' : 'Classics') : query ? data.total.toLocaleString() + ' results' : library ? 'Fiction' : 'Popular books';
-      status.textContent = data.books.length ? reason + label + ' · ' + count : 'No matches in ' + label + '. Try another title or author.';
-      for (const book of data.books) {
-        const tile = document.createElement('button');
-        const cover = new Image();
-        cover.alt = '';
-        cover.loading = 'lazy';
-        cover.onerror = () => {
-          cover.onerror = null;
-          cover.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><path d="M60 71Q43 61 22 66V117Q43 112 60 122Q77 112 98 117V66Q77 61 60 71V122" stroke="#aaa" stroke-width="3" fill="none"/></svg>');
-        };
-        if (book.cover) cover.src = 'https://covers.openlibrary.org/b/id/' + book.cover + '-M.jpg?default=false';
-        else if (book.isbn) cover.src = 'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-M.jpg?default=false';
-        else if (book.id) cover.src = 'https://archive.org/services/img/' + book.id;
-        else cover.onerror();
-        const title = document.createElement('strong');
-        title.textContent = book.title;
-        const author = document.createElement('small');
-        author.textContent = [book.author, book.year].filter(Boolean).join(' · ');
-        tile.append(cover, title, author);
-        tile.onclick = () => openBook(book, cover);
-        grid.append(tile);
-      }
-      next.disabled = !data.next;
-      byId('bookPage').textContent = 'Page ' + page;
+      page = number;
+      const previous = books.length;
+      books = groupBooks([...books, ...data.books]);
+      draw();
+      const count = books.length.toLocaleString() + (books.length === 1 ? ' book' : ' books');
+      status.textContent = books.length
+        ? count + (criteria.age ? ' · Based on audience tags' : '') + (previous === books.length ? ' · No new titles on this page' : '')
+        : 'No matches found. Try a different search or fewer filters.';
+      if (data.partial && !books.length) status.textContent += ' Some catalogs are unavailable.';
+      next.hidden = !data.next;
+      next.textContent = 'Load more';
     } catch {
-      if (!signal.aborted) status.textContent = 'Search unavailable. Check your search terms and try again.';
+      if (signal.aborted) return;
+      status.textContent = 'Couldn’t load books. Try again.';
+      next.hidden = false;
+      next.textContent = 'Retry';
+      page = number - 1;
     } finally {
       if (!signal.aborted) {
         grid.removeAttribute('aria-busy');
-        prev.disabled = page <= 1;
+        next.disabled = false;
       }
     }
+  }
+
+  function runSearch() {
+    criteria = { q: input.value.trim() };
+    for (const control of filters.querySelectorAll('[name]')) criteria[control.name] = control.value;
+    clear.hidden = !(criteria.q || criteria.field !== 'all' || criteria.genre || criteria.age || criteria.year || criteria.format);
+    input.setCustomValidity('');
+    if (criteria.field === 'isbn' && criteria.q && !/^(?:\d{9}[0-9X]|\d{13})$/i.test(criteria.q.replace(/[- ]/g, ''))) {
+      input.setCustomValidity('Enter a 10 or 13 digit ISBN.');
+      input.reportValidity();
+      return;
+    }
+    if (year.value && !/^[12]\d{3}$/.test(year.value)) {
+      year.setCustomValidity('Enter a four-digit publication year.');
+      year.reportValidity();
+      return;
+    }
+    year.setCustomValidity('');
+    void load(1);
   }
 
   trigger.classList.remove('hidden');
   trigger.onclick = () => {
     closeMenu();
     shelf.showModal();
-    if (!grid.childElementCount) void load(page);
+    if (!grid.childElementCount) runSearch();
   };
-  search.onsubmit = event => {
-    event.preventDefault();
-    switchSource(source);
+  search.onsubmit = event => { event.preventDefault(); runSearch(); };
+  const placeholders = { all: 'Search books or authors', title: 'Search book titles', author: 'Search authors', isbn: 'Enter ISBN' };
+  filters.onchange = () => {
+    const field = filters.querySelector('[name=field]').value;
+    input.placeholder = placeholders[field];
+    if (field === 'isbn' && !/^(?:\d{9}[0-9X]|\d{13})$/i.test(input.value.replace(/[- ]/g, ''))) {
+      input.select();
+      clear.hidden = false;
+      return;
+    }
+    runSearch();
   };
-  prev.onclick = () => load(page - 1);
+  input.oninput = () => input.setCustomValidity('');
+  year.oninput = () => year.setCustomValidity('');
+  year.onkeydown = event => { if (event.key === 'Enter') year.blur(); };
+  clear.onclick = () => {
+    filters.querySelectorAll('select').forEach(select => { select.selectedIndex = 0; });
+    year.value = input.value = '';
+    input.placeholder = placeholders.all;
+    input.focus();
+    runSearch();
+  };
   next.onclick = () => load(page + 1);
   shelf.onclose = () => listing?.abort();
   details.onclose = () => {

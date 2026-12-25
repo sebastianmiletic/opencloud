@@ -1,3 +1,5 @@
+import { gzipSync } from 'node:zlib';
+import { groupBooks } from '../js/book-works.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createWebServer } from '../web/server.mjs';
@@ -93,49 +95,68 @@ test('Kindle mail requires active access and delivers only selected archive PDFs
   assert.equal(await send(), 429);
 });
 
-test('catalog switches on failure or empty auto search and retries preferred source on new searches', async t => {
+test('editions merge across pages while different authors keep separate works', () => {
+  const first = groupBooks([
+    { title: 'Emma', author: 'Jane Austen', work: '/works/OL1W' },
+    { title: 'EMMA : a novel', author: 'Austen, Jane, 1775-1817', id: 'first' },
+    { title: 'Emma', author: 'Kaoru Mori' }
+  ]);
+  const merged = groupBooks([...first, { title: 'Emma', author: 'Jane Austen', id: 'other' },
+    { title: 'Emma', author: 'Jane Austen', id: 'first' }]);
+  assert.equal(merged.length, 2);
+  assert.deepEqual(merged[0].pdfs, ['first', 'other']);
+  assert.equal(merged[1].author, 'Kaoru Mori');
+});
+
+test('combined search keeps one work, formats and catalog links across six responses', async t => {
   const calls = [];
   const server = createWebServer({ fetchImpl: async url => {
     calls.push(url.hostname);
-    const q = url.searchParams.get('q');
-    if (url.hostname === 'openlibrary.org') {
-      if (q === 'offline') return new Response('down', { status: 503 });
-      return Response.json({ numFound: 1, docs: [{ key: '/works/OL1W', author_name: ['Austen'], title: 'Emma', cover_i: 5 }] });
+    switch (url.hostname) {
+      case 'openlibrary.org':
+        return Response.json({ numFound: 1, docs: [{ key: '/works/OL1W', author_name: ['Jane Austen'], title: 'Emma', cover_i: 5 }] });
+      case 'archive.org':
+        return Response.json({ response: { numFound: 1, docs: [{ identifier: 'emma', title: 'Emma', creator: 'Austen, Jane' }] } });
+      case 'itunes.apple.com':
+        return Response.json({ results: [{ trackId: 7, trackName: 'Emma', artistName: 'Jane Austen' }] });
+      case 'www.gutenberg.org':
+        return new Response(gzipSync('Text#,Type,Title,Authors,Subjects,Bookshelves\n158,Text,Emma,"Austen, Jane",Romance,Classics\n'));
+      case 'api.crossref.org':
+        return Response.json({ message: { items: [{ DOI: '10.1234/abc', title: ['Emma'] }] } });
+      case 'rary.z-lib.id':
+        return new Response(`<div class="resItemBox resItemBoxBooks exactMatch">
+          <div data-isbn="123456789X"><h3 itemprop="name"><a href="/book/emma-1">Emma</a></h3>
+          <div class="authors"><a>Jane Austen</a></div><a href="/login">Download</a>`);
     }
-    if (q.includes('broken')) return new Response('<html>notice</html>');
-    if (q.includes('empty')) return Response.json({ response: { numFound: 0, docs: [] } });
-    return Response.json({ response: { numFound: 1, docs: [{ identifier: 'emma', title: 'Emma' }] } });
-  } });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
-  t.after(() => server.close());
-  const base = 'http://127.0.0.1:' + server.address().port + '/api/books?';
-  const search = async params => (await fetch(base + params)).json();
-  const result = await search('q=broken');
-  assert.equal(result.source, 'library');
-  assert.equal(result.fallback, 'unavailable');
-  assert.equal(result.books[0].work, '/works/OL1W');
-  assert.equal((await search('q=emma')).source, 'archive');
-  assert.equal((await search('q=empty&source=archive')).total, 0);
-  assert.equal((await fetch(base + 'source=invalid')).status, 400);
-  assert.deepEqual(calls, ['archive.org', 'openlibrary.org', 'archive.org', 'archive.org']);
-  assert.equal((await search('q=empty')).fallback, 'empty');
-  assert.equal((await search('q=offline&source=library')).source, 'archive');
-});
-
-test('Auto uses public .id metadata after both catalogs fail without forwarding download links', async t => {
-  const server = createWebServer({ fetchImpl: async url => {
-    if (url.hostname !== 'rary.z-lib.id') return new Response('offline', { status: 503 });
-    assert.equal(url.search, '?q=Emma');
-    return new Response(`<div class="resItemBox resItemBoxBooks exactMatch">
-      <div data-isbn="123456789X"><h3 itemprop="name"><a href="/book/emma-1">Emma &amp; More</a></h3>
-      <div class="authors"><a>Jane Austen</a></div><a href="/login">Download</a>
-      <a href="/s?page=2&amp;q=Emma">Next</a>`);
   } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
   const url = 'http://127.0.0.1:' + server.address().port + '/api/books?q=Emma';
   const data = await (await fetch(url)).json();
-  assert.equal(data.source, 'index');
-  assert.equal(data.next, true);
-  assert.deepEqual(data.books, [{ listing: 'emma-1', title: 'Emma & More', author: 'Jane Austen', isbn: '123456789X' }]);
+  assert.equal(new Set(calls).size, 6);
+  assert.equal(data.partial, false);
+  assert.equal(data.books.length, 1);
+  const b = data.books[0];
+  assert.deepEqual([b.id, b.work, b.epub, b.apple, b.doi, b.listing], ['emma','/works/OL1W',158,7,'10.1234/abc','emma-1']);
+  assert.equal((await fetch(url + '&source=invalid')).status, 400);
+  assert.equal((await fetch(url + '&age=unknown')).status, 400);
+  assert.equal((await fetch(url + '&year=19')).status, 400);
+});
+
+test('an offline catalog does not suppress available results, age and genre require metadata', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname !== 'itunes.apple.com') return new Response('offline', { status: 503 });
+    return Response.json({ results: [
+      { trackId: 10, trackName: 'Test', artistName: 'First Author', genres: ['Young Adult Fiction', 'Fantasy'] },
+      { trackId: 11, trackName: 'Other', artistName: 'First Author', genres: ['Fantasy'] },
+      { trackId: 12, trackName: 'Third', artistName: 'Someone Else', genres: ['Young Adult Fiction', 'Fantasy'] }
+    ] });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/books?field=author&q=First&genre=fantasy';
+  const data = await (await fetch(base + '&age=teen')).json();
+  assert.equal(data.partial, true);
+  assert.deepEqual(data.books.map(b => b.apple), [10]);
+  assert.equal((await (await fetch(base + '&age=adult')).json()).books.length, 0);
 });

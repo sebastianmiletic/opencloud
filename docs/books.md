@@ -15,10 +15,10 @@ Each server process allows up to ten delivery attempts per hour per active user 
 
 Run `node --test tests/books.test.mjs` for mocked provider checks. For a live check use a consenting recipient, confirm email acceptance in Resend and check that the document appears in their Kindle library.
 
-## Catalog selection
+## Unified search
 
-Auto searches Internet Archive for PDFs first. If it returns no matches or cannot respond, Auto tries Open Library. Open Library results describe works and may have no downloadable edition. Use Find PDF editions to look for a matching scan. Switching catalogs preserves the search text. If a provider fails during pagination, the alternate catalog starts on its first page. New searches in Auto retry Internet Archive.
+Each search combines Internet Archive, Open Library, public .id listings, Project Gutenberg, Apple Books and Crossref. A failed or slow response does not discard results from other catalogs. Search terms are sent to the remote catalogs. The server caches responses for five minutes and refreshes the public Gutenberg catalog at most once a day while running. The first search may finish before that catalog loads.
 
-The server uses fixed source URLs and validates responses. A mirror status page reporting HTTP success cannot establish that book search or file downloads work.
+Matching identifiers and normalized titles with compatible author credits group editions together, including across Load more requests. Different authors may have books with identical titles. Missing metadata can cause imperfect matches. The catalog checks several matching scans when the preferred PDF is unavailable. Gutenberg offers EPUB downloads. Other records can link to a publisher or catalog without a public download.
 
-The final fallback uses the public search listings at rary.z-lib.id. This third-party index supplies metadata only. OpenCloud never forwards user credentials or treats its download buttons as PDF files. The source is marked Z-Library (.id) in results. Searches are sent to each catalog attempted. Select a catalog directly to search it first.
+Title, author and ISBN constrain the query. Genre and reading age use catalog subjects and audience tags. These are discovery aids and do not constitute verified content ratings. Entries without matching audience tags are excluded when filtering by age. Publication year uses the year supplied by each catalog, which may describe a work or an individual edition.

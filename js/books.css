@@ -32,7 +32,7 @@ dialog.books {
   height: min(900px, 90dvh);
   padding-bottom: 0;
 }
-.books header, .books footer, #bookSearch, #bookSources, .book-actions {
+.books header, .books footer, #bookSearch, #bookFilters, .book-actions {
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -42,7 +42,7 @@ dialog.books {
 .books h2 { font-size: clamp(26px, 3vw, 36px); line-height: 1.15; letter-spacing: -.035em; overflow-wrap: anywhere; }
 .books p { margin: 16px 0; color: var(--text-secondary); line-height: 1.5; }
 .books button:disabled { opacity: .45; cursor: default; }
-.book-close, #bookSources button {
+.book-close, #bookClear {
   border: none;
   border-radius: var(--control-pill);
   cursor: pointer;
@@ -71,10 +71,7 @@ dialog.books {
   padding: 6px 0;
 }
 #bookSearch input::placeholder, #bookSearch i { color: var(--text-secondary); }
-#bookSources { justify-content: start; gap: 4px; }
-#bookSources button { font-size: .88rem; font-weight: 600; padding: 9px 14px; }
-.book-close:hover, #bookSources button:hover { background: rgb(255 255 255 / .16); }
-#bookSources button[aria-pressed=true] { color: var(--bg-primary); background: var(--accent); }
+.book-close:hover, #bookClear:hover { background: rgb(255 255 255 / .16); }
 #bookStatus { margin: 12px 0; font-size: .88rem; }
 #bookGrid {
   display: grid;
@@ -136,7 +133,6 @@ dialog.books {
 #kindleDelivery button { margin-top: 16px; }
 #kindleStatus:empty { display: none; }
 @media (max-width: 520px) {
-  #bookSources button { font-size: .79rem; padding: 9px 8px; }
   #bookSearch { padding-left: 12px; gap: 6px; }
   #bookSearch i { display: none; }
   .books .btn { padding-inline: 12px; }
@@ -146,8 +142,36 @@ dialog.books {
   #booksDialog[open] { display: block; }
   #bookGrid { overflow: visible; }
 }
-#bookSources { flex-wrap: wrap; }
-@media (max-width: 420px) {
-  #bookSources { display: grid; grid-template-columns: 1fr 1fr; }
-  #bookSources button { padding-block: 7px; }
+#bookFilters { justify-content: flex-start; flex-wrap: wrap; gap: 8px; }
+#bookFilters :is(select, input, button) {
+  min-width: 0;
+  padding: 9px 12px;
+  font: inherit;
+  font-size: .85rem;
+  font-weight: 550;
+  border-radius: var(--control-pill);
+  color: var(--text-primary);
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  background: color-mix(in srgb, currentColor 6%, transparent);
+}
+#bookFilters select { cursor: pointer; }
+#bookFilters option { color: var(--text-primary); background: var(--bg-secondary); }
+#bookFilters input { width: 76px; }
+#bookFilters input::placeholder { color: inherit; }
+#bookFilters select:has(option:checked:not([value=""], [value="all"])), #bookFilters input:not(:placeholder-shown) {
+  background: var(--accent); color: var(--bg-primary);
+}
+#bookFilters #bookClear { background: transparent; border-color: transparent; color: var(--text-secondary); }
+#bookFilters #bookClear:hover { color: var(--text-primary); }
+#bookGrid span { display: block; color: var(--accent-dim); font-size: .72rem; font-weight: 650; margin-top: 7px; letter-spacing: .04em; }
+#bookLinks { display: flex; flex-wrap: wrap; gap: 10px 18px; margin-bottom: 18px; }
+#bookLinks a { color: inherit; font-size: .9rem; }
+.books footer { justify-content: center; }
+.books footer:has(#bookNext[hidden]) { display: none; }
+@media (max-width: 660px) {
+  #bookFilters { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  #bookFilters :is(select, input, button) { width: 100%; font-size: .78rem; padding-inline: 6px; }
+}
+@media (max-width: 380px) {
+  #bookFilters { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
