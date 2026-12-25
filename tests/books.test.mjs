@@ -121,3 +121,21 @@ test('catalog switches on failure or empty auto search and retries preferred sou
   assert.equal((await search('q=empty')).fallback, 'empty');
   assert.equal((await search('q=offline&source=library')).source, 'archive');
 });
+
+test('Auto uses public .id metadata after both catalogs fail without forwarding download links', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname !== 'rary.z-lib.id') return new Response('offline', { status: 503 });
+    assert.equal(url.search, '?q=Emma');
+    return new Response(`<div class="resItemBox resItemBoxBooks exactMatch">
+      <div data-isbn="123456789X"><h3 itemprop="name"><a href="/book/emma-1">Emma &amp; More</a></h3>
+      <div class="authors"><a>Jane Austen</a></div><a href="/login">Download</a>
+      <a href="/s?page=2&amp;q=Emma">Next</a>`);
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/books?q=Emma';
+  const data = await (await fetch(url)).json();
+  assert.equal(data.source, 'index');
+  assert.equal(data.next, true);
+  assert.deepEqual(data.books, [{ listing: 'emma-1', title: 'Emma & More', author: 'Jane Austen', isbn: '123456789X' }]);
+});

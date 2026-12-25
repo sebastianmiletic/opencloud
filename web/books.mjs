@@ -1,3 +1,4 @@
+import { indexResults } from './book-index.mjs';
 import { createKindle } from './kindle.mjs';
 import { pipeline } from 'node:stream/promises';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -25,7 +26,9 @@ function createSearch(fetchImpl) {
   let nextLibraryRequest = 0;
   async function lookup(source, query, page, signal) {
     const library = source === 'library';
-    const url = library ? new URL('https://openlibrary.org/search.json') : catalogUrl(query, page);
+    const url = source === 'index' ? new URL('https://rary.z-lib.id/s')
+      : library ? new URL('https://openlibrary.org/search.json') : catalogUrl(query, page);
+    if (source === 'index') url.search = new URLSearchParams({ ...(page > 1 && { page }), q: query || 'classics' });
     if (library) {
       url.search = new URLSearchParams({
         q: query ? query.match(/[\p{L}\p{M}\p{N}]+/gu).join(' ') : 'subject:fiction',
@@ -46,6 +49,13 @@ function createSearch(fetchImpl) {
       redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
     });
     if (!result.ok) throw new Error('Catalog unavailable');
+    const data = source === 'index' ? indexResults(await result.text(), page) : await parseCatalog(result, source, page);
+    if (cache.size >= 100) cache.delete(cache.keys().next().value);
+    cache.set(url.href, { until: Date.now() + 300000, data });
+    return data;
+  }
+  async function parseCatalog(result, source, page) {
+    const library = source === 'library';
     const json = await result.json();
     const { docs, numFound } = library ? json : json.response;
     if (!Array.isArray(docs) || !Number.isSafeInteger(numFound)) throw new Error('Invalid response');
@@ -58,28 +68,24 @@ function createSearch(fetchImpl) {
           id: d.identifier, title: String(d.title), author: [d.creator].flat().filter(Boolean).join(', '), year: d.year
         }));
     if (docs.length && !books.length) throw new Error('Invalid catalog entries');
-    const data = { source, books, total: numFound, next: page * rows < numFound };
-    if (cache.size >= 100) cache.delete(cache.keys().next().value);
-    cache.set(url.href, { until: Date.now() + 300000, data });
-    return data;
+    return { source, books, total: numFound, next: page * rows < numFound };
   }
   return async (source, query, page, signal) => {
-    const primary = source === 'library' ? 'library' : 'archive';
+    const primary = source === 'auto' ? 'archive' : source;
+    const order = [...new Set([primary, 'archive', 'library', 'index'])];
     let empty;
-    try {
-      const data = await lookup(primary, query, page, signal);
-      if (data.books.length || page > 1 || source !== 'auto') return data;
-      empty = data;
-    } catch (error) {
-      if (signal.aborted) throw error;
+    for (const provider of order) {
+      try {
+        const data = await lookup(provider, query, provider === primary ? page : 1, signal);
+        if (provider === primary && (data.books.length || page > 1 || source !== 'auto')) return data;
+        if (data.books.length) return { ...data, fallback: empty ? 'empty' : 'unavailable' };
+        empty ??= data;
+      } catch (error) {
+        if (signal.aborted) throw error;
+      }
     }
-    try {
-      const data = await lookup(primary === 'archive' ? 'library' : 'archive', query, 1, signal);
-      return { ...data, fallback: empty ? 'empty' : 'unavailable' };
-    } catch (error) {
-      if (empty) return empty;
-      throw error;
-    }
+    if (empty) return empty;
+    throw new Error('All book catalogs unavailable');
   };
 }
 
@@ -128,7 +134,7 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
         const page = Number(url.searchParams.get('page') ?? 1);
         const query = (url.searchParams.get('q') || '').trim();
         const source = url.searchParams.get('source') || 'auto';
-        if (!catalogUrl(query, page) || !['auto', 'archive', 'library'].includes(source)) return send(400);
+        if (!catalogUrl(query, page) || !['auto', 'archive', 'library', 'index'].includes(source)) return send(400);
         return send(200, await search(source, query, page, controller.signal));
       }
       if (!id || !validId.test(id)) return send(404);

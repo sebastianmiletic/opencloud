@@ -20,3 +20,5 @@ Run `node --test tests/books.test.mjs` for mocked provider checks. For a live ch
 Auto searches Internet Archive for PDFs first. If it returns no matches or cannot respond, Auto tries Open Library. Open Library results describe works and may have no downloadable edition. Use Find PDF editions to look for a matching scan. Switching catalogs preserves the search text. If a provider fails during pagination, the alternate catalog starts on its first page. New searches in Auto retry Internet Archive.
 
 The server uses fixed source URLs and validates responses. A mirror status page reporting HTTP success cannot establish that book search or file downloads work.
+
+The final fallback uses the public search listings at rary.z-lib.id. This third-party index supplies metadata only. OpenCloud never forwards user credentials or treats its download buttons as PDF files. The source is marked Z-Library (.id) in results. Searches are sent to each catalog attempted. Select a catalog directly to search it first.

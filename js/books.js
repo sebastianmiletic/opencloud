@@ -114,19 +114,23 @@ export function initBooks(closeMenu, getClient, getUser) {
     link.href = book.work ? 'https://openlibrary.org' + book.work : 'https://archive.org/details/' + book.id;
     link.textContent = book.work ? 'View on Open Library ↗' : 'View edition ↗';
     byId('bookCover').src = image.src;
-    editions.hidden = !book.work;
+    editions.hidden = !!book.id;
     editions.textContent = 'Find PDF editions';
     editions.onclick = () => {
       details.close();
-      switchSource(book.work ? 'archive' : 'library', book.title);
+      switchSource(book.id ? 'library' : 'archive', book.title);
     };
+    if (book.listing) {
+      link.href = 'https://rary.z-lib.id/book/' + book.listing;
+      link.textContent = 'View third-party listing ↗';
+    }
     address.disabled = remember.disabled = false;
     delivery.hidden = pdf.hidden = share.hidden = amazon.hidden = true;
     share.onclick = null;
     hint.textContent = 'Checking PDF availability…';
     details.showModal();
     details.scrollTop = 0;
-    if (book.work) {
+    if (!book.id) {
       hint.textContent = 'Search Internet Archive for downloadable editions of this title.';
       return;
     }
@@ -194,9 +198,9 @@ export function initBooks(closeMenu, getClient, getUser) {
       currentSource = data.source;
       if (data.fallback) page = 1;
       const library = currentSource === 'library';
-      const label = library ? 'Open Library' : 'Internet Archive';
+      const label = currentSource === 'index' ? 'Z-Library (.id)' : library ? 'Open Library' : 'Internet Archive';
       const reason = data.fallback === 'empty' ? 'No matching PDFs. ' : data.fallback ? 'Catalog unavailable. Showing ' : '';
-      const count = query ? data.total.toLocaleString() + ' results' : library ? 'Fiction' : 'Popular books';
+      const count = data.total === null ? (query ? 'Catalog listings' : 'Classics') : query ? data.total.toLocaleString() + ' results' : library ? 'Fiction' : 'Popular books';
       status.textContent = data.books.length ? reason + label + ' · ' + count : 'No matches in ' + label + '. Try another title or author.';
       for (const book of data.books) {
         const tile = document.createElement('button');
@@ -208,6 +212,7 @@ export function initBooks(closeMenu, getClient, getUser) {
           cover.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><path d="M60 71Q43 61 22 66V117Q43 112 60 122Q77 112 98 117V66Q77 61 60 71V122" stroke="#aaa" stroke-width="3" fill="none"/></svg>');
         };
         if (book.cover) cover.src = 'https://covers.openlibrary.org/b/id/' + book.cover + '-M.jpg?default=false';
+        else if (book.isbn) cover.src = 'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-M.jpg?default=false';
         else if (book.id) cover.src = 'https://archive.org/services/img/' + book.id;
         else cover.onerror();
         const title = document.createElement('strong');

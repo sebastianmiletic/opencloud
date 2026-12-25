@@ -146,3 +146,8 @@ dialog.books {
   #booksDialog[open] { display: block; }
   #bookGrid { overflow: visible; }
 }
+#bookSources { flex-wrap: wrap; }
+@media (max-width: 420px) {
+  #bookSources { display: grid; grid-template-columns: 1fr 1fr; }
+  #bookSources button { padding-block: 7px; }
+}
