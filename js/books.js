@@ -114,17 +114,80 @@ export function initBooks(closeMenu, getClient, getUser) {
       links.append(link);
     }
     if (book.work) addLink('Book details', 'https://openlibrary.org' + book.work);
-    if (book.gutenberg) addLink('Read online', 'https://www.gutenberg.org/ebooks/' + book.gutenberg);
+    if (book.gutenberg) addLink('Project Gutenberg', 'https://www.gutenberg.org/ebooks/' + book.gutenberg);
     if (book.apple) addLink('Apple Books', 'https://books.apple.com/us/book/id' + book.apple);
     if (book.doi) addLink('Publisher', 'https://doi.org/' + book.doi);
     if (!links.childElementCount && book.listing) addLink('Book listing', 'https://rary.z-lib.id/book/' + book.listing);
     const epub = byId('bookEpub');
     epub.hidden = !book.epub;
-    if (book.epub) epub.href = 'https://www.gutenberg.org/ebooks/' + book.epub + '.epub3.images';
+    if (book.epub) epub.href = '/api/books/gutenberg/' + book.epub + '/epub';
     address.disabled = remember.disabled = false;
     delivery.hidden = pdf.hidden = share.hidden = amazon.hidden = true;
     share.onclick = null;
-    hint.textContent = 'Checking available editions…';
+    const read = byId('bookRead');
+    const format = byId('bookReadFormat');
+    const notice = byId('bookAvailability');
+    const kindlePanel = byId('bookKindle');
+    const extras = byId('bookExtras');
+    const label = read.querySelector('span');
+    kindlePanel.open = extras.open = false;
+    read.disabled = false;
+    format.replaceChildren();
+    byId('bookBackdrop').src = image.src;
+    const userKey = 'oc_reader_' + (getUser()?.id || 'local') + '_';
+    const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg);
+    let preferred = '';
+    try { preferred = localStorage.getItem(preferredKey); } catch { /* Storage is optional. */ }
+    const positionKey = () => {
+      const url = format.value === 'pdf' ? pdf.href : epub.href;
+      return userKey + new URL(url).pathname;
+    };
+    function updateReadLabel() {
+      label.textContent = 'Read now';
+      try {
+        if (localStorage.getItem(positionKey())) label.textContent = 'Continue reading';
+      } catch { /* Private browsing can disable storage. */ }
+    }
+    function updateActions() {
+      const active = format.value;
+      format.replaceChildren();
+      if (!epub.hidden) format.add(new Option('EPUB', 'epub'));
+      if (!pdf.hidden) format.add(new Option('PDF', 'pdf'));
+      if (active) format.value = active;
+      if ([...format.options].some(option => option.value === preferred)) format.value = preferred;
+      const empty = !format.options.length;
+      format.hidden = format.options.length < 2;
+      byId('bookReadActions').hidden = kindlePanel.hidden = details.querySelector('.book-actions').hidden = empty;
+      extras.hidden = !links.childElementCount;
+      if (!empty) {
+        notice.textContent = '';
+        updateReadLabel();
+      }
+    }
+    format.onchange = () => {
+      preferred = format.value;
+      updateReadLabel();
+    };
+    read.onclick = async () => {
+      read.disabled = true;
+      notice.textContent = '';
+      try {
+        const { openReader } = await import('./book-reader.js');
+        if (signal.aborted) return;
+        preferred = format.value;
+        try { localStorage.setItem(preferredKey, preferred); } catch { /* Storage is optional. */ }
+        read.disabled = false;
+        read.focus({ preventScroll: true });
+        await openReader({ title: book.title, type: format.value, key: positionKey(),
+          url: format.value === 'pdf' ? pdf.href : epub.href });
+        if (!signal.aborted) updateReadLabel();
+      } catch {
+        if (!signal.aborted) notice.textContent = 'Couldn’t open the reader. Try again or download the book.';
+      } finally { if (!signal.aborted) read.disabled = false; }
+    };
+    notice.textContent = 'Checking available editions…';
+    hint.textContent = 'Download the EPUB, then upload it on Amazon’s Send to Kindle page.';
+    updateActions();
     details.showModal();
     details.scrollTop = 0;
     amazon.hidden = !book.epub;
@@ -144,8 +207,9 @@ export function initBooks(closeMenu, getClient, getUser) {
           if (signal.aborted) return;
           if (files.epubSize && epub.hidden) {
             epub.href = candidate + '/epub';
-            epub.textContent = 'Download EPUB · ' + (files.epubSize / 1e6).toFixed(1) + ' MB';
+            epub.textContent = 'EPUB · ' + (files.epubSize / 1e6).toFixed(1) + ' MB';
             epub.hidden = amazon.hidden = false;
+            updateActions();
           }
           if (files.size && !metadata) {
             path = candidate;
@@ -158,7 +222,7 @@ export function initBooks(closeMenu, getClient, getUser) {
         }
       }
     }
-    epub.textContent = 'Download EPUB';
+    epub.textContent = 'EPUB';
     try {
       await checkEditions([book.archiveEpub, ...book.pdfs].filter(Boolean));
       if (!metadata && !signal.aborted && book.author) {
@@ -170,17 +234,20 @@ export function initBooks(closeMenu, getClient, getUser) {
       }
       if (signal.aborted) return;
       if (!metadata) {
-        hint.textContent = !epub.hidden ? 'Download the EPUB, then upload it on Amazon’s Send to Kindle page.'
+        notice.textContent = !epub.hidden ? ''
           : lookupFailed ? 'Couldn’t check every edition. Reopen this book to retry.'
           : 'No public PDF or EPUB found for this title.';
         if (!links.childElementCount && book.id) addLink('View edition', 'https://archive.org/details/' + book.id);
+        updateActions();
+        extras.open = epub.hidden;
         return;
       }
       const { size, kindle } = metadata;
       addLink('PDF edition', 'https://archive.org/details/' + path.split('/').pop());
       pdf.href = path + '/pdf';
-      pdf.textContent = 'Download PDF · ' + (size / 1e6).toFixed(1) + ' MB';
+      pdf.textContent = 'PDF · ' + (size / 1e6).toFixed(1) + ' MB';
       pdf.hidden = amazon.hidden = false;
+      updateActions();
       hint.textContent = fallback;
       if (kindle && size <= kindle.maxBytes) setupDelivery(path, kindle.sender, signal);
       if (kindle && size > kindle.maxBytes) hint.textContent = 'Over the email limit. ' + fallback;

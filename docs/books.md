@@ -22,3 +22,9 @@ Each search combines Internet Archive, Open Library, public .id listings, Projec
 Matching identifiers and normalized titles with compatible author credits group editions together, including across Load more requests. Different authors may have books with identical titles. Missing metadata can cause imperfect matches. The catalog checks alternate scans and searches by title and author if the first search did not identify a public PDF. Gutenberg offers EPUB downloads. Other records can link to a publisher or catalog without a public download.
 
 Title, author and ISBN constrain the query. Genre and reading age use catalog subjects and audience tags. These are discovery aids and do not constitute verified content ratings. Entries without matching audience tags are excluded when filtering by age. Publication year uses the year supplied by each catalog, which may describe a work or an individual edition.
+
+## In-app reader
+
+Open a book with a public file and choose Read now. When both formats are available, use the format selector beside the reading button. EPUB sections use adjustable text and PDF pages use zoom. Use the arrows, position slider or number field to navigate. The theme button cycles through night, paper and sepia. The back button or Escape returns to book details.
+
+Reading position, zoom, theme and the last selected format are stored locally per account and edition. Clearing browser storage removes this progress. The reader displays EPUB text and embedded raster images with its own layout. Publisher scripts, remote images and complex fixed layouts are not supported. EPUBs exceeding 128 MiB compressed or expanded can still be downloaded. PDF.js assets and fonts ship with the web build.

@@ -100,6 +100,21 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
     res.once('close', () => controller.abort());
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     try {
+      const gutenberg = url.pathname.match(/^\/api\/books\/gutenberg\/([1-9]\d{0,6})\/epub$/);
+      if (gutenberg) {
+        const number = gutenberg[1];
+        const transfer = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
+        const response = await fetchImpl('https://www.gutenberg.org/cache/epub/' + number + '/pg' + number + '-images-3.epub',
+          { redirect: 'error', signal: transfer });
+        if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== fileTypes.epub) {
+          await response.body?.cancel();
+          return send(404);
+        }
+        res.writeHead(200, { 'Content-Type': fileTypes.epub, 'Content-Disposition': 'attachment; filename="pg' + number + '.epub"',
+          'Cache-Control': 'private, max-age=86400' });
+        await pipeline(response.body, res, { signal: transfer });
+        return;
+      }
       if (url.pathname === '/api/books/editions' && url.searchParams.has('title')) {
         return send(200, { ids: await findEditions(url.searchParams, fetchImpl, signal) });
       }

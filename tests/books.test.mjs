@@ -215,3 +215,22 @@ test('archive format metadata survives grouping and does not advertise PDF for E
   assert.equal(book.archiveEpub, 'only');
   assert.match(catalogUrl('Patria Fernando Aramburu', 1).searchParams.get('q'), /title:"Patria".*creator:"Aramburu"/);
 });
+
+test('built-in reader serves Gutenberg EPUBs on the app origin and rejects missing or non-book data', async t => {
+  const requests = [];
+  const server = createWebServer({ fetchImpl: async (url, options) => {
+    requests.push([url, options.redirect]);
+    if (url.endsWith('/pg1342-images-3.epub')) return new Response('PK03', { headers: { 'Content-Type': 'application/epub+zip' } });
+    return new Response('<html>Unavailable</html>', { headers: { 'Content-Type': 'text/html' } });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/books/gutenberg/';
+  const epub = await fetch(base + '1342/epub');
+  assert.equal(epub.headers.get('content-type'), 'application/epub+zip');
+  assert.equal(await epub.text(), 'PK03');
+  assert.deepEqual(requests, [['https://www.gutenberg.org/cache/epub/1342/pg1342-images-3.epub', 'error']]);
+  assert.equal((await fetch(base + '99999/epub')).status, 404);
+  assert.equal((await fetch(base + 'invalid/epub')).status, 404);
+  assert.equal(requests.length, 2);
+});

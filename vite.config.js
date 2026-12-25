@@ -1,3 +1,4 @@
+import { cp } from 'node:fs/promises';
 import { createBooksHandler } from './web/books.mjs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
@@ -20,6 +21,14 @@ export default defineConfig(({ mode }) => {
   return {
     clearScreen: false,
     plugins: [{
+      name: 'opencloud-pdf-resources',
+      apply: 'build',
+      async writeBundle({ dir }) {
+        for (const folder of ['cmaps', 'standard_fonts', 'wasm', 'LICENSE']) {
+          await cp('node_modules/pdfjs-dist/' + folder, dir + '/pdf-resources/' + folder, { recursive: true });
+        }
+      }
+    }, {
       name: 'opencloud-local-env',
       configureServer(server) {
         const books = createBooksHandler(fetch, env);

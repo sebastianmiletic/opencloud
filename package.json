@@ -136,6 +136,8 @@
     "@fortawesome/fontawesome-free": "^6.7.2",
     "@supabase/supabase-js": "^2.110.7",
     "csv-parse": "^6.2.1",
-    "hls.js": "^1.7.3"
+    "fflate": "^0.8.4",
+    "hls.js": "^1.7.3",
+    "pdfjs-dist": "^6.5.438"
   }
 }

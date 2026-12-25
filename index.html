@@ -761,29 +761,65 @@
     </footer>
   </dialog>
   <dialog class="books" id="bookDetails" aria-labelledby="bookTitle">
-    <header>
+    <img id="bookBackdrop" alt="" aria-hidden="true">
+    <form method="dialog" class="book-dismiss"><button class="book-close" aria-label="Close book details"><i class="fas fa-xmark" aria-hidden="true"></i></button></form>
+    <div class="book-overview">
       <img id="bookCover" alt="">
-      <div><h2 id="bookTitle"></h2><p id="bookAuthor"></p></div>
-      <form method="dialog"><button class="book-close" aria-label="Close book details"><i class="fas fa-xmark" aria-hidden="true"></i></button></form>
-    </header>
-    <div id="bookLinks"></div>
-    <div class="book-actions">
-      <a id="bookEpub" class="btn btn-primary" target="_blank" rel="noopener noreferrer" hidden>Download EPUB</a>
-      <a id="bookPdf" class="btn btn-primary" download>Download PDF</a>
-      <button id="bookShare" class="btn btn-secondary">Send to Kindle</button>
+      <div class="book-copy">
+        <h2 id="bookTitle"></h2>
+        <p id="bookAuthor"></p>
+        <div id="bookReadActions" hidden>
+          <button class="btn btn-primary" id="bookRead" type="button" aria-haspopup="dialog"><i class="fas fa-book-open" aria-hidden="true"></i><span>Read now</span></button>
+          <select id="bookReadFormat" aria-label="Reading format"></select>
+        </div>
+        <p id="bookAvailability" role="status"></p>
+      </div>
     </div>
-    <form id="kindleDelivery" hidden>
-      <label for="kindleAddress">Send-to-Kindle email</label>
-      <input id="kindleAddress" type="email" required maxlength="75" autocomplete="off" placeholder="yourname@kindle.com">
-      <p>Once per Amazon account, add <strong id="kindleSender"></strong> to your
-        <a href="https://www.amazon.com/mycd" target="_blank" rel="noopener noreferrer">approved senders</a>
-        under Personal Document Settings.</p>
-      <label><input id="rememberKindle" type="checkbox"> Remember on this device</label>
-      <button class="btn btn-primary">Send to Kindle</button>
-      <p id="kindleStatus" role="status"></p>
-    </form>
-    <p role="status" id="bookHint"></p>
-    <a id="bookAmazon" href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">Open Send to Kindle ↗</a>
+    <div class="book-actions" hidden>
+      <span><i class="fas fa-arrow-down" aria-hidden="true"></i> Download</span>
+      <a id="bookEpub" download hidden>EPUB</a>
+      <a id="bookPdf" download hidden>PDF</a>
+    </div>
+    <details id="bookKindle" hidden>
+      <summary><i class="fas fa-tablet-screen-button" aria-hidden="true"></i> Send to Kindle</summary>
+      <button id="bookShare" class="btn btn-secondary" hidden>Prepare for sharing</button>
+      <form id="kindleDelivery" hidden>
+        <label for="kindleAddress">Send-to-Kindle email</label>
+        <input id="kindleAddress" type="email" required maxlength="75" autocomplete="off" placeholder="yourname@kindle.com">
+        <p>Once per Amazon account, add <strong id="kindleSender"></strong> to your
+          <a href="https://www.amazon.com/mycd" target="_blank" rel="noopener noreferrer">approved senders</a>
+          under Personal Document Settings.</p>
+        <label><input id="rememberKindle" type="checkbox"> Remember on this device</label>
+        <button class="btn btn-primary">Send to Kindle</button>
+        <p id="kindleStatus" role="status"></p>
+      </form>
+      <p role="status" id="bookHint"></p>
+      <a id="bookAmazon" href="https://www.amazon.com/sendtokindle" target="_blank" rel="noopener noreferrer">Open Send to Kindle ↗</a>
+    </details>
+    <details id="bookExtras">
+      <summary><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> More about this book</summary>
+      <div id="bookLinks"></div>
+    </details>
+  </dialog>
+
+  <dialog id="bookReader" aria-labelledby="readerTitle">
+    <header>
+      <form method="dialog"><button aria-label="Back to book" title="Back to book"><i class="fas fa-arrow-left" aria-hidden="true"></i></button></form>
+      <div><h2 id="readerTitle"></h2><small id="readerInfo"></small></div>
+      <button id="readerTheme" title="Switch reading theme" aria-label="Switch reading theme"><i class="fas fa-circle-half-stroke" aria-hidden="true"></i></button>
+      <button id="readerSmaller" aria-label="Zoom out" title="Zoom out">−</button>
+      <button id="readerLarger" aria-label="Zoom in" title="Zoom in">+</button>
+    </header>
+    <div id="readerViewport" tabindex="0" role="region" aria-label="Book content"></div>
+    <div id="readerNotice" role="status"></div>
+    <footer>
+      <button id="readerPrevious" aria-label="Previous" title="Previous"><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+      <div>
+        <input type="range" min="1" max="1" value="1" id="readerProgress" aria-label="Reading position">
+        <label><span id="readerUnit"></span><input type="number" min="1" inputmode="numeric" id="readerNumber" aria-label="Go to page or section"><span id="readerCount"></span></label>
+      </div>
+      <button id="readerNext" aria-label="Next" title="Next"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+    </footer>
 
   </dialog>
 

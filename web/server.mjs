@@ -11,7 +11,7 @@ import { createHandheldAccount } from './handheld-account.mjs';
 import { sportsContentUpstream, standingsUpstream } from '../js/sports-standings.js';
 
 const project = fileURLToPath(new URL('../', import.meta.url));
-const mime = { '.html': 'text/html', '.js': 'application/javascript', '.css': 'text/css',
+const mime = { '.html': 'text/html', '.js': 'application/javascript', '.mjs': 'application/javascript', '.wasm': 'application/wasm', '.css': 'text/css',
   '.json': 'application/json', '.mp4': 'video/mp4', '.webm': 'video/webm', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml',
   '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.webp': 'image/webp' };
 
