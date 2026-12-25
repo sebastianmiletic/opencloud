@@ -33,6 +33,7 @@ export function initBooks(closeMenu, getClient, getUser) {
   let criteria = {};
   let listing;
   let selection;
+  const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><path d="M60 71Q43 61 22 66V117Q43 112 60 122Q77 112 98 117V66Q77 61 60 71V122" stroke="#aaa" stroke-width="3" fill="none"/></svg>');
   const fallback = 'Download the PDF, then upload it on Amazon’s Send to Kindle page.';
 
   function setupDelivery(path, sender, signal) {
@@ -102,7 +103,14 @@ export function initBooks(closeMenu, getClient, getUser) {
     let path;
     byId('bookTitle').textContent = book.title;
     byId('bookAuthor').textContent = [book.author, book.year].filter(Boolean).join(' · ');
-    byId('bookCover').src = image.src;
+    function showCover() {
+      const src = image.complete && image.naturalWidth ? image.src : placeholder;
+      byId('bookCover').src = src;
+      byId('bookBackdrop').src = src;
+    }
+    showCover();
+    image.addEventListener('load', showCover, { signal });
+    image.loading = 'eager';
     const links = byId('bookLinks');
     links.replaceChildren();
     function addLink(label, url) {
@@ -133,7 +141,6 @@ export function initBooks(closeMenu, getClient, getUser) {
     kindlePanel.open = extras.open = false;
     read.disabled = false;
     format.replaceChildren();
-    byId('bookBackdrop').src = image.src;
     const userKey = 'oc_reader_' + (getUser()?.id || 'local') + '_';
     const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg);
     let preferred = '';
@@ -294,16 +301,20 @@ export function initBooks(closeMenu, getClient, getUser) {
       const cover = new Image();
       cover.alt = '';
       cover.loading = 'lazy';
-      cover.onerror = () => {
-        cover.onerror = null;
-        cover.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><path d="M60 71Q43 61 22 66V117Q43 112 60 122Q77 112 98 117V66Q77 61 60 71V122" stroke="#aaa" stroke-width="3" fill="none"/></svg>');
+      const candidates = [
+        book.cover && 'https://covers.openlibrary.org/b/id/' + book.cover + '-M.jpg?default=false',
+        book.gutenberg && 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg',
+        book.art,
+        book.id && 'https://archive.org/services/img/' + book.id,
+        book.isbn && 'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-M.jpg?default=false'
+      ].filter(Boolean);
+      const tryCover = () => {
+        const url = candidates.shift();
+        if (!url) cover.onerror = null;
+        cover.src = url || placeholder;
       };
-      if (book.cover) cover.src = 'https://covers.openlibrary.org/b/id/' + book.cover + '-M.jpg?default=false';
-      else if (book.gutenberg) cover.src = 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg';
-      else if (book.art) cover.src = book.art;
-      else if (book.isbn) cover.src = 'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-M.jpg?default=false';
-      else if (book.id) cover.src = 'https://archive.org/services/img/' + book.id;
-      else cover.onerror();
+      cover.onerror = tryCover;
+      tryCover();
       const title = document.createElement('strong');
       title.textContent = book.title;
       const author = document.createElement('small');

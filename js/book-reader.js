@@ -59,8 +59,13 @@ export function openReader({ title, type, url, key }) {
   dialog.showModal();
   viewport.focus({ preventScroll: true });
 
+  let scrollPosition = 0;
   function fraction() {
-    return viewport.scrollTop / Math.max(1, viewport.scrollHeight - viewport.clientHeight);
+    // A closed native dialog has zero layout dimensions. Keep the last visible position.
+    if (viewport.clientHeight) {
+      scrollPosition = clamp(viewport.scrollTop / Math.max(1, viewport.scrollHeight - viewport.clientHeight), 0, 1);
+    }
+    return scrollPosition;
   }
   function save() {
     if (!ready) return;
@@ -150,7 +155,13 @@ export function openReader({ title, type, url, key }) {
       if (current + move >= 1 && current + move <= count) void display(current + move);
     }
   });
-  on(viewport, 'scroll', () => { clearTimeout(saveTimer); saveTimer = setTimeout(save, 180); });
+  on(viewport, 'scroll', () => {
+    if (!ready) return;
+    fraction();
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(save, 180);
+  });
+  on(window, 'pagehide', save);
   on(window, 'resize', () => {
     clearTimeout(resizeTimer);
     if (isPdf) resizeTimer = setTimeout(() => resize(0), 160);
