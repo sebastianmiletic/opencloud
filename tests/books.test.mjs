@@ -197,7 +197,7 @@ test('edition lookup only keeps matching titles and authors outside the first se
     assert.equal(url.hostname, 'archive.org');
     assert.match(url.searchParams.get('q'), /creator:\("fernando" AND "aramburu"\)/);
     return Response.json({ response: { docs: [
-      { identifier: 'same', title: 'Patria', creator: 'Aramburu, Fernando' },
+      { identifier: 'same', title: 'Patria: A Novel', creator: 'Aramburu, Fernando' },
       { identifier: 'different', title: 'Patria', creator: 'Another Author' },
       { identifier: 'adaptation', title: 'Patria (novela gráfica)', creator: 'Fernando Aramburu' }
     ] } });
@@ -232,5 +232,51 @@ test('built-in reader serves Gutenberg EPUBs on the app origin and rejects missi
   assert.deepEqual(requests, [['https://www.gutenberg.org/cache/epub/1342/pg1342-images-3.epub', 'error']]);
   assert.equal((await fetch(base + '99999/epub')).status, 404);
   assert.equal((await fetch(base + 'invalid/epub')).status, 404);
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 4);
+});
+
+test('Open Library supplies public edition candidates and Gutenberg IDs independently of other catalogs', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname !== 'openlibrary.org') return new Response(null, { status: 503 });
+    return Response.json({ numFound: 2, docs: [
+      { key: '/works/OL1W', title: 'Emma', id_project_gutenberg: ['158'],
+        editions: { docs: [{ title: 'Emma', ebook_access: 'public', ia: ['first', '../invalid'] }] } },
+      { key: '/works/OL2W', title: 'Other', editions: { docs: [{ title: 'Other', ebook_access: 'borrowable', ia: ['locked'] }] } }
+    ] });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const { books } = await (await fetch('http://127.0.0.1:' + server.address().port + '/api/books?q=Emma')).json();
+  assert.equal(books[0].epub, 158);
+  assert.deepEqual(books[0].alternates, ['first']);
+  assert.deepEqual(books[1].alternates, []);
+  const [merged] = groupBooks([...books, { title: 'Emma', archiveEpub: 'second' }, { title: 'Emma', archiveEpub: 'third' }]);
+  assert.deepEqual(merged.alternates, ['first', 'second', 'third']);
+});
+
+test('English Homeland keeps borrowing separate from Patria and handles the author typo', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname !== 'archive.org') return new Response(null, { status: 503 });
+    return Response.json({ response: { numFound: 1, docs: [
+      { identifier: 'patria', title: 'Patria', creator: 'Fernando Aramburu', format: ['PDF'] }
+    ] } });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/books?q=homeland+by+fernando+aramuru';
+  const { books } = await (await fetch(url)).json();
+  assert.equal(books[0].title, 'Homeland');
+  assert.deepEqual(books[0].overdrive, [4537879, 4295566]);
+  assert.deepEqual(books[0].pdfs, []);
+  assert.equal(books[1].title, 'Patria');
+});
+
+test('missing Gutenberg EPUB3 falls back to an older EPUB', async t => {
+  const server = createWebServer({ fetchImpl: async url => url.endsWith('/pg158-images.epub')
+    ? new Response('PK03', { headers: { 'Content-Type': 'application/epub+zip' } })
+    : new Response(null, { status: 404 }) });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/books/gutenberg/158/epub');
+  assert.equal(await response.text(), 'PK03');
 });

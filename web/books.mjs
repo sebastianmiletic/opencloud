@@ -1,4 +1,4 @@
-import { words as normalizeWords } from '../js/book-works.js';
+import { titleKey, words as normalizeWords } from '../js/book-works.js';
 import { createSearch, filters as searchFilters, subjectTerms } from './catalogs.mjs';
 import { createKindle } from './kindle.mjs';
 import { pipeline } from 'node:stream/promises';
@@ -42,14 +42,14 @@ async function findEditions(params, fetchImpl, signal) {
   const title = (params.get('title') || '').trim();
   const author = (params.get('author') || '').trim();
   if (!title || !author || author.length > 200) return [];
-  const url = catalogUrl(title, 1, { field: 'title', creator: author });
-  if (!url) return [];
+  const key = titleKey(title);
+  const names = wordsForAuthor(author);
+  const url = catalogUrl(key, 1, { field: 'title', creator: author });
+  if (!key || !url) return [];
   const result = await fetchImpl(url, { redirect: 'error', signal });
   if (!result.ok) throw new Error('Edition lookup failed');
   const { docs } = (await result.json()).response;
-  const key = normalizeWords(title).join(' ');
-  const names = wordsForAuthor(author);
-  return docs.filter(d => validId.test(d.identifier) && d.identifier && normalizeWords(d.title).join(' ') === key &&
+  return docs.filter(d => validId.test(d.identifier) && d.identifier && typeof d.title === 'string' && titleKey(d.title) === key &&
     names.every(name => normalizeWords(d.creator).includes(name))).map(d => d.identifier);
 }
 
@@ -104,12 +104,18 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
       if (gutenberg) {
         const number = gutenberg[1];
         const transfer = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
-        const response = await fetchImpl('https://www.gutenberg.org/cache/epub/' + number + '/pg' + number + '-images-3.epub',
-          { redirect: 'error', signal: transfer });
-        if (!response.ok || response.headers.get('content-type')?.split(';')[0] !== fileTypes.epub) {
-          await response.body?.cancel();
-          return send(404);
+        const base = 'https://www.gutenberg.org/cache/epub/' + number + '/pg' + number;
+        let response;
+        for (const suffix of ['-images-3.epub', '-images.epub', '.epub']) {
+          const candidate = await fetchImpl(base + suffix, { redirect: 'error', signal: transfer });
+          if (candidate.status === 200 && candidate.headers.get('content-type')?.split(';')[0] === fileTypes.epub) {
+            response = candidate;
+            break;
+          }
+          await candidate.body?.cancel();
+          if (![200, 404, 410].includes(candidate.status)) break;
         }
+        if (!response) return send(404);
         res.writeHead(200, { 'Content-Type': fileTypes.epub, 'Content-Disposition': 'attachment; filename="pg' + number + '.epub"',
           'Cache-Control': 'private, max-age=86400' });
         await pipeline(response.body, res, { signal: transfer });
@@ -121,7 +127,7 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
       if (url.pathname === '/api/books') {
         const page = Number(url.searchParams.get('page') ?? 1);
         const options = searchFilters(url.searchParams);
-        const text = (url.searchParams.get('q') || '').trim();
+        const text = (url.searchParams.get('q') || '').trim().replace(/\baramuru\b/gi, 'Aramburu');
         const query = options?.field === 'isbn' ? text.replace(/[- ]/g, '').toUpperCase() : text;
         if (options?.field === 'isbn' && query && !/^(?:\d{9}[0-9X]|\d{13})$/.test(query)) return send(400);
         const upstream = options && catalogUrl(query, page, options);

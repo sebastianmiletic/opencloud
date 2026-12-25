@@ -30,3 +30,9 @@ Open a book with a public file and choose Read now. When both formats are availa
 Reading settings include night, paper and sepia themes, size controls and slide, fade or disabled transitions. The reader respects reduced motion. Book mode uses facing pages on wide displays. EPUB also offers full-width pages, vertical scrolling, font and line spacing adjustments. PDF offers Fit page and Fit width. The slider and number field jump between sections in EPUB and pages in PDF. The back button or Escape returns to details.
 
 Reading preferences, progress and the preferred format are stored locally for each account. Clearing browser storage removes them. The reader displays EPUB text and embedded raster images with its own layout. Publisher scripts, remote images and complex fixed layouts are not supported. EPUBs exceeding 128 MiB compressed or expanded can still be downloaded. PDF.js assets and fonts ship with the web build.
+
+## Download coverage
+
+Open Library can supply Project Gutenberg identifiers and links to public scans for matching editions. Archive metadata is checked before exposing each scan. The details view keeps alternate EPUBs across grouped results and continues looking for a missing format while the first available file is usable. Gutenberg downloads try EPUB 3, then older illustrated and plain EPUB versions.
+
+Where neither format is public, the details view offers a library search. The English translation of Fernando Aramburu’s Homeland has direct library links for Pan Macmillan and Knopf. Loan availability depends on the library. The Spanish Patria remains a separate entry.

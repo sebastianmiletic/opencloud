@@ -121,6 +121,10 @@ export function initBooks(closeMenu, getClient, getUser) {
       link.rel = 'noopener noreferrer';
       links.append(link);
     }
+    if (book.overdrive) {
+      addLink('Borrow · Pan Macmillan', 'https://www.overdrive.com/media/' + book.overdrive[0] + '/homeland');
+      addLink('Borrow · Knopf', 'https://www.overdrive.com/media/' + book.overdrive[1] + '/homeland');
+    }
     if (book.work) addLink('Book details', 'https://openlibrary.org' + book.work);
     if (book.gutenberg) addLink('Project Gutenberg', 'https://www.gutenberg.org/ebooks/' + book.gutenberg);
     if (book.apple) addLink('Apple Books', 'https://books.apple.com/us/book/id' + book.apple);
@@ -201,54 +205,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     let lookupFailed = false;
     const checked = new Set();
     let metadata;
-    async function checkEditions(ids) {
-      for (const id of ids) {
-        if (signal.aborted || checked.has(id)) continue;
-        checked.add(id);
-        const candidate = '/api/books/' + id;
-        try {
-          const response = await fetch(candidate, { signal });
-          if (response.status === 404) continue;
-          if (!response.ok) throw new Error('Edition unavailable');
-          const files = await response.json();
-          if (signal.aborted) return;
-          if (files.epubSize && epub.hidden) {
-            epub.href = candidate + '/epub';
-            epub.textContent = 'EPUB · ' + (files.epubSize / 1e6).toFixed(1) + ' MB';
-            epub.hidden = amazon.hidden = false;
-            updateActions();
-          }
-          if (files.size && !metadata) {
-            path = candidate;
-            metadata = files;
-          }
-          if (metadata) return;
-        } catch {
-          if (signal.aborted) return;
-          lookupFailed = true;
-        }
-      }
-    }
-    epub.textContent = 'EPUB';
-    try {
-      await checkEditions([book.archiveEpub, ...book.pdfs].filter(Boolean));
-      if (!metadata && !signal.aborted && book.author) {
-        const params = new URLSearchParams({ title: book.title.slice(0, 120), author: book.author.slice(0, 200) });
-        try {
-          const { ids } = await (await request('/api/books/editions?' + params, signal)).json();
-          await checkEditions(ids);
-        } catch { lookupFailed = true; }
-      }
-      if (signal.aborted) return;
-      if (!metadata) {
-        notice.textContent = !epub.hidden ? ''
-          : lookupFailed ? 'Couldn’t check every edition. Reopen this book to retry.'
-          : 'No public PDF or EPUB found for this title.';
-        if (!links.childElementCount && book.id) addLink('View edition', 'https://archive.org/details/' + book.id);
-        updateActions();
-        extras.open = epub.hidden;
-        return;
-      }
+    function showPdf() {
       const { size, kindle } = metadata;
       addLink('PDF edition', 'https://archive.org/details/' + path.split('/').pop());
       pdf.href = path + '/pdf';
@@ -287,6 +244,61 @@ export function initBooks(closeMenu, getClient, getUser) {
           }
         }
       };
+    }
+    async function checkEditions(ids) {
+      for (const id of ids) {
+        if (signal.aborted || checked.has(id)) continue;
+        checked.add(id);
+        const candidate = '/api/books/' + id;
+        try {
+          const response = await fetch(candidate, { signal });
+          if (response.status === 404) continue;
+          if (!response.ok) throw new Error('Edition unavailable');
+          const files = await response.json();
+          if (signal.aborted) return;
+          if (files.epubSize && epub.hidden) {
+            epub.href = candidate + '/epub';
+            epub.textContent = 'EPUB · ' + (files.epubSize / 1e6).toFixed(1) + ' MB';
+            epub.hidden = amazon.hidden = false;
+            updateActions();
+          }
+          if (files.size && !metadata) {
+            path = candidate;
+            metadata = files;
+            showPdf();
+          }
+          if (metadata && !epub.hidden) return;
+        } catch {
+          if (signal.aborted) return;
+          lookupFailed = true;
+        }
+      }
+    }
+    epub.textContent = 'EPUB';
+    try {
+      await checkEditions([book.archiveEpub, ...book.pdfs, ...book.alternates].filter(Boolean));
+      if ((!metadata || epub.hidden) && !signal.aborted && book.author) {
+        const params = new URLSearchParams({ title: book.title.slice(0, 120), author: book.author.slice(0, 200) });
+        try {
+          const { ids } = await (await request('/api/books/editions?' + params, signal)).json();
+          await checkEditions(ids);
+        } catch { lookupFailed = true; }
+      }
+      if (signal.aborted) return;
+      if (!metadata) {
+        if (!links.childElementCount && book.id) addLink('View edition', 'https://archive.org/details/' + book.id);
+        if (epub.hidden && !book.overdrive) {
+          const term = [book.title, book.author?.split(/[;&]/)[0]].filter(Boolean).join(' ');
+          addLink('Find at a library', 'https://www.overdrive.com/search?q=' + encodeURIComponent(term));
+        }
+        notice.textContent = !epub.hidden ? ''
+          : book.overdrive ? 'English ebook · Borrow with a participating library card. Availability varies by library.'
+          : lookupFailed ? 'Couldn’t check every edition. Reopen this book to retry.'
+          : 'No public PDF or EPUB found for this title.';
+        updateActions();
+        extras.open = epub.hidden;
+        return;
+      }
     } catch {
       if (signal.aborted) return;
       hint.textContent = pdf.hidden ? 'Couldn’t load this edition. Please try again.' : fallback;

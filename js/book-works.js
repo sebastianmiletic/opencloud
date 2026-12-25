@@ -3,7 +3,7 @@ export function words(value) {
     .replace(/&/g, ' and ').replace(/['’]/g, '').match(/[\p{L}\p{N}]+/gu) || [];
 }
 
-function titleKey(title) {
+export function titleKey(title) {
   return words(title.replace(/\s*\[(?:microform|electronic resource)\]/gi, '')
     .replace(/\s*[:(\[]\s*(?:a novel|illustrated|unabridged|annotated|complete and unabridged)\b.*$/i, ''))
     .join(' ');
@@ -40,6 +40,7 @@ export function groupBooks(records) {
     const existing = ids.map(id => byId.get(id)).find(Boolean) || matches.find(item => compatible(item, record));
     if (!existing) {
       const book = { ...record, pdfs: record.pdfs ? [...record.pdfs] : record.id ? [record.id] : [] };
+      book.alternates = [...new Set([record.archiveEpub, ...(record.alternates || [])].filter(Boolean))];
       for (const id of ids) byId.set(id, book);
       matches.push(book);
       byTitle.set(key, matches);
@@ -50,12 +51,15 @@ export function groupBooks(records) {
     for (const id of record.pdfs || (record.id ? [record.id] : [])) {
       if (!existing.pdfs.includes(id)) existing.pdfs.push(id);
     }
+    for (const id of [record.archiveEpub, ...(record.alternates || [])]) {
+      if (id && !existing.alternates.includes(id)) existing.alternates.push(id);
+    }
     if (!existing.work && (record.work || (record.apple && !existing.apple))) {
       existing.title = record.title;
       existing.author = record.author || existing.author;
       existing.year = record.year || existing.year;
     }
-    for (const field of ['id', 'author', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'epub', 'archiveEpub', 'apple', 'art', 'doi']) {
+    for (const field of ['id', 'author', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'epub', 'archiveEpub', 'apple', 'art', 'doi', 'overdrive']) {
       if (!existing[field] && record[field]) existing[field] = record[field];
     }
   }
