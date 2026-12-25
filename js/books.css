@@ -154,7 +154,32 @@ dialog.books {
   border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
   background: color-mix(in srgb, currentColor 6%, transparent);
 }
-#bookFilters select { cursor: pointer; }
+#bookFilters .book-filter {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+  color: var(--text-primary);
+}
+#bookFilters .book-filter select {
+  appearance: none;
+  -webkit-appearance: none;
+  cursor: pointer;
+  width: 100%;
+  padding-inline: 13px 33px;
+  text-overflow: ellipsis;
+}
+#bookFilters .book-filter span {
+  position: absolute;
+  pointer-events: none;
+  inset-inline-end: 14px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-68%) rotate(45deg);
+}
+#bookFilters select:has(option:checked:not([value=""], [value="all"])) + span { color: var(--bg-primary); }
 #bookFilters option { color: var(--text-primary); background: var(--bg-secondary); }
 #bookFilters input { width: 76px; }
 #bookFilters input::placeholder { color: inherit; }
@@ -170,8 +195,10 @@ dialog.books {
 .books footer:has(#bookNext[hidden]) { display: none; }
 @media (max-width: 660px) {
   #bookFilters { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  #bookFilters .book-filter select { padding-inline: 9px 26px; }
+  #bookFilters .book-filter span { inset-inline-end: 11px; }
   #bookFilters :is(select, input, button) { width: 100%; font-size: .78rem; padding-inline: 6px; }
 }
-@media (max-width: 380px) {
+@media (max-width: 470px) {
   #bookFilters { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }

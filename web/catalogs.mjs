@@ -84,7 +84,9 @@ function parse(source, json, page) {
         cover: Number.isSafeInteger(d.cover_i) ? d.cover_i : undefined
       }))
     : docs.filter(d => d.identifier && /^[\w][\w.-]{0,149}$/.test(d.identifier) && d.title).map(d => ({
-        id: d.identifier, title: String(d.title), author: [d.creator].flat().filter(Boolean).join('; '), year: d.year
+        id: d.identifier, title: String(d.title), author: [d.creator].flat().filter(Boolean).join('; '), year: d.year,
+        pdfs: !d.format || [d.format].flat().some(f => f === 'PDF' || f === 'Text PDF') ? [d.identifier] : [],
+        archiveEpub: [d.format].flat().includes('EPUB') ? d.identifier : undefined
       }));
   return { books, next: page * rows < numFound };
 }
@@ -135,26 +137,31 @@ export function createSearch(fetchImpl) {
     cache.set(url.href, { until: Date.now() + 300000, data });
     return data;
   }
-  return async (archive, query, page, f, signal) => {
+  const available = (book, format) => !format || (format === 'pdf' ? book.pdfs?.length : book.epub || book.archiveEpub);
+  return async (archive, query, page, f, signal, titles) => {
     const urls = endpoints(archive, query, page, f);
     const requests = Object.entries(urls).map(([name, url]) => lookup(name, url, page, signal));
+    if (titles) requests.push(lookup('archive', titles, page, signal));
     requests.push(gutenberg(query, page, f, matches, AbortSignal.any([signal, AbortSignal.timeout(5500)])));
     const results = await Promise.allSettled(requests);
     const batches = results.filter(item => item.status === 'fulfilled').map(item => item.value);
     if (!batches.length) throw new Error('All catalogs unavailable');
     const ranked = batches.flatMap(batch => batch.books.map((book, rank) => ({ book, rank })))
       .filter(({ book }) => matches(book, query, f)).sort((a, b) => a.rank - b.rank);
-    const books = groupBooks(ranked.map(({ book }) => book)).filter(book => !f.format || (f.format === 'pdf' ? book.id : book.epub));
+    const books = groupBooks(ranked.map(({ book }) => book)).filter(book => available(book, f.format));
     const term = words(query).join(' ');
     function score(book) {
       const title = words(book.title).join(' ');
-      if (f.field === 'author') return (book.id ? 5 : 0) + (book.epub ? 3 : 0);
+      const formats = (book.pdfs.length ? 5 : 0) + (book.epub || book.archiveEpub ? 3 : 0);
+      const combined = words(book.title + ' ' + (book.author || '')).join(' ');
+      if (term && combined === term) return 140 + formats;
+      if (f.field === 'author') return formats;
       const exact = term && title === term;
-      return (exact ? 100 : term && title.startsWith(term) ? 20 : 0) + (book.id ? 5 : 0) + (book.epub ? 3 : 0);
+      return (exact ? 100 : term && title.startsWith(term) ? 20 : 0) + formats;
     }
     books.sort((a, b) => score(b) - score(a));
     const next = batches.some(b => b.next && b.books.some(book =>
-      (!f.format || (f.format === 'pdf' ? book.id : book.epub)) && matches(book, query, f)));
+      (available(book, f.format)) && matches(book, query, f)));
     for (const book of books) delete book.tags;
     return { books, next, partial: batches.length !== results.length };
   };

@@ -55,7 +55,7 @@ export function groupBooks(records) {
       existing.author = record.author || existing.author;
       existing.year = record.year || existing.year;
     }
-    for (const field of ['id', 'author', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'epub', 'apple', 'art', 'doi']) {
+    for (const field of ['id', 'author', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'epub', 'archiveEpub', 'apple', 'art', 'doi']) {
       if (!existing[field] && record[field]) existing[field] = record[field];
     }
   }

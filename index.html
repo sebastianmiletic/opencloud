@@ -721,24 +721,36 @@
       <button class="btn btn-primary">Search</button>
     </form>
     <div id="bookFilters" role="group" aria-label="Search filters">
-      <select name="field" aria-label="Search by">
-        <option value="all">All fields</option><option value="title">Book title</option>
-        <option value="author">Author</option><option value="isbn">ISBN</option>
-      </select>
-      <select name="genre" aria-label="Genre">
-        <option value="">Genre</option><option value="fiction">Fiction</option><option value="fantasy">Fantasy</option>
-        <option value="mystery">Mystery</option><option value="romance">Romance</option><option value="science fiction">Science fiction</option>
-        <option value="horror">Horror</option><option value="adventure">Adventure</option><option value="history">History</option>
-        <option value="biography">Biography</option><option value="science">Science</option><option value="poetry">Poetry</option>
-        <option value="classics">Classics</option>
-      </select>
-      <select name="age" aria-label="Reading age" title="Based on catalog audience tags">
-        <option value="">Reading age</option><option value="children">Children</option>
-        <option value="teen">Young adults</option><option value="adult">Adults</option>
-      </select>
-      <select name="format" aria-label="Format">
-        <option value="">All formats</option><option value="pdf">PDF</option><option value="epub">EPUB</option>
-      </select>
+      <label class="book-filter">
+        <select name="field" aria-label="Search by">
+          <option value="all">All fields</option><option value="title">Book title</option>
+          <option value="author">Author</option><option value="isbn">ISBN</option>
+        </select>
+        <span aria-hidden="true"></span>
+      </label>
+      <label class="book-filter">
+        <select name="genre" aria-label="Genre">
+          <option value="">Genre</option><option value="fiction">Fiction</option><option value="fantasy">Fantasy</option>
+          <option value="mystery">Mystery</option><option value="romance">Romance</option><option value="science fiction">Science fiction</option>
+          <option value="horror">Horror</option><option value="adventure">Adventure</option><option value="history">History</option>
+          <option value="biography">Biography</option><option value="science">Science</option><option value="poetry">Poetry</option>
+          <option value="classics">Classics</option>
+        </select>
+        <span aria-hidden="true"></span>
+      </label>
+      <label class="book-filter">
+        <select name="age" aria-label="Reading age" title="Based on catalog audience tags">
+          <option value="">Reading age</option><option value="children">Children</option>
+          <option value="teen">Young adults</option><option value="adult">Adults</option>
+        </select>
+        <span aria-hidden="true"></span>
+      </label>
+      <label class="book-filter">
+        <select name="format" aria-label="Format">
+          <option value="">All formats</option><option value="pdf">PDF</option><option value="epub">EPUB</option>
+        </select>
+        <span aria-hidden="true"></span>
+      </label>
       <input name="year" aria-label="Publication year" inputmode="numeric" maxlength="4" placeholder="Year">
       <button id="bookClear" type="button" hidden>Reset</button>
     </div>

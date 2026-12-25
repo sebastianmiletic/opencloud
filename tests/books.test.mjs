@@ -160,3 +160,58 @@ test('an offline catalog does not suppress available results, age and genre requ
   assert.deepEqual(data.books.map(b => b.apple), [10]);
   assert.equal((await (await fetch(base + '&age=adult')).json()).books.length, 0);
 });
+
+test('public language collections support PDF and EPUB without opening restricted copies', async t => {
+  const id = 'spanish-book';
+  const entry = { ...metadata, identifier: id, collection: ['booksbylanguage_spanish', 'booksbylanguage'] };
+  const epub = { format: 'EPUB', name: 'Edition.epub', size: '4' };
+  const files = [{ ...file, format: 'PDF' }, epub];
+  assert.equal(publicPdf({ metadata: entry, files }, id), files[0]);
+  const server = createWebServer({ fetchImpl: async url => {
+    if (String(url) === 'https://archive.org/metadata/' + id) return Response.json({ metadata: entry, files });
+    if (String(url) === 'https://archive.org/download/spanish-book/Edition.epub') {
+      return new Response('PK03', { headers: { 'Content-Type': 'application/epub+zip' } });
+    }
+    throw new Error('Unexpected URL');
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/books/' + id;
+  assert.deepEqual(await (await fetch(base)).json(), { size: 5, epubSize: 4 });
+  const download = await fetch(base + '/epub');
+  assert.equal(download.headers.get('content-disposition'), 'attachment; filename="spanish-book.epub"');
+  assert.equal(download.headers.get('content-type'), 'application/epub+zip');
+  assert.equal(await download.text(), 'PK03');
+  files.shift();
+  assert.deepEqual(await (await fetch(base)).json(), { epubSize: 4 });
+  assert.equal((await fetch(base + '/pdf')).status, 404);
+  epub.private = true;
+  assert.equal((await fetch(base + '/epub')).status, 404);
+  epub.private = false;
+  entry['access-restricted-item'] = 'true';
+  assert.equal((await fetch(base + '/epub')).status, 404);
+});
+
+test('edition lookup only keeps matching titles and authors outside the first search page', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    assert.equal(url.hostname, 'archive.org');
+    assert.match(url.searchParams.get('q'), /creator:\("fernando" AND "aramburu"\)/);
+    return Response.json({ response: { docs: [
+      { identifier: 'same', title: 'Patria', creator: 'Aramburu, Fernando' },
+      { identifier: 'different', title: 'Patria', creator: 'Another Author' },
+      { identifier: 'adaptation', title: 'Patria (novela gráfica)', creator: 'Fernando Aramburu' }
+    ] } });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/books/editions?title=Patria&author=Fernando+Aramburu';
+  assert.deepEqual(await (await fetch(base)).json(), { ids: ['same'] });
+});
+
+test('archive format metadata survives grouping and does not advertise PDF for EPUB-only titles', () => {
+  const record = { id: 'only', title: 'Only', author: 'A', archiveEpub: 'only', pdfs: [] };
+  const [book] = groupBooks([{ work: '/works/OL1W', title: 'Only', author: 'A' }, record]);
+  assert.deepEqual(book.pdfs, []);
+  assert.equal(book.archiveEpub, 'only');
+  assert.match(catalogUrl('Patria Fernando Aramburu', 1).searchParams.get('q'), /title:"Patria".*creator:"Aramburu"/);
+});

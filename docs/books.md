@@ -1,6 +1,6 @@
 # Books on OpenCloud web
 
-The profile menu opens a live Internet Archive catalog. OpenCloud checks the selected edition for a public Text PDF before download or delivery.
+The profile menu opens Books. OpenCloud checks Internet Archive metadata for public PDF and EPUB files, including language-specific collections. Private, restricted and encrypted editions are excluded. Kindle email uses verified PDF editions.
 
 ## Enable Kindle email on Render
 
@@ -19,6 +19,6 @@ Run `node --test tests/books.test.mjs` for mocked provider checks. For a live ch
 
 Each search combines Internet Archive, Open Library, public .id listings, Project Gutenberg, Apple Books and Crossref. A failed or slow response does not discard results from other catalogs. Search terms are sent to the remote catalogs. The server caches responses for five minutes and refreshes the public Gutenberg catalog at most once a day while running. The first search may finish before that catalog loads.
 
-Matching identifiers and normalized titles with compatible author credits group editions together, including across Load more requests. Different authors may have books with identical titles. Missing metadata can cause imperfect matches. The catalog checks several matching scans when the preferred PDF is unavailable. Gutenberg offers EPUB downloads. Other records can link to a publisher or catalog without a public download.
+Matching identifiers and normalized titles with compatible author credits group editions together, including across Load more requests. Different authors may have books with identical titles. Missing metadata can cause imperfect matches. The catalog checks alternate scans and searches by title and author if the first search did not identify a public PDF. Gutenberg offers EPUB downloads. Other records can link to a publisher or catalog without a public download.
 
 Title, author and ISBN constrain the query. Genre and reading age use catalog subjects and audience tags. These are discovery aids and do not constitute verified content ratings. Entries without matching audience tags are excluded when filtering by age. Publication year uses the year supplied by each catalog, which may describe a work or an individual edition.

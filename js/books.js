@@ -124,24 +124,58 @@ export function initBooks(closeMenu, getClient, getUser) {
     address.disabled = remember.disabled = false;
     delivery.hidden = pdf.hidden = share.hidden = amazon.hidden = true;
     share.onclick = null;
+    hint.textContent = 'Checking available editions…';
     details.showModal();
     details.scrollTop = 0;
-    hint.textContent = book.epub ? 'Download the EPUB, then upload it on Amazon’s Send to Kindle page.' : 'No public download found for this book.';
     amazon.hidden = !book.epub;
-    if (!book.id) return;
-    hint.textContent = 'Checking PDF availability…';
-    try {
-      let metadata;
-      for (const id of book.pdfs.slice(0, 4)) {
-        path = '/api/books/' + id;
+    let lookupFailed = false;
+    const checked = new Set();
+    let metadata;
+    async function checkEditions(ids) {
+      for (const id of ids) {
+        if (signal.aborted || checked.has(id)) continue;
+        checked.add(id);
+        const candidate = '/api/books/' + id;
         try {
-          metadata = await (await request(path, signal)).json();
-          break;
+          const response = await fetch(candidate, { signal });
+          if (response.status === 404) continue;
+          if (!response.ok) throw new Error('Edition unavailable');
+          const files = await response.json();
+          if (signal.aborted) return;
+          if (files.epubSize && epub.hidden) {
+            epub.href = candidate + '/epub';
+            epub.textContent = 'Download EPUB · ' + (files.epubSize / 1e6).toFixed(1) + ' MB';
+            epub.hidden = amazon.hidden = false;
+          }
+          if (files.size && !metadata) {
+            path = candidate;
+            metadata = files;
+          }
+          if (metadata) return;
         } catch {
           if (signal.aborted) return;
+          lookupFailed = true;
         }
       }
-      if (!metadata || signal.aborted) throw new Error('No PDF');
+    }
+    epub.textContent = 'Download EPUB';
+    try {
+      await checkEditions([book.archiveEpub, ...book.pdfs].filter(Boolean));
+      if (!metadata && !signal.aborted && book.author) {
+        const params = new URLSearchParams({ title: book.title.slice(0, 120), author: book.author.slice(0, 200) });
+        try {
+          const { ids } = await (await request('/api/books/editions?' + params, signal)).json();
+          await checkEditions(ids);
+        } catch { lookupFailed = true; }
+      }
+      if (signal.aborted) return;
+      if (!metadata) {
+        hint.textContent = !epub.hidden ? 'Download the EPUB, then upload it on Amazon’s Send to Kindle page.'
+          : lookupFailed ? 'Couldn’t check every edition. Reopen this book to retry.'
+          : 'No public PDF or EPUB found for this title.';
+        if (!links.childElementCount && book.id) addLink('View edition', 'https://archive.org/details/' + book.id);
+        return;
+      }
       const { size, kindle } = metadata;
       addLink('PDF edition', 'https://archive.org/details/' + path.split('/').pop());
       pdf.href = path + '/pdf';
@@ -160,7 +194,7 @@ export function initBooks(closeMenu, getClient, getUser) {
         try {
           const blob = await (await request(pdf.href, signal)).blob();
           if (signal.aborted) return;
-          const files = [new File([blob], book.id + '.pdf', { type: 'application/pdf' })];
+          const files = [new File([blob], path.split('/').pop() + '.pdf', { type: 'application/pdf' })];
           if (!navigator.canShare({ files })) throw new Error('File sharing unavailable');
           share.textContent = 'Share PDF';
           share.disabled = false;
@@ -181,8 +215,7 @@ export function initBooks(closeMenu, getClient, getUser) {
       };
     } catch {
       if (signal.aborted) return;
-      hint.textContent = book.epub ? 'The PDF is unavailable. You can download the EPUB.' : 'No public PDF available for these editions.';
-      if (!links.childElementCount) addLink('View edition', 'https://archive.org/details/' + book.id);
+      hint.textContent = pdf.hidden ? 'Couldn’t load this edition. Please try again.' : fallback;
     }
   }
 
@@ -209,9 +242,9 @@ export function initBooks(closeMenu, getClient, getUser) {
       const author = document.createElement('small');
       author.textContent = [book.author, book.year].filter(Boolean).join(' · ');
       tile.append(cover, title, author);
-      if (book.id || book.epub) {
+      if (book.pdfs.length || book.epub || book.archiveEpub) {
         const formats = document.createElement('span');
-        formats.textContent = [book.id && 'PDF', book.epub && 'EPUB'].filter(Boolean).join(' · ');
+        formats.textContent = [book.pdfs.length && 'PDF', (book.epub || book.archiveEpub) && 'EPUB'].filter(Boolean).join(' · ');
         tile.append(formats);
       }
       tile.onclick = () => openBook(book, cover);
