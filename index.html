@@ -713,12 +713,18 @@
   <dialog class="books" id="booksDialog" aria-labelledby="booksTitle">
     <header>
       <h2 id="booksTitle">Books</h2>
-      <form method="dialog"><button class="btn btn-secondary" aria-label="Close books">Close</button></form>
+      <form method="dialog"><button class="book-close" aria-label="Close books"><i class="fas fa-xmark" aria-hidden="true"></i></button></form>
     </header>
     <form id="bookSearch" role="search">
+      <i class="fas fa-magnifying-glass" aria-hidden="true"></i>
       <input type="search" maxlength="120" aria-label="Title or author" placeholder="Search by title or author" autofocus>
       <button class="btn btn-primary">Search</button>
     </form>
+    <div id="bookSources" role="group" aria-label="Book catalog">
+      <button data-source="auto" aria-pressed="true">Auto</button>
+      <button data-source="archive" aria-pressed="false">Archive PDFs</button>
+      <button data-source="library" aria-pressed="false">Open Library</button>
+    </div>
     <p id="bookStatus" role="status"></p>
     <div id="bookGrid"></div>
     <footer>
@@ -729,10 +735,11 @@
   </dialog>
   <dialog class="books" id="bookDetails" aria-labelledby="bookTitle">
     <header>
-      <h2 id="bookTitle"></h2>
-      <form method="dialog"><button class="btn btn-secondary" aria-label="Close book details">Close</button></form>
+      <img id="bookCover" alt="">
+      <div><h2 id="bookTitle"></h2><p id="bookAuthor"></p></div>
+      <form method="dialog"><button class="book-close" aria-label="Close book details"><i class="fas fa-xmark" aria-hidden="true"></i></button></form>
     </header>
-    <p id="bookAuthor"></p>
+    <button id="bookEditions" class="btn btn-primary" hidden>Find PDF editions</button>
     <div class="book-actions">
       <a id="bookPdf" class="btn btn-primary" download>Download PDF</a>
       <button id="bookShare" class="btn btn-secondary">Send to Kindle</button>

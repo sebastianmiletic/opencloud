@@ -23,6 +23,11 @@ export function initBooks(closeMenu, getClient, getUser) {
   const remember = byId('rememberKindle');
   const submit = delivery.querySelector('button');
   const feedback = byId('kindleStatus');
+  const editions = byId('bookEditions');
+  const sources = byId('bookSources').querySelectorAll('button');
+  const input = search.querySelector('input');
+  let source = 'auto';
+  let currentSource;
   let page = 1;
   let query = '';
   let listing;
@@ -89,19 +94,42 @@ export function initBooks(closeMenu, getClient, getUser) {
     };
   }
 
-  async function openBook(book) {
+  function switchSource(value, text = input.value) {
+    source = value;
+    for (const button of sources) button.setAttribute('aria-pressed', String(button.dataset.source === source));
+    input.value = text.slice(0, 120);
+    query = input.value.trim();
+    void load(1, source);
+  }
+  for (const button of sources) button.onclick = () => switchSource(button.dataset.source);
+
+  async function openBook(book, image) {
     selection?.abort();
     selection = new AbortController();
     const { signal } = selection;
     const path = '/api/books/' + book.id;
     byId('bookTitle').textContent = book.title;
     byId('bookAuthor').textContent = [book.author, book.year].filter(Boolean).join(' · ');
-    byId('bookSource').href = 'https://archive.org/details/' + book.id;
+    const link = byId('bookSource');
+    link.href = book.work ? 'https://openlibrary.org' + book.work : 'https://archive.org/details/' + book.id;
+    link.textContent = book.work ? 'View on Open Library ↗' : 'View edition ↗';
+    byId('bookCover').src = image.src;
+    editions.hidden = !book.work;
+    editions.textContent = 'Find PDF editions';
+    editions.onclick = () => {
+      details.close();
+      switchSource(book.work ? 'archive' : 'library', book.title);
+    };
     address.disabled = remember.disabled = false;
     delivery.hidden = pdf.hidden = share.hidden = amazon.hidden = true;
     share.onclick = null;
     hint.textContent = 'Checking PDF availability…';
     details.showModal();
+    details.scrollTop = 0;
+    if (book.work) {
+      hint.textContent = 'Search Internet Archive for downloadable editions of this title.';
+      return;
+    }
     try {
       const { size, kindle } = await (await request(path, signal)).json();
       if (signal.aborted) return;
@@ -141,27 +169,35 @@ export function initBooks(closeMenu, getClient, getUser) {
         }
       };
     } catch {
-      if (!signal.aborted) hint.textContent = 'PDF unavailable. Check the edition at Internet Archive or try another result.';
+      if (signal.aborted) return;
+      hint.textContent = 'No public PDF available for this edition.';
+      editions.textContent = 'Search Open Library';
+      editions.hidden = false;
     }
   }
 
-  async function load(number) {
+  async function load(number, requested = currentSource || source) {
     listing?.abort();
     listing = new AbortController();
     const { signal } = listing;
     grid.replaceChildren();
     page = number;
-    shelf.scrollTop = 0;
+    shelf.scrollTop = grid.scrollTop = 0;
     prev.disabled = next.disabled = true;
     byId('bookPage').textContent = '';
-    status.textContent = 'Searching Internet Archive…';
+    status.textContent = 'Searching books…';
+    grid.setAttribute('aria-busy', 'true');
     try {
-      const params = new URLSearchParams({ q: query, page });
+      const params = new URLSearchParams({ q: query, page, source: requested });
       const data = await (await request('/api/books?' + params, signal)).json();
       if (signal.aborted) return;
-      status.textContent = data.books.length
-        ? (query ? data.total.toLocaleString() + ' results' : 'Popular books') + ' · Internet Archive'
-        : 'No books found. Try a different title or author.';
+      currentSource = data.source;
+      if (data.fallback) page = 1;
+      const library = currentSource === 'library';
+      const label = library ? 'Open Library' : 'Internet Archive';
+      const reason = data.fallback === 'empty' ? 'No matching PDFs. ' : data.fallback ? 'Catalog unavailable. Showing ' : '';
+      const count = query ? data.total.toLocaleString() + ' results' : library ? 'Fiction' : 'Popular books';
+      status.textContent = data.books.length ? reason + label + ' · ' + count : 'No matches in ' + label + '. Try another title or author.';
       for (const book of data.books) {
         const tile = document.createElement('button');
         const cover = new Image();
@@ -171,13 +207,15 @@ export function initBooks(closeMenu, getClient, getUser) {
           cover.onerror = null;
           cover.src = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><path d="M60 71Q43 61 22 66V117Q43 112 60 122Q77 112 98 117V66Q77 61 60 71V122" stroke="#aaa" stroke-width="3" fill="none"/></svg>');
         };
-        cover.src = 'https://archive.org/services/img/' + book.id;
+        if (book.cover) cover.src = 'https://covers.openlibrary.org/b/id/' + book.cover + '-M.jpg?default=false';
+        else if (book.id) cover.src = 'https://archive.org/services/img/' + book.id;
+        else cover.onerror();
         const title = document.createElement('strong');
         title.textContent = book.title;
         const author = document.createElement('small');
         author.textContent = [book.author, book.year].filter(Boolean).join(' · ');
         tile.append(cover, title, author);
-        tile.onclick = () => openBook(book);
+        tile.onclick = () => openBook(book, cover);
         grid.append(tile);
       }
       next.disabled = !data.next;
@@ -185,7 +223,10 @@ export function initBooks(closeMenu, getClient, getUser) {
     } catch {
       if (!signal.aborted) status.textContent = 'Search unavailable. Check your search terms and try again.';
     } finally {
-      if (!signal.aborted) prev.disabled = page <= 1;
+      if (!signal.aborted) {
+        grid.removeAttribute('aria-busy');
+        prev.disabled = page <= 1;
+      }
     }
   }
 
@@ -197,8 +238,7 @@ export function initBooks(closeMenu, getClient, getUser) {
   };
   search.onsubmit = event => {
     event.preventDefault();
-    query = search.querySelector('input').value.trim();
-    void load(1);
+    switchSource(source);
   };
   prev.onclick = () => load(page - 1);
   next.onclick = () => load(page + 1);

@@ -14,3 +14,9 @@ Without both mail settings, readers can still download PDFs and use Amazon’s u
 Each server process allows up to ten delivery attempts per hour per active user or recipient and sixty total. These counters reset on restart. Identical requests in the same five-minute window use the same provider idempotency key.
 
 Run `node --test tests/books.test.mjs` for mocked provider checks. For a live check use a consenting recipient, confirm email acceptance in Resend and check that the document appears in their Kindle library.
+
+## Catalog selection
+
+Auto searches Internet Archive for PDFs first. If it returns no matches or cannot respond, Auto tries Open Library. Open Library results describe works and may have no downloadable edition. Use Find PDF editions to look for a matching scan. Switching catalogs preserves the search text. If a provider fails during pagination, the alternate catalog starts on its first page. New searches in Auto retry Internet Archive.
+
+The server uses fixed source URLs and validates responses. A mirror status page reporting HTTP success cannot establish that book search or file downloads work.

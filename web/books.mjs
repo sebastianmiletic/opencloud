@@ -1,5 +1,6 @@
 import { createKindle } from './kindle.mjs';
 import { pipeline } from 'node:stream/promises';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const validId = /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,149}$/;
 const rows = 24;
@@ -16,6 +17,70 @@ export function catalogUrl(query, page) {
   url.search = new URLSearchParams({ q: filters.join(' AND '), 'fl[]': 'identifier,title,creator,year',
     'sort[]': 'downloads desc', rows, page, output: 'json' });
   return url;
+}
+
+// Keep a small, short-lived cache of public search results per server process.
+function createSearch(fetchImpl) {
+  const cache = new Map();
+  let nextLibraryRequest = 0;
+  async function lookup(source, query, page, signal) {
+    const library = source === 'library';
+    const url = library ? new URL('https://openlibrary.org/search.json') : catalogUrl(query, page);
+    if (library) {
+      url.search = new URLSearchParams({
+        q: query ? query.match(/[\p{L}\p{M}\p{N}]+/gu).join(' ') : 'subject:fiction',
+        fields: 'key,title,author_name,cover_i,first_publish_year', limit: rows, page
+      });
+    }
+    const cached = cache.get(url.href);
+    if (cached?.until > Date.now()) return cached.data;
+    if (library) {
+      const now = Date.now();
+      const wait = Math.max(0, nextLibraryRequest - now);
+      if (wait > 3000) throw new Error('Library busy');
+      nextLibraryRequest = now + wait + 1000;
+      if (wait) await delay(wait, undefined, { signal });
+    }
+    const result = await fetchImpl(url, {
+      headers: { 'User-Agent': 'OpenCloudBooks/1.0 (https://github.com/sebastianmiletic/opencloud)' },
+      redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(8000)])
+    });
+    if (!result.ok) throw new Error('Catalog unavailable');
+    const json = await result.json();
+    const { docs, numFound } = library ? json : json.response;
+    if (!Array.isArray(docs) || !Number.isSafeInteger(numFound)) throw new Error('Invalid response');
+    const books = library
+      ? docs.filter(d => /^\/works\/OL\d+W$/.test(d.key) && d.title).map(d => ({
+          work: d.key, title: String(d.title), author: (d.author_name || []).join(', '),
+          year: d.first_publish_year, cover: Number.isSafeInteger(d.cover_i) ? d.cover_i : null
+        }))
+      : docs.filter(d => d.identifier && validId.test(d.identifier) && d.title).map(d => ({
+          id: d.identifier, title: String(d.title), author: [d.creator].flat().filter(Boolean).join(', '), year: d.year
+        }));
+    if (docs.length && !books.length) throw new Error('Invalid catalog entries');
+    const data = { source, books, total: numFound, next: page * rows < numFound };
+    if (cache.size >= 100) cache.delete(cache.keys().next().value);
+    cache.set(url.href, { until: Date.now() + 300000, data });
+    return data;
+  }
+  return async (source, query, page, signal) => {
+    const primary = source === 'library' ? 'library' : 'archive';
+    let empty;
+    try {
+      const data = await lookup(primary, query, page, signal);
+      if (data.books.length || page > 1 || source !== 'auto') return data;
+      empty = data;
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+    try {
+      const data = await lookup(primary === 'archive' ? 'library' : 'archive', query, 1, signal);
+      return { ...data, fallback: empty ? 'empty' : 'unavailable' };
+    } catch (error) {
+      if (empty) return empty;
+      throw error;
+    }
+  };
 }
 
 export function publicPdf(item, id) {
@@ -43,6 +108,7 @@ async function getPdf(id, file, fetchImpl, signal) {
 
 export function createBooksHandler(fetchImpl = fetch, env = {}) {
   const kindle = createKindle(env, fetchImpl);
+  const search = createSearch(fetchImpl);
   let active = 0;
   return async (req, res, url) => {
     function send(status, data = {}) {
@@ -60,15 +126,10 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
     try {
       if (url.pathname === '/api/books') {
         const page = Number(url.searchParams.get('page') ?? 1);
-        const upstream = catalogUrl((url.searchParams.get('q') || '').trim(), page);
-        if (!upstream) return send(400);
-        const result = await fetchImpl(upstream, { redirect: 'error', signal });
-        if (!result.ok) return send(502);
-        const { docs, numFound } = (await result.json()).response;
-        const books = docs.filter(d => validId.test(d.identifier) && d.title).map(d => ({
-          id: d.identifier, title: String(d.title), author: [d.creator].flat().filter(Boolean).join(', '), year: d.year
-        }));
-        return send(200, { books, total: numFound, next: page * rows < numFound });
+        const query = (url.searchParams.get('q') || '').trim();
+        const source = url.searchParams.get('source') || 'auto';
+        if (!catalogUrl(query, page) || !['auto', 'archive', 'library'].includes(source)) return send(400);
+        return send(200, await search(source, query, page, controller.signal));
       }
       if (!id || !validId.test(id)) return send(404);
       const recipient = sending ? await kindle.authorize(req, signal) : null;

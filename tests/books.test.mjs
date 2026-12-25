@@ -92,3 +92,32 @@ test('Kindle mail requires active access and delivers only selected archive PDFs
   for (let i = 0; i < 8; i++) assert.equal(await send(), 202);
   assert.equal(await send(), 429);
 });
+
+test('catalog switches on failure or empty auto search and retries preferred source on new searches', async t => {
+  const calls = [];
+  const server = createWebServer({ fetchImpl: async url => {
+    calls.push(url.hostname);
+    const q = url.searchParams.get('q');
+    if (url.hostname === 'openlibrary.org') {
+      if (q === 'offline') return new Response('down', { status: 503 });
+      return Response.json({ numFound: 1, docs: [{ key: '/works/OL1W', author_name: ['Austen'], title: 'Emma', cover_i: 5 }] });
+    }
+    if (q.includes('broken')) return new Response('<html>notice</html>');
+    if (q.includes('empty')) return Response.json({ response: { numFound: 0, docs: [] } });
+    return Response.json({ response: { numFound: 1, docs: [{ identifier: 'emma', title: 'Emma' }] } });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/books?';
+  const search = async params => (await fetch(base + params)).json();
+  const result = await search('q=broken');
+  assert.equal(result.source, 'library');
+  assert.equal(result.fallback, 'unavailable');
+  assert.equal(result.books[0].work, '/works/OL1W');
+  assert.equal((await search('q=emma')).source, 'archive');
+  assert.equal((await search('q=empty&source=archive')).total, 0);
+  assert.equal((await fetch(base + 'source=invalid')).status, 400);
+  assert.deepEqual(calls, ['archive.org', 'openlibrary.org', 'archive.org', 'archive.org']);
+  assert.equal((await search('q=empty')).fallback, 'empty');
+  assert.equal((await search('q=offline&source=library')).source, 'archive');
+});
