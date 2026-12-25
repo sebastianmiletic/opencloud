@@ -806,10 +806,50 @@
     <header>
       <form method="dialog"><button aria-label="Back to book" title="Back to book"><i class="fas fa-arrow-left" aria-hidden="true"></i></button></form>
       <div><h2 id="readerTitle"></h2><small id="readerInfo"></small></div>
-      <button id="readerTheme" title="Switch reading theme" aria-label="Switch reading theme"><i class="fas fa-circle-half-stroke" aria-hidden="true"></i></button>
-      <button id="readerSmaller" aria-label="Zoom out" title="Zoom out">−</button>
-      <button id="readerLarger" aria-label="Zoom in" title="Zoom in">+</button>
+      <button id="readerSettings" aria-label="Reading settings" aria-expanded="false" aria-controls="readerOptions" title="Reading settings"><i class="fas fa-sliders" aria-hidden="true"></i></button>
     </header>
+    <aside id="readerOptions" aria-label="Reading settings" hidden>
+      <div class="reader-options-title">
+        <strong>Reading settings</strong>
+        <button id="readerDismiss" aria-label="Close reading settings"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+      </div>
+      <div class="reader-scale">
+        <span id="readerScaleLabel">Text size</span>
+        <button id="readerSmaller" aria-label="Decrease size">−</button>
+        <output id="readerZoom"></output>
+        <button id="readerLarger" aria-label="Increase size">+</button>
+      </div>
+      <fieldset data-pref="theme">
+        <legend>Appearance</legend>
+        <button data-value="night">Night</button>
+        <button data-value="paper">Paper</button>
+        <button data-value="sepia">Sepia</button>
+      </fieldset>
+      <fieldset data-pref="layout">
+        <legend>Layout</legend>
+        <button data-value="book">Book</button>
+        <button data-value="fit">Fit screen</button>
+        <button data-value="scroll">Scroll</button>
+      </fieldset>
+      <fieldset data-pref="font">
+        <legend>Typeface</legend>
+        <button data-value="serif">Serif</button>
+        <button data-value="sans">Sans</button>
+      </fieldset>
+      <fieldset data-pref="spacing">
+        <legend>Line spacing</legend>
+        <button data-value="tight">Compact</button>
+        <button data-value="normal">Regular</button>
+        <button data-value="loose">Relaxed</button>
+      </fieldset>
+      <fieldset data-pref="motion">
+        <legend>Page animation</legend>
+        <button data-value="slide">Slide</button>
+        <button data-value="fade">Fade</button>
+        <button data-value="none">Off</button>
+      </fieldset>
+      <p>Tap the page or press Space to hide controls. Swipe or use ← and → to turn pages.</p>
+    </aside>
     <div id="readerViewport" tabindex="0" role="region" aria-label="Book content"></div>
     <div id="readerNotice" role="status"></div>
     <footer>

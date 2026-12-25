@@ -1,3 +1,4 @@
+import { swipeDirection, pdfPageWidth, pageMetrics, pdfSpread } from './reader-layout.js';
 import pdfModule from 'pdfjs-dist/legacy/build/pdf.min.mjs?url';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { parseEpub } from './epub-reader.js';
@@ -45,23 +46,72 @@ export function openReader({ title, type, url, key }) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Storage is optional. */ }
   let zoom = clamp(Number(saved?.zoom) || 1, 0.7, isPdf ? 3 : 2);
-  const themes = ['night', 'paper', 'sepia'];
-  dialog.dataset.theme = themes.includes(saved?.theme) ? saved.theme : 'night';
+  const options = get('Options');
+  const settings = get('Settings');
+  const header = dialog.querySelector('header');
+  const footer = dialog.querySelector('footer');
+  const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  const preferenceKey = key.split('_/api/books/')[0] + '_preferences_' + type;
+  const preferences = { theme: 'night', layout: 'book', font: 'serif', spacing: 'normal', motion: 'slide' };
+  let stored;
+  try { stored = JSON.parse(localStorage.getItem(preferenceKey)); } catch { /* Optional storage. */ }
+  const groups = [...options.querySelectorAll('fieldset')];
+  for (const group of groups) {
+    const name = group.dataset.pref;
+    const value = stored?.[name] ?? saved?.[name];
+    if ([...group.querySelectorAll('button')].some(button => button.dataset.value === value)) preferences[name] = value;
+    group.hidden = isPdf && (name === 'font' || name === 'spacing');
+  }
+  const layoutButtons = options.querySelector('[data-pref="layout"]').querySelectorAll('button');
+  layoutButtons[1].textContent = isPdf ? 'Fit page' : 'Fit screen';
+  layoutButtons[2].textContent = isPdf ? 'Fit width' : 'Scroll';
+  get('ScaleLabel').textContent = isPdf ? 'Zoom' : 'Text size';
   get('Title').textContent = title;
   get('Info').textContent = type.toUpperCase();
   get('Unit').textContent = isPdf ? 'Page' : 'Section';
   get('Count').textContent = '';
+  get('Zoom').textContent = Math.round(zoom * 100) + '%';
   notice.textContent = 'Opening book…';
   viewport.replaceChildren();
   viewport.classList.toggle('pdf-view', isPdf);
-  dialog.querySelector('footer').hidden = true;
+  viewport.classList.remove('pdf-pannable');
+  footer.hidden = true;
   smaller.disabled = larger.disabled = true;
+  let scrollPosition = 0, leaf = 0, pages = 1, stride = 0;
+  let turnAnimation, gesture, ignoreTapUntil = 0;
+  const wide = matchMedia('(min-width: 1080px) and (min-height: 620px)');
+  const facing = () => isPdf && wide.matches && preferences.layout === 'book';
+  const spread = () => pdfSpread(current, count, facing());
+  const paged = () => !isPdf && preferences.layout !== 'scroll';
+  function applySettings() {
+    Object.assign(dialog.dataset, preferences);
+    for (const group of groups) {
+      for (const button of group.querySelectorAll('button')) {
+        button.setAttribute('aria-pressed', String(button.dataset.value === preferences[group.dataset.pref]));
+      }
+    }
+    try { localStorage.setItem(preferenceKey, JSON.stringify(preferences)); } catch { /* Optional storage. */ }
+  }
+  function showOptions(open) {
+    options.hidden = !open;
+    settings.setAttribute('aria-expanded', String(open));
+    if (open) get('Dismiss').focus({ preventScroll: true });
+    else viewport.focus({ preventScroll: true });
+  }
+  function showControls(show) {
+    dialog.classList.toggle('reader-quiet', !show);
+    header.inert = footer.inert = !show;
+    if (!show) showOptions(false);
+  }
+  applySettings();
+  options.hidden = true;
+  settings.setAttribute('aria-expanded', 'false');
+  showControls(true);
   dialog.showModal();
   viewport.focus({ preventScroll: true });
 
-  let scrollPosition = 0;
   function fraction() {
-    // A closed native dialog has zero layout dimensions. Keep the last visible position.
+    if (paged()) return scrollPosition;
     if (viewport.clientHeight) {
       scrollPosition = clamp(viewport.scrollTop / Math.max(1, viewport.scrollHeight - viewport.clientHeight), 0, 1);
     }
@@ -70,62 +120,132 @@ export function openReader({ title, type, url, key }) {
   function save() {
     if (!ready) return;
     try {
-      localStorage.setItem(key, JSON.stringify({ page: current, scroll: fraction(), zoom, theme: dialog.dataset.theme }));
+      localStorage.setItem(key, JSON.stringify({ page: current, scroll: fraction(), zoom, theme: preferences.theme }));
     } catch { /* Reading works without local storage. */ }
   }
   function controls() {
-    previous.disabled = current === 1;
-    next.disabled = current === count;
+    previous.disabled = current === 1 && !leaf;
+    next.disabled = spread().end === count && leaf >= pages - 1;
     larger.disabled = zoom >= (isPdf ? 3 : 2);
     smaller.disabled = zoom <= 0.7;
     number.max = progress.max = String(count);
     number.value = progress.value = String(current);
     get('Count').textContent = 'of ' + count;
-    get('Info').textContent = type.toUpperCase() + ' · ' + Math.round(zoom * 100) + '%';
-    dialog.querySelector('footer').hidden = false;
+    get('Zoom').textContent = Math.round(zoom * 100) + '%';
+    get('Info').textContent = type.toUpperCase() + ' · ' + (paged() ? 'Page ' + (leaf + 1) + ' of ' + pages : get('Zoom').textContent);
+    if (facing() && spread().start !== spread().end) {
+      get('Info').textContent = 'PDF · Pages ' + spread().start + '–' + spread().end;
+    }
+    footer.hidden = false;
   }
-  async function display(page, scroll = 0, anchor = '') {
+  function animate(direction) {
+    turnAnimation?.cancel();
+    if (!direction || preferences.motion === 'none' || reduceMotion.matches) return;
+    const slide = preferences.motion === 'slide';
+    const distance = Math.min(viewport.clientWidth * .16, 120) * direction;
+    turnAnimation = viewport.firstElementChild?.animate([
+      { opacity: slide ? .35 : 0, transform: slide ? 'translateX(' + distance + 'px)' : 'none' },
+      { opacity: 1, transform: 'none' }
+    ], { duration: slide ? 245 : 180, easing: 'cubic-bezier(.2,.7,.2,1)' });
+  }
+  function goToLeaf(index) {
+    leaf = clamp(index, 0, pages - 1);
+    viewport.firstElementChild.scrollLeft = Math.round(leaf * stride);
+    scrollPosition = pages > 1 ? leaf / (pages - 1) : 0;
+    controls();
+    save();
+  }
+  function turn(direction) {
+    if (!count) return;
+    if (paged() && ready && leaf + direction >= 0 && leaf + direction < pages) {
+      goToLeaf(leaf + direction);
+      animate(direction);
+      return;
+    }
+    const destination = direction < 0 ? spread().previous : spread().next;
+    if (destination < 1 || destination > count) return;
+    void display(destination, paged() && direction < 0 ? 1 : 0, '', direction);
+  }
+  async function display(page, scroll = 0, anchor = '', direction = 0) {
     if (!count || signal.aborted) return;
     const run = ++revision;
+    viewport.setAttribute('aria-busy', 'true');
     rendering?.cancel();
+    turnAnimation?.cancel();
     ready = false;
+    leaf = 0;
+    pages = 1;
     current = clamp(Math.round(page) || 1, 1, count);
     controls();
-    notice.textContent = isPdf ? 'Rendering page…' : '';
+    notice.textContent = isPdf && !viewport.childElementCount ? 'Rendering page…' : '';
     try {
       if (isPdf) {
-        const sheet = await pdf.getPage(current);
-        if (signal.aborted || run !== revision) return;
-        const base = sheet.getViewport({ scale: 1 });
-        const width = Math.min(940, viewport.clientWidth - 28) * zoom;
-        const density = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12000000 * base.width / base.height) / width);
-        const view = sheet.getViewport({ scale: width * density / base.width });
-        const canvas = document.createElement('canvas');
-        canvas.width = Math.ceil(view.width);
-        canvas.height = Math.ceil(view.height);
-        canvas.style.width = width + 'px';
-        canvas.setAttribute('aria-label', 'Page ' + current);
-        rendering = sheet.render({ canvas, viewport: view });
-        await rendering.promise;
-        if (signal.aborted || run !== revision) return;
-        viewport.replaceChildren(canvas);
-        sheet.cleanup();
+        const { start, end } = spread();
+        const viewBox = document.createElement('div');
+        viewBox.className = 'reader-pdf-pages';
+        const style = getComputedStyle(viewport);
+        const availableWidth = viewport.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+        const availableHeight = viewport.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+        for (let index = start; index <= end; index++) {
+          const sheet = await pdf.getPage(index);
+          if (signal.aborted || run !== revision) return;
+          const base = sheet.getViewport({ scale: 1 });
+          const width = pdfPageWidth(facing() ? (availableWidth - 4) / 2 : availableWidth,
+            availableHeight, base.width / base.height, preferences.layout, zoom);
+          const density = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12000000 * base.width / base.height) / width);
+          const view = sheet.getViewport({ scale: width * density / base.width });
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.ceil(view.width);
+          canvas.height = Math.ceil(view.height);
+          canvas.style.width = width + 'px';
+          canvas.setAttribute('aria-label', 'Page ' + index);
+          rendering = sheet.render({ canvas, viewport: view });
+          await rendering.promise;
+          if (signal.aborted || run !== revision) return;
+          viewBox.append(canvas);
+          sheet.cleanup();
+        }
+        viewport.replaceChildren(viewBox);
+        viewport.classList.toggle('pdf-pannable', viewBox.offsetWidth > availableWidth + 1);
       } else {
-        const { article, anchors } = epub.section(current - 1, (n, id) => display(n, 0, id));
+        const { article, anchors } = epub.section(current - 1, (n, id) => display(n, 0, id, Math.sign(n - current)));
         article.style.fontSize = (zoom * 20) + 'px';
-        viewport.replaceChildren(article);
-        if (anchor && anchors.has(anchor)) anchors.get(anchor).scrollIntoView();
+        const surface = document.createElement('div');
+        surface.className = 'reader-surface';
+        surface.append(article);
+        viewport.replaceChildren(surface);
+        const images = [...article.querySelectorAll('img')];
+        if (images.length) await Promise.allSettled(images.map(img => img.decode()));
+        if (signal.aborted || run !== revision) return;
+        const target = anchor && anchors.get(anchor);
+        if (paged()) {
+          const gap = parseFloat(getComputedStyle(article).columnGap);
+          const width = surface.getBoundingClientRect().width;
+          ({ pages, stride } = pageMetrics(width, surface.scrollWidth, gap));
+          if (pages > 1 && surface.scrollWidth < (pages - 1) * stride + width - 1) {
+            // Let the final left-hand column sit on its own when a spread is incomplete.
+            const end = document.createElement('span');
+            end.style.cssText = 'position:absolute;top:0;width:1px;height:1px;left:' + ((pages - 1) * stride + width - 1) + 'px';
+            surface.append(end);
+          }
+          const position = target ? Math.floor((target.getBoundingClientRect().left - article.getBoundingClientRect().left + gap / 2) / stride)
+            : Math.round(scroll * (pages - 1));
+          goToLeaf(position);
+        } else if (target) target.scrollIntoView({ block: 'start' });
         else anchor = '';
       }
-      if (!anchor) viewport.scrollTop = scroll * Math.max(0, viewport.scrollHeight - viewport.clientHeight);
+      if (!anchor) viewport.scrollTop = paged() ? 0 : scroll * Math.max(0, viewport.scrollHeight - viewport.clientHeight);
       viewport.scrollLeft = 0;
       notice.textContent = '';
       ready = true;
+      animate(direction);
       save();
     } catch {
       if (signal.aborted || run !== revision) return;
       viewport.replaceChildren();
       notice.textContent = 'This page couldn’t be displayed. Try the next page or another format.';
+    } finally {
+      if (run === revision && !signal.aborted) viewport.removeAttribute('aria-busy');
     }
   }
   function resize(step) {
@@ -134,25 +254,76 @@ export function openReader({ title, type, url, key }) {
     void display(current, fraction());
   }
   function on(element, event, listener) { element.addEventListener(event, listener, { signal }); }
-  on(previous, 'click', () => display(current - 1));
-  on(next, 'click', () => display(current + 1));
+  function turnButton(event) {
+    if (event.detail) viewport.focus({ preventScroll: true });
+    turn(event.currentTarget === next ? 1 : -1);
+  }
+  on(previous, 'click', turnButton);
+  on(next, 'click', turnButton);
   on(larger, 'click', () => resize(isPdf ? 0.2 : 0.1));
   on(smaller, 'click', () => resize(isPdf ? -0.2 : -0.1));
-  on(get('Theme'), 'click', () => {
-    dialog.dataset.theme = themes[(themes.indexOf(dialog.dataset.theme) + 1) % themes.length];
-    save();
+  on(settings, 'click', () => showOptions(options.hidden));
+  on(get('Dismiss'), 'click', () => showOptions(false));
+  on(options, 'click', event => {
+    const button = event.target.closest('button[data-value]');
+    if (!button) return;
+    const name = button.closest('fieldset').dataset.pref;
+    if (preferences[name] === button.dataset.value) return;
+    const position = fraction();
+    preferences[name] = button.dataset.value;
+    if (name === 'layout' && isPdf) zoom = 1;
+    applySettings();
+    if (name === 'motion' || name === 'theme') save();
+    else void display(current, position);
   });
   on(number, 'change', () => display(number.valueAsNumber));
-  on(number, 'keydown', event => { if (event.key === 'Enter') number.blur(); });
+  on(number, 'keydown', event => { if (event.key === 'Enter') viewport.focus(); });
   on(progress, 'input', () => { number.value = progress.value; });
   on(progress, 'change', () => display(progress.valueAsNumber));
+  on(progress, 'pointerup', () => viewport.focus({ preventScroll: true }));
+  on(viewport, 'click', event => {
+    if (!options.hidden) { showOptions(false); return; }
+    if (performance.now() < ignoreTapUntil || event.target.closest('a') || !window.getSelection()?.isCollapsed) return;
+    showControls(dialog.classList.contains('reader-quiet'));
+  });
+  on(viewport, 'touchstart', event => {
+    gesture = null;
+    if (!options.hidden || event.touches.length !== 1 || viewport.classList.contains('pdf-pannable')) return;
+    const touch = event.touches[0];
+    gesture = { x: touch.clientX, y: touch.clientY, time: performance.now() };
+  });
+  on(viewport, 'touchcancel', () => { gesture = null; });
+  on(viewport, 'touchend', event => {
+    if (!gesture) return;
+    const touch = event.changedTouches[0];
+    const direction = swipeDirection(touch.clientX - gesture.x, touch.clientY - gesture.y,
+      viewport.clientWidth, performance.now() - gesture.time);
+    gesture = null;
+    if (!direction || !window.getSelection()?.isCollapsed) return;
+    ignoreTapUntil = performance.now() + 350;
+    turn(direction);
+  });
   on(dialog, 'keydown', event => {
-    if (event.target.matches('input') || event.altKey || event.metaKey || event.ctrlKey) return;
-    const move = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.key === 'Escape' && !options.hidden) {
+      event.preventDefault();
+      event.stopPropagation();
+      showOptions(false);
+      return;
+    }
+    if (event.key === 'Tab') showControls(true);
+    if (event.target.matches('input,select,textarea') || !options.hidden) return;
+    if (event.key === ' ' && !event.target.closest('button,a')) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (!event.repeat) showControls(dialog.classList.contains('reader-quiet'));
+      return;
+    }
+    const move = { ArrowLeft: -1, ArrowRight: 1, PageUp: -1, PageDown: 1 }[event.key];
     if (move) {
       event.preventDefault();
       event.stopPropagation();
-      if (current + move >= 1 && current + move <= count) void display(current + move);
+      turn(move);
     }
   });
   on(viewport, 'scroll', () => {
@@ -164,7 +335,7 @@ export function openReader({ title, type, url, key }) {
   on(window, 'pagehide', save);
   on(window, 'resize', () => {
     clearTimeout(resizeTimer);
-    if (isPdf) resizeTimer = setTimeout(() => resize(0), 160);
+    if (isPdf || paged()) resizeTimer = setTimeout(() => resize(0), 160);
   });
 
   async function load() {
@@ -195,8 +366,10 @@ export function openReader({ title, type, url, key }) {
     clearTimeout(resizeTimer);
     clearTimeout(saveTimer);
     rendering?.cancel();
+    turnAnimation?.cancel();
     void task?.destroy().catch(() => {});
     epub?.release();
+    viewport.removeAttribute('aria-busy');
     viewport.replaceChildren();
     resolve();
   }, { once: true }));

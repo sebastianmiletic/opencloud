@@ -371,6 +371,8 @@ function handheldRangeNavigation(event, target) {
 function handleKeydown(event) {
   const target = event.target;
   if (!(target instanceof HTMLElement)) return;
+  if (target.closest('#bookReader') && (event.key.startsWith('Arrow') ||
+      (event.key === 'Escape' && document.querySelector('#readerOptions:not([hidden])')))) return;
   if (handheldRangeNavigation(event, target)) return;
   if (fireTV && handleFireRemote(event)) return;
   if (target.hasAttribute('data-layout-grabbed') && /^Arrow(Up|Down)$/.test(event.key)) return;

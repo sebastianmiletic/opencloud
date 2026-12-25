@@ -25,6 +25,8 @@ Title, author and ISBN constrain the query. Genre and reading age use catalog su
 
 ## In-app reader
 
-Open a book with a public file and choose Read now. When both formats are available, use the format selector beside the reading button. EPUB sections use adjustable text and PDF pages use zoom. Use the arrows, position slider or number field to navigate. The theme button cycles through night, paper and sepia. The back button or Escape returns to book details.
+Open a book with a public file and choose Read now. When both formats are available, use the format selector beside the reading button. Tap the reading area or press Space to hide or restore the floating controls. Swipe left to advance and right to go back. The arrow keys, Page Up, Page Down and footer buttons also turn pages. Zoomed PDFs can be panned when wider than the screen.
 
-Reading position, zoom, theme and the last selected format are stored locally per account and edition. Clearing browser storage removes this progress. The reader displays EPUB text and embedded raster images with its own layout. Publisher scripts, remote images and complex fixed layouts are not supported. EPUBs exceeding 128 MiB compressed or expanded can still be downloaded. PDF.js assets and fonts ship with the web build.
+Reading settings include night, paper and sepia themes, size controls and slide, fade or disabled transitions. The reader respects reduced motion. Book mode uses facing pages on wide displays. EPUB also offers full-width pages, vertical scrolling, font and line spacing adjustments. PDF offers Fit page and Fit width. The slider and number field jump between sections in EPUB and pages in PDF. The back button or Escape returns to details.
+
+Reading preferences, progress and the preferred format are stored locally for each account. Clearing browser storage removes them. The reader displays EPUB text and embedded raster images with its own layout. Publisher scripts, remote images and complex fixed layouts are not supported. EPUBs exceeding 128 MiB compressed or expanded can still be downloaded. PDF.js assets and fonts ship with the web build.
