@@ -21,3 +21,41 @@ export function indexResults(html, page) {
   if (!books.length) throw new Error('No usable index records');
   return { books, total: null, source: 'index', next: html.includes('/s?page=' + (page + 1) + '&') };
 }
+
+// Standard Ebooks uses the same slug for the catalog page and EPUB filename.
+export const standardSlug = /^[a-z0-9-]+(?:\/[a-z0-9-]+){1,4}$/;
+
+export function standardResults(html) {
+  const books = [];
+  for (const row of html.split('<li typeof="schema:Book" about="/ebooks/').slice(1, 31)) {
+    const standard = row.split('"', 1)[0];
+    const record = row.split('</li>', 1)[0];
+    if (standard.length > 300 || !standardSlug.test(standard)) continue;
+    const [title, author] = [...record.matchAll(/<span property="schema:name">([\s\S]*?)<\/span>/g)]
+      .map(match => plain(match[1]));
+    const cover = record.match(/src="(\/images\/covers\/[a-z0-9_-]+\/[a-f0-9]+\/cover@2x\.jpg)"/)?.[1];
+    if (title && author) books.push({ standard, title, author, art: cover && 'https://standardebooks.org' + cover });
+  }
+  if (!books.length && !html.includes('Browse Standard Ebooks')) throw new Error('Invalid ebook catalog');
+  return { books, next: html.includes('rel="next"') };
+}
+
+export async function standardFile(slug, fetchImpl, signal) {
+  if (slug.length > 300 || !standardSlug.test(slug)) return;
+  const url = new URL('https://standardebooks.org/ebooks/' + slug + '/downloads/' + slug.replaceAll('/', '_') + '.epub');
+  const options = { redirect: 'error', signal };
+  let response = await fetchImpl(url, options);
+  // The donation page starts the download via an HTML refresh. Follow only
+  // the publisher's token for the same file, never a supplied destination.
+  if (response.ok && /^(application\/xhtml\+xml|text\/html)/.test(response.headers.get('content-type'))) {
+    const target = (await response.text()).match(/<meta http-equiv="refresh" content="0; url=([^"]+)"/i)?.[1];
+    if (!target) return;
+    const next = new URL(target, url);
+    const token = next.searchParams.get('download-token');
+    if (next.origin !== url.origin || next.pathname !== url.pathname || !token || token.length > 256) return;
+    url.searchParams.set('download-token', token);
+    response = await fetchImpl(url, options);
+  }
+  if (response.status === 200 && response.headers.get('content-type')?.split(';')[0] === 'application/epub+zip') return response;
+  await response.body?.cancel();
+}

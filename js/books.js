@@ -128,10 +128,20 @@ export function initBooks(closeMenu, getClient, getUser) {
     if (book.work) addLink('Book details', 'https://openlibrary.org' + book.work);
     if (book.gutenberg) addLink('Project Gutenberg', 'https://www.gutenberg.org/ebooks/' + book.gutenberg);
     if (book.apple) addLink('Apple Books', 'https://books.apple.com/us/book/id' + book.apple);
-    if (book.doi) addLink('Publisher', 'https://doi.org/' + book.doi);
+    if (book.doi) {
+      addLink('Publisher', 'https://doi.org/' + book.doi);
+      request('/api/books/open-access?doi=' + encodeURIComponent(book.doi), signal)
+        .then(response => response.json()).then(({ links }) => {
+          if (signal.aborted) return;
+          for (const url of links) addLink('Open access · ' + new URL(url).hostname, url);
+        }).catch(() => { /* Optional publisher links should never interrupt downloads. */ });
+    }
     if (!links.childElementCount && book.listing) addLink('Book listing', 'https://rary.z-lib.id/book/' + book.listing);
     const epub = byId('bookEpub');
-    epub.hidden = !book.epub;
+    const standard = book.standard && '/api/books/standard/' + book.standard + '/epub';
+    if (standard && book.epub) addLink('Alternate EPUB', standard);
+    epub.hidden = !book.epub && !standard;
+    if (standard) epub.href = standard;
     if (book.epub) epub.href = '/api/books/gutenberg/' + book.epub + '/epub';
     address.disabled = remember.disabled = false;
     delivery.hidden = pdf.hidden = share.hidden = amazon.hidden = true;
@@ -146,7 +156,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     read.disabled = false;
     format.replaceChildren();
     const userKey = 'oc_reader_' + (getUser()?.id || 'local') + '_';
-    const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg);
+    const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg || book.standard);
     let preferred = '';
     try { preferred = localStorage.getItem(preferredKey); } catch { /* Storage is optional. */ }
     const positionKey = () => {
@@ -201,7 +211,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     updateActions();
     details.showModal();
     details.scrollTop = 0;
-    amazon.hidden = !book.epub;
+    amazon.hidden = epub.hidden;
     let lookupFailed = false;
     const checked = new Set();
     let metadata;
@@ -276,7 +286,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     }
     epub.textContent = 'EPUB';
     try {
-      await checkEditions([book.archiveEpub, ...book.pdfs, ...book.alternates].filter(Boolean));
+      await checkEditions([book.archiveEpub, ...book.pdfs, ...(book.alternates || [])].filter(Boolean));
       if ((!metadata || epub.hidden) && !signal.aborted && book.author) {
         const params = new URLSearchParams({ title: book.title.slice(0, 120), author: book.author.slice(0, 200) });
         try {
@@ -332,15 +342,46 @@ export function initBooks(closeMenu, getClient, getUser) {
       const author = document.createElement('small');
       author.textContent = [book.author, book.year].filter(Boolean).join(' · ');
       tile.append(cover, title, author);
-      if (book.pdfs.length || book.epub || book.archiveEpub) {
+      if (book.pdfs.length || book.epub || book.archiveEpub || book.standard) {
         const formats = document.createElement('span');
-        formats.textContent = [book.pdfs.length && 'PDF', (book.epub || book.archiveEpub) && 'EPUB'].filter(Boolean).join(' · ');
+        formats.textContent = [book.pdfs.length && 'PDF', (book.epub || book.archiveEpub || book.standard) && 'EPUB'].filter(Boolean).join(' · ');
         tile.append(formats);
       }
       tile.onclick = () => openBook(book, cover);
       grid.append(tile);
     }
     grid.scrollTop = top;
+  }
+
+  // Cross-check scan candidates against public file metadata in small batches.
+  // Direct EPUB catalogs have no Archive metadata to check.
+  async function checkDownloads(records, signal) {
+    const queue = records.filter(book => !book.epub && !book.standard);
+    const ready = new Set(records.filter(book => book.epub || book.standard));
+    let failed = false;
+    async function worker() {
+      while (queue.length && !signal.aborted) {
+        const book = queue.shift();
+        const ids = new Set([book.archiveEpub, ...book.pdfs, ...(book.alternates || [])].filter(Boolean));
+        for (const id of ids) {
+          if (signal.aborted) return;
+          try {
+            const result = await fetch('/api/books/' + id, { signal });
+            if (result.status === 404) continue;
+            if (!result.ok) throw new Error('Unavailable');
+            const files = await result.json();
+            if (!files.size && !files.epubSize) continue;
+            book.pdfs = files.size ? [id, ...book.pdfs.filter(other => other !== id)] : [];
+            book.archiveEpub = files.epubSize ? id : undefined;
+            book.alternates = [...ids];
+            ready.add(book);
+            break;
+          } catch { failed = true; }
+        }
+      }
+    }
+    await Promise.all(Array.from({ length: 3 }, worker));
+    return { books: records.filter(book => ready.has(book)), failed };
   }
 
   async function load(number) {
@@ -361,8 +402,20 @@ export function initBooks(closeMenu, getClient, getUser) {
       const params = new URLSearchParams({ ...criteria, page: number });
       const data = await (await request('/api/books?' + params, signal)).json();
       if (signal.aborted) return;
-      page = number;
       const previous = books.length;
+      if (criteria.format === 'download') {
+        const immediate = data.books.filter(book => book.epub || book.standard);
+        if (immediate.length) {
+          books = groupBooks([...books, ...immediate]);
+          draw();
+        }
+        status.textContent = 'Checking downloadable editions…';
+        const checked = await checkDownloads(data.books, signal);
+        if (signal.aborted) return;
+        data.books = checked.books;
+        data.partial ||= checked.failed;
+      }
+      page = number;
       books = groupBooks([...books, ...data.books]);
       draw();
       const count = books.length.toLocaleString() + (books.length === 1 ? ' book' : ' books');

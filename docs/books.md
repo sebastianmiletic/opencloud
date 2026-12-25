@@ -36,3 +36,7 @@ Reading preferences, progress and the preferred format are stored locally for ea
 Open Library can supply Project Gutenberg identifiers and links to public scans for matching editions. Archive metadata is checked before exposing each scan. The details view keeps alternate EPUBs across grouped results and continues looking for a missing format while the first available file is usable. Gutenberg downloads try EPUB 3, then older illustrated and plain EPUB versions.
 
 Where neither format is public, the details view offers a library search. The English translation of Fernando Aramburu’s Homeland has direct library links for Pan Macmillan and Knopf. Loan availability depends on the library. The Spanish Patria remains a separate entry.
+
+Choose **Downloadable** in the format filter to see EPUB catalog entries and public Archive files. EPUB catalog results can appear while Archive metadata checks run. This filter checks listings and file metadata. A provider can still withdraw a file or fail during transfer. Standard Ebooks is searched alongside the other catalogs for unfiltered, title and author searches. When Gutenberg also has the book, the extra EPUB is linked under book details.
+
+For books with a DOI, OpenCloud checks DOAJ and CORE for exact DOI matches. Set CORE_API_KEY for authenticated requests and UNPAYWALL_EMAIL to enable Unpaywall with a service contact address. These server-only settings are optional. HTTPS publisher links open separately and do not count as downloadable books.

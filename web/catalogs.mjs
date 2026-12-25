@@ -1,7 +1,7 @@
 import { createGutenberg } from './gutenberg.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
 import { groupBooks, titleKey, words } from '../js/book-works.js';
-import { indexResults } from './book-index.mjs';
+import { indexResults, standardResults } from './book-index.mjs';
 
 const rows = 24;
 const genres = ['fiction', 'fantasy', 'mystery', 'romance', 'science fiction', 'horror', 'adventure', 'history', 'biography', 'science', 'poetry', 'classics'];
@@ -19,7 +19,7 @@ export function filters(params) {
   const format = params.get('format') || '';
   if (!['all', 'title', 'author', 'isbn'].includes(field) || (genre && !genres.includes(genre)) ||
       (age && !Object.hasOwn(audiences, age)) || (year && !/^[1-2]\d{3}$/.test(year)) ||
-      !['', 'pdf', 'epub'].includes(format)) return null;
+      !['', 'download', 'pdf', 'epub'].includes(format)) return null;
   return { field, genre, age, year, format };
 }
 
@@ -57,6 +57,9 @@ function endpoints(archive, query, page, f) {
       filter: 'type:book', [crossrefField]: term, rows, offset, select: 'title,author,published,DOI,ISBN'
     })
   };
+  if (!genre && !age && !year && field !== 'isbn' && f.format !== 'pdf') {
+    urls.standard = urlFor('https://standardebooks.org/ebooks', { ...(query && { query }), page });
+  }
   return urls;
 }
 
@@ -140,12 +143,17 @@ export function createSearch(fetchImpl) {
       redirect: 'error', signal: AbortSignal.any([signal, AbortSignal.timeout(source === 'crossref' ? 3500 : 5500)])
     });
     if (!result.ok) throw new Error('Catalog unavailable');
-    const data = source === 'index' ? indexResults(await result.text(), page) : parse(source, await result.json(), page);
+    const data = source === 'standard' ? standardResults(await result.text())
+      : source === 'index' ? indexResults(await result.text(), page) : parse(source, await result.json(), page);
     if (cache.size >= 240) cache.delete(cache.keys().next().value);
     cache.set(url.href, { until: Date.now() + 300000, data });
     return data;
   }
-  const available = (book, format) => !format || (format === 'pdf' ? book.pdfs?.length : book.epub || book.archiveEpub);
+  const available = (book, format) => {
+    const epub = book.epub || book.archiveEpub || book.standard;
+    if (format === 'download') return epub || book.pdfs?.length || book.alternates?.length;
+    return !format || (format === 'pdf' ? book.pdfs?.length : epub);
+  };
   return async (archive, query, page, f, signal, titles) => {
     const urls = endpoints(archive, query, page, f);
     const requests = Object.entries(urls).map(([name, url]) => lookup(name, url, page, signal));
@@ -167,7 +175,7 @@ export function createSearch(fetchImpl) {
     const term = words(query).join(' ');
     function score(book) {
       const title = words(book.title).join(' ');
-      const formats = (book.pdfs.length ? 5 : 0) + (book.epub || book.archiveEpub ? 3 : 0);
+      const formats = (book.pdfs.length ? 5 : 0) + (book.epub || book.archiveEpub || book.standard ? 3 : 0);
       const combined = words(book.title + ' ' + (book.author || '')).join(' ');
       if (term && (combined === term || (terms.length > 1 && terms.includes(title) &&
           terms.every(word => combined.split(' ').includes(word))))) return 140 + formats;

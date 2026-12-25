@@ -108,11 +108,13 @@ test('editions merge across pages while different authors keep separate works', 
   assert.equal(merged[1].author, 'Kaoru Mori');
 });
 
-test('combined search keeps one work, formats and catalog links across six responses', async t => {
+test('combined search keeps one work, formats and catalog links across seven responses', async t => {
   const calls = [];
   const server = createWebServer({ fetchImpl: async url => {
     calls.push(url.hostname);
     switch (url.hostname) {
+      case 'standardebooks.org':
+        return new Response('<li typeof="schema:Book" about="/ebooks/jane-austen/emma"><span property="schema:name">Emma</span><span property="schema:name">Jane Austen</span></li>');
       case 'openlibrary.org':
         return Response.json({ numFound: 1, docs: [{ key: '/works/OL1W', author_name: ['Jane Austen'], title: 'Emma', cover_i: 5 }] });
       case 'archive.org':
@@ -133,10 +135,11 @@ test('combined search keeps one work, formats and catalog links across six respo
   t.after(() => server.close());
   const url = 'http://127.0.0.1:' + server.address().port + '/api/books?q=Emma';
   const data = await (await fetch(url)).json();
-  assert.equal(new Set(calls).size, 6);
+  assert.equal(new Set(calls).size, 7);
   assert.equal(data.partial, false);
   assert.equal(data.books.length, 1);
   const b = data.books[0];
+  assert.equal(b.standard, "jane-austen/emma");
   assert.deepEqual([b.id, b.work, b.epub, b.apple, b.doi, b.listing], ['emma','/works/OL1W',158,7,'10.1234/abc','emma-1']);
   assert.equal((await fetch(url + '&source=invalid')).status, 400);
   assert.equal((await fetch(url + '&age=unknown')).status, 400);
@@ -279,4 +282,53 @@ test('missing Gutenberg EPUB3 falls back to an older EPUB', async t => {
   t.after(() => server.close());
   const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/books/gutenberg/158/epub');
   assert.equal(await response.text(), 'PK03');
+});
+
+test('Standard Ebooks supports download-only search and follows only same-file download instructions', async t => {
+  let malicious = false;
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname !== 'standardebooks.org') return new Response(null, { status: 503 });
+    if (url.pathname === '/ebooks') return new Response(
+      '<li typeof="schema:Book" about="/ebooks/jane-austen/emma"><span property="schema:name">Emma</span><span property="schema:name">Jane Austen</span></li>');
+    assert.equal(url.pathname, '/ebooks/jane-austen/emma/downloads/jane-austen_emma.epub');
+    if (url.searchParams.get('download-token') === 'abc') {
+      return new Response('PK03', { headers: { 'content-type': 'application/epub+zip' } });
+    }
+    const path = (malicious ? 'https://example.org' : '') + url.pathname;
+    return new Response('<meta http-equiv="refresh" content="0; url=' + path + '?download-token=abc"/>',
+      { headers: { 'content-type': 'application/xhtml+xml' } });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/books';
+  const data = await (await fetch(base + '?format=download&q=Emma')).json();
+  assert.equal(data.books[0].standard, 'jane-austen/emma');
+  const path = base + '/standard/jane-austen/emma/epub';
+  assert.equal(await (await fetch(path)).text(), 'PK03');
+  malicious = true;
+  assert.equal((await fetch(path)).status, 404);
+  assert.equal((await fetch(base + '/standard/invalid/epub')).status, 404);
+});
+
+test('open access links require matching DOI, secure links and optional server-side credentials', async () => {
+  const { openAccess } = await import('../web/open-access.mjs');
+  const doi = '10.1234/abc';
+  const address = 'https://publisher.example/book.pdf';
+  const seen = [];
+  const fetchImpl = async (url, { headers }) => {
+    seen.push(url.hostname);
+    if (url.hostname === 'doaj.org') return Response.json({ results: [{ bibjson: {
+      identifier: [{ type: 'doi', id: doi }], link: [{ type: 'fulltext', url: 'javascript:alert(1)' }]
+    } }] });
+    if (url.hostname === 'api.core.ac.uk') {
+      assert.equal(headers.Authorization, 'Bearer test');
+      return Response.json({ results: [{ doi: '10.1234/other', downloadUrl: 'https://other.example/' },
+        { doi: doi.toUpperCase(), downloadUrl: address }] });
+    }
+    return Response.json({ doi, is_oa: true, best_oa_location: { url_for_pdf: address } });
+  };
+  const env = { CORE_API_KEY: 'test', UNPAYWALL_EMAIL: 'test@example.org' };
+  assert.deepEqual(await openAccess(doi, env, fetchImpl), [address]);
+  assert.deepEqual(await openAccess('bad', env, fetchImpl), []);
+  assert.deepEqual(seen, ['doaj.org', 'api.core.ac.uk', 'api.unpaywall.org']);
 });

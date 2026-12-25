@@ -1,5 +1,7 @@
+import { openAccess } from './open-access.mjs';
 import { titleKey, words as normalizeWords } from '../js/book-works.js';
 import { createSearch, filters as searchFilters, subjectTerms } from './catalogs.mjs';
+import { standardFile } from './book-index.mjs';
 import { createKindle } from './kindle.mjs';
 import { pipeline } from 'node:stream/promises';
 
@@ -100,6 +102,21 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
     res.once('close', () => controller.abort());
     const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15000)]);
     try {
+      if (url.pathname === '/api/books/open-access' && url.searchParams.has('doi')) {
+        const timeout = AbortSignal.any([signal, AbortSignal.timeout(4500)]);
+        return send(200, { links: await openAccess(url.searchParams.get('doi'), env, fetchImpl, timeout) });
+      }
+      const standard = url.pathname.match(/^\/api\/books\/standard\/(.+)\/epub$/);
+      if (standard) {
+        const transfer = AbortSignal.any([controller.signal, AbortSignal.timeout(120000)]);
+        const response = await standardFile(standard[1], fetchImpl, transfer);
+        if (!response) return send(404);
+        const filename = standard[1].replaceAll('/', '_') + '.epub';
+        res.writeHead(200, { 'Content-Type': fileTypes.epub, 'Content-Disposition': 'attachment; filename="' + filename + '"',
+          'Cache-Control': 'private, max-age=86400' });
+        await pipeline(response.body, res, { signal: transfer });
+        return;
+      }
       const gutenberg = url.pathname.match(/^\/api\/books\/gutenberg\/([1-9]\d{0,6})\/epub$/);
       if (gutenberg) {
         const number = gutenberg[1];

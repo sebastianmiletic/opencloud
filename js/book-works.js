@@ -35,7 +35,7 @@ export function groupBooks(records) {
     const key = titleKey(record.title);
     if (!key) continue;
     const matches = byTitle.get(key) || [];
-    const ids = ['id', 'work', 'gutenberg', 'apple', 'doi', 'listing', 'isbn']
+    const ids = ['id', 'work', 'gutenberg', 'standard', 'apple', 'doi', 'listing', 'isbn']
       .filter(field => record[field]).map(field => field + ':' + record[field]);
     const existing = ids.map(id => byId.get(id)).find(Boolean) || matches.find(item => compatible(item, record));
     if (!existing) {
@@ -59,7 +59,7 @@ export function groupBooks(records) {
       existing.author = record.author || existing.author;
       existing.year = record.year || existing.year;
     }
-    for (const field of ['id', 'author', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'epub', 'archiveEpub', 'apple', 'art', 'doi', 'overdrive']) {
+    for (const field of ['id', 'author', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'standard', 'epub', 'archiveEpub', 'apple', 'art', 'doi', 'overdrive']) {
       if (!existing[field] && record[field]) existing[field] = record[field];
     }
   }
