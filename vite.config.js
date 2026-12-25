@@ -1,3 +1,4 @@
+import { createBooksHandler } from './web/books.mjs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, loadEnv } from 'vite';
 import { createStandingsHandler } from './js/sports-standings-server.js';
@@ -21,9 +22,11 @@ export default defineConfig(({ mode }) => {
     plugins: [{
       name: 'opencloud-local-env',
       configureServer(server) {
+        const books = createBooksHandler(fetch, env);
         const standings = createStandingsHandler();
         server.middlewares.use((request, response, next) => {
           const url = new URL(request.url || '/', 'http://localhost');
+          if (/^\/api\/books(?:\/|$)/.test(url.pathname)) return void books(request, response, url);
           if (!['/api/standings', '/api/sports-content'].includes(url.pathname)) return next();
           void standings(request, response, url);
         });

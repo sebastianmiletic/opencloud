@@ -1,3 +1,4 @@
+import { createBooksHandler } from './books.mjs';
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
@@ -49,6 +50,7 @@ export function upstreamFor(url, env) {
 
 export function createWebServer({ env = process.env, root = path.join(project, 'web-dist'), version = 'web', fetchImpl = fetch } = {}) {
   const cache = new Map();
+  const books = createBooksHandler(fetchImpl, env);
   const standings = createStandingsHandler({ fetchImpl });
   const broadcasts = createSportsBroadcasts(env, fetchImpl);
   async function handheldRequest(route) {
@@ -81,7 +83,7 @@ export function createWebServer({ env = process.env, root = path.join(project, '
       "default-src 'self'; base-uri 'self'; object-src 'none'; form-action 'self'; frame-ancestors 'self'; " +
       "script-src 'self' 'unsafe-inline' https://*.supabase.co; " +
       "style-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; " +
-      "img-src 'self' data: blob: https://image.tmdb.org https://*.tmdb.org https://a.espncdn.com https://*.espncdn.com https://*.akamaized.net https://img.thesports.com https://*.thesports.com https://upload.wikimedia.org; " +
+      "img-src 'self' https://archive.org https://*.archive.org data: blob: https://image.tmdb.org https://*.tmdb.org https://a.espncdn.com https://*.espncdn.com https://*.akamaized.net https://img.thesports.com https://*.thesports.com https://upload.wikimedia.org; " +
       "connect-src 'self' https://*.supabase.co https://api.themoviedb.org https://image.tmdb.org https://*.tmdb.org https://api.cameltv.live https://opensubtitles-v3.strem.io https://subs5.strem.io; " +
       "media-src 'self' blob: https:; frame-src https://vidsrc.cc https://embedmaster.link https://vsembed.ru https://vidsrc.me https://vidsrc.to https://moviesapi.to https://vixsrc.to https://vidlink.pro https://vidnest.fun https://cinesrc.st https://vidfast.pro https://*.cineflix.st https://*.aether.bar https://cloudorchestranova.com https://stellarconductornexus.com https://data.vidsrcme.ru https://www.espn.com https://espnmedia-cdn.akamaized.net;")
     const send = (status, body, type = 'application/json', caching = 'no-store') => {
@@ -108,6 +110,7 @@ export function createWebServer({ env = process.env, root = path.join(project, '
         } catch { return send(200, 'error\tAccount service unavailable. Try again.\n', 'text/plain; charset=utf-8'); }
         finally { accountRequests--; }
       }
+      if (/^\/api\/books(?:\/|$)/.test(url.pathname)) return await books(req, res, url);
       if (!['GET', 'HEAD'].includes(req.method)) { res.setHeader('Allow', 'GET, HEAD'); return send(405, '{}'); }
       if (url.pathname === '/handheld/sign-in' || url.pathname === '/handheld/sign-in.js') {
         const script = url.pathname.endsWith('.js');

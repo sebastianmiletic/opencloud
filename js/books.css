@@ -1,0 +1,70 @@
+body:has(.books[open]) { overflow: hidden; }
+dialog.books {
+  width: min(1120px, 95vw);
+  max-height: 92vh;
+  margin: auto;
+  padding: clamp(16px, 4vw, 44px);
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  border: 1px solid #ffffff24;
+  border-radius: 20px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color-scheme: dark;
+}
+.books::backdrop { background: #000c; }
+.books header, .books footer, #bookSearch, .book-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.books h2 { font-size: clamp(24px, 4vw, 40px); line-height: 1.15; overflow-wrap: anywhere; }
+.books p { margin: 20px 0; color: var(--text-secondary); line-height: 1.5; }
+.books footer, #bookSearch { margin-top: 24px; }
+#bookSearch input {
+  min-width: 0;
+  flex: 1;
+  padding: 13px 16px;
+  font: inherit;
+  background: var(--bg-hover);
+  color: inherit;
+  border: 1px solid #ffffff24;
+  border-radius: 10px;
+}
+#bookGrid { display: grid; grid-template-columns: repeat(auto-fill,minmax(min(145px, 43%),1fr)); gap: 24px 16px; }
+#bookGrid button { text-align: left; cursor: pointer; background: none; border: none; font: inherit; color: inherit; }
+#bookGrid img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2/3;
+  object-fit: contain;
+  background: var(--bg-hover);
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+#bookGrid button:hover img { outline: 2px solid var(--accent); }
+#bookGrid strong, #bookGrid small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+#bookGrid small { margin-top: 6px; color: var(--text-secondary); }
+.books button:disabled { opacity: .45; cursor: default; }
+#bookDetails { width: min(530px, 95vw); }
+#bookDetails h2 { font-size: 24px; }
+.book-actions { flex-wrap: wrap; justify-content: start; }
+#bookDetails > a { display: inline-block; margin: 6px 16px 0 0; color: inherit; }
+.books [hidden] { display: none !important; }
+#kindleDelivery { margin-top: 20px; padding-block: 18px; border-block: 1px solid #ffffff24; }
+#kindleDelivery label { display: block; font-weight: 600; }
+#kindleAddress {
+  width: 100%;
+  padding: 12px;
+  margin-top: 8px;
+  color: inherit;
+  font: inherit;
+  border-radius: 8px;
+  background: var(--bg-hover);
+  border: 1px solid #ffffff30;
+}
+#kindleDelivery p { margin: 12px 0; font-size: .94rem; overflow-wrap: anywhere; }
+#kindleDelivery a, #kindleDelivery strong { color: var(--text-primary); }
+#kindleDelivery button { margin-top: 16px; }
+#kindleStatus:empty { display: none; }

@@ -25,3 +25,7 @@ services:
         sync: false
       - key: HANDHELD_VIDEO_CATALOG_URL
         sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: KINDLE_FROM_EMAIL
+        sync: false

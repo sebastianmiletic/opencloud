@@ -1,3 +1,4 @@
+import { initBooks } from './books.js';
 /** UI Rendering: Search, Categories, Modals, Collection, History */
 import {
   userCollection, userHistory, watchProgress, userFolders, currentTab, currentModalItem, setCurrentTab,
@@ -25,7 +26,7 @@ import { genreDiscoverParams, searchGenre } from './genre-search.js';
 import { hasTitanDub, titanDubQuery, mergeSearchTitles, rankSearchTitles, searchCollectionId } from './search-ranking.js';
 import { resolveUpNextEpisode } from './series.js';
 import { rankWatchedSeries } from './hero-personalization.js';
-import { getCurrentAuthUser } from './auth.js';
+import { getCurrentAuthUser, getSupabaseClient } from './auth.js';
 import { recommendationProfile, recommendationKey, recommendationsForSeed } from './recommendations.js';
 import { getWatchSessions } from './supabase.js';
 import { initLiveGames, openLiveGame, searchLiveGames, sportsViewingLabel } from './sports.js';
@@ -319,6 +320,7 @@ export function initNav() {
   document.querySelectorAll('.nav-btn').forEach(btn => {
     btn.addEventListener('click', () => navigateToTab(btn.dataset.tab));
   });
+  if (window.ENV?.APP_PLATFORM === 'web') initBooks(() => setAccountMenu(false, true), getSupabaseClient, getCurrentAuthUser);
   watchHistoryBtn?.addEventListener('click', () => {
     setAccountMenu(false, true);
     navigateToTab('history');

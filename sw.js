@@ -68,7 +68,7 @@ self.addEventListener('fetch', (event) => {
 
   // Live scores and short-lived sports tokens must never use the static cache.
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/api/sports') {
+  if (request.method !== 'GET' || url.origin !== self.location.origin || url.pathname === '/api/sports' || url.pathname.startsWith('/api/books')) {
     return; // let browser handle it normally
   }
 
