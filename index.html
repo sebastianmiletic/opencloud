@@ -166,7 +166,7 @@
         </div>
 
         <section class="category-section hidden" id="continueWatchingSection" aria-labelledby="continueWatchingTitle">
-          <div class="category-header"><h3 id="continueWatchingTitle">Continue Watching</h3></div>
+          <div class="category-header"><h3 id="continueWatchingTitle">Continue</h3></div>
           <div class="category-row up-next-row" id="continueWatchingRow"></div>
         </section>
 
@@ -508,8 +508,8 @@
             <section id="providerSportsPanel" class="provider-sports-panel" aria-labelledby="providerSportsTitle" hidden></section>
             <div id="providerUpNext" hidden></div>
             <section class="provider-shelf provider-resume" id="providerResume" aria-labelledby="providerResumeTitle" hidden>
-              <h3 id="providerResumeTitle">Continue Watching</h3>
-              <div id="providerResumeRow" class="provider-strip" role="region" aria-label="Continue Watching" tabindex="0"></div>
+              <h3 id="providerResumeTitle">Continue</h3>
+              <div id="providerResumeRow" class="provider-strip" role="region" aria-label="Continue" tabindex="0"></div>
             </section>
             <div id="providerPicks"></div>
             <div id="providerRows"></div>
@@ -820,6 +820,7 @@
         <output id="readerZoom"></output>
         <button id="readerLarger" aria-label="Increase size">+</button>
       </div>
+      <input type="range" id="readerSize" min="14" max="40" step="1" aria-labelledby="readerScaleLabel">
       <fieldset data-pref="theme">
         <legend>Appearance</legend>
         <button data-value="night">Night</button>
@@ -845,6 +846,7 @@
       </fieldset>
       <fieldset data-pref="motion">
         <legend>Page animation</legend>
+        <button data-value="turn">Turn</button>
         <button data-value="slide">Slide</button>
         <button data-value="fade">Fade</button>
         <button data-value="none">Off</button>

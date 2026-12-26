@@ -54,3 +54,9 @@ When an Archive EPUB is larger than 20 MB, the details view looks for a smaller 
 The shelf uses Open Library work metadata and the Covers API, with Apple Books and other ebook catalogs filling gaps. Browse starts with popular fiction. A work can have multiple editions, and the first publication year and edition count describe the work. A particular downloaded edition may have a different cover or publication year. Catalog title, author and edition identifiers connect the display record to available files.
 
 When four or more catalog entries match, the default shelf omits unlinked scan listings. Format filters such as Downloadable still include those listings. Searches with sparse catalog coverage retain additional results. Select a book to see available file formats, sizes and borrowing options.
+
+## Continue and reading controls
+
+On web, the home Continue row includes books after ten distinct pages have been displayed in the same edition and format. PDF pages count individually, including both sides of a spread. EPUB uses the pages within each section, or viewport-sized intervals in scroll mode. Changing the layout or text size can move page boundaries. The threshold starts with the new reader because older checkpoints stored only the last position. Selecting a book reopens the saved format and position. Progress stays on this browser for the current account.
+
+In Reading settings, Turn folds a page over the next one and respects reduced motion. The text slider adjusts EPUB type from 14 to 40 pixels. PDF uses 70 to 300 percent zoom for the complete fixed page.

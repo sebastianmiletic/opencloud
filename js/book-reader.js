@@ -1,4 +1,5 @@
-import { swipeDirection, pdfPageWidth, pageMetrics, pdfSpread } from './reader-layout.js';
+import { flipPage, snapshotPage } from './page-turn.js';
+import { recordPages, swipeDirection, pdfPageWidth, pageMetrics, pdfSpread } from './reader-layout.js';
 import pdfModule from 'pdfjs-dist/legacy/build/pdf.min.mjs?url';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { parseEpub } from './epub-reader.js';
@@ -27,7 +28,7 @@ async function readBytes(url, signal, notice) {
   return new Uint8Array(await new Blob(parts).arrayBuffer());
 }
 
-export function openReader({ title, type, url, key }) {
+export function openReader({ title, type, url, key, cover, work }) {
   const dialog = document.getElementById('bookReader');
   const get = name => dialog.querySelector('#reader' + name);
   const viewport = get('Viewport');
@@ -36,6 +37,7 @@ export function openReader({ title, type, url, key }) {
   const progress = get('Progress');
   const previous = get('Previous');
   const next = get('Next');
+  const size = get('Size');
   const larger = get('Larger');
   const smaller = get('Smaller');
   const isPdf = type === 'pdf';
@@ -46,6 +48,8 @@ export function openReader({ title, type, url, key }) {
   let saved;
   try { saved = JSON.parse(localStorage.getItem(key)); } catch { /* Storage is optional. */ }
   let zoom = clamp(Number(saved?.zoom) || 1, 0.7, isPdf ? 3 : 2);
+  let seen = recordPages(saved?.seen, []);
+  const alternate = new URL(url, location.href).searchParams.get('alternate');
   const options = get('Options');
   const settings = get('Settings');
   const header = dialog.querySelector('header');
@@ -55,6 +59,7 @@ export function openReader({ title, type, url, key }) {
   const preferences = { theme: 'night', layout: 'book', font: 'serif', spacing: 'normal', motion: 'slide' };
   let stored;
   try { stored = JSON.parse(localStorage.getItem(preferenceKey)); } catch { /* Optional storage. */ }
+  if (!isPdf && !saved?.zoom && Number.isFinite(stored?.textZoom)) zoom = clamp(stored.textZoom, .7, 2);
   const groups = [...options.querySelectorAll('fieldset')];
   for (const group of groups) {
     const name = group.dataset.pref;
@@ -65,12 +70,16 @@ export function openReader({ title, type, url, key }) {
   const layoutButtons = options.querySelector('[data-pref="layout"]').querySelectorAll('button');
   layoutButtons[1].textContent = isPdf ? 'Fit page' : 'Fit screen';
   layoutButtons[2].textContent = isPdf ? 'Fit width' : 'Scroll';
+  size.max = isPdf ? 300 : 40;
+  size.min = isPdf ? 70 : 14;
+  size.step = isPdf ? 10 : 1;
+  size.value = Math.round(zoom * (isPdf ? 100 : 20));
   get('ScaleLabel').textContent = isPdf ? 'Zoom' : 'Text size';
   get('Title').textContent = title;
   get('Info').textContent = type.toUpperCase();
   get('Unit').textContent = isPdf ? 'Page' : 'Section';
   get('Count').textContent = '';
-  get('Zoom').textContent = Math.round(zoom * 100) + '%';
+  get('Zoom').textContent = size.value + (isPdf ? '%' : ' px');
   notice.textContent = 'Opening book…';
   viewport.replaceChildren();
   viewport.classList.toggle('pdf-view', isPdf);
@@ -90,7 +99,7 @@ export function openReader({ title, type, url, key }) {
         button.setAttribute('aria-pressed', String(button.dataset.value === preferences[group.dataset.pref]));
       }
     }
-    try { localStorage.setItem(preferenceKey, JSON.stringify(preferences)); } catch { /* Optional storage. */ }
+    try { localStorage.setItem(preferenceKey, JSON.stringify({ ...preferences, ...(!isPdf && { textZoom: zoom }) })); } catch { /* Optional storage. */ }
   }
   function showOptions(open) {
     options.hidden = !open;
@@ -117,10 +126,34 @@ export function openReader({ title, type, url, key }) {
     }
     return scrollPosition;
   }
+  function trackPage() {
+    if (!ready || seen.length >= 10) return;
+    if (isPdf) {
+      const { start, end } = spread();
+      seen = recordPages(seen, [start, end]);
+      return;
+    }
+    const columns = paged() && wide.matches && preferences.layout === 'book' ? 2 : 1;
+    const index = paged() ? leaf * columns : Math.round(viewport.scrollTop / Math.max(1, viewport.clientHeight));
+    const positions = [current + ':' + index];
+    if (columns === 2 && (leaf + 1 < pages || hasRightColumn())) positions.push(current + ':' + (index + 1));
+    seen = recordPages(seen, positions);
+  }
+  function hasRightColumn() {
+    const article = viewport.querySelector('article');
+    if (!article) return false;
+    const range = document.createRange();
+    range.selectNodeContents(article);
+    const middle = viewport.getBoundingClientRect().left + viewport.clientWidth / 2;
+    return [...range.getClientRects()].some(rect => rect.left > middle && rect.left < middle + viewport.clientWidth / 2);
+  }
   function save() {
     if (!ready) return;
     try {
-      localStorage.setItem(key, JSON.stringify({ page: current, scroll: fraction(), zoom, theme: preferences.theme }));
+      const scroll = fraction();
+      const percent = 100 * (isPdf ? spread().end : current - 1 + (paged() ? (leaf + 1) / pages : scroll)) / count;
+      localStorage.setItem(key, JSON.stringify({ page: current, scroll, zoom, theme: preferences.theme,
+        seen, title, work, cover, alternate, percent, time: Date.now(), leaf: paged() ? leaf + 1 : undefined }));
     } catch { /* Reading works without local storage. */ }
   }
   function controls() {
@@ -131,16 +164,27 @@ export function openReader({ title, type, url, key }) {
     number.max = progress.max = String(count);
     number.value = progress.value = String(current);
     get('Count').textContent = 'of ' + count;
-    get('Zoom').textContent = Math.round(zoom * 100) + '%';
+    size.value = Math.round(zoom * (isPdf ? 100 : 20));
+    get('Zoom').textContent = size.value + (isPdf ? '%' : ' px');
     get('Info').textContent = type.toUpperCase() + ' · ' + (paged() ? 'Page ' + (leaf + 1) + ' of ' + pages : get('Zoom').textContent);
     if (facing() && spread().start !== spread().end) {
       get('Info').textContent = 'PDF · Pages ' + spread().start + '–' + spread().end;
     }
     footer.hidden = false;
   }
-  function animate(direction) {
+  function snapshot(direction) {
+    turnAnimation?.cancel();
+    if (direction && preferences.motion === 'turn' && !reduceMotion.matches && viewport.firstElementChild) {
+      return snapshotPage(viewport);
+    }
+  }
+  function animate(direction, old) {
     turnAnimation?.cancel();
     if (!direction || preferences.motion === 'none' || reduceMotion.matches) return;
+    if (preferences.motion === 'turn') {
+      if (old) turnAnimation = flipPage(viewport, old, direction, wide.matches && preferences.layout === 'book');
+      return;
+    }
     const slide = preferences.motion === 'slide';
     const distance = Math.min(viewport.clientWidth * .16, 120) * direction;
     turnAnimation = viewport.firstElementChild?.animate([
@@ -153,21 +197,24 @@ export function openReader({ title, type, url, key }) {
     viewport.firstElementChild.scrollLeft = Math.round(leaf * stride);
     scrollPosition = pages > 1 ? leaf / (pages - 1) : 0;
     controls();
-    save();
   }
   function turn(direction) {
     if (!count) return;
     if (paged() && ready && leaf + direction >= 0 && leaf + direction < pages) {
+      const old = snapshot(direction);
       goToLeaf(leaf + direction);
-      animate(direction);
+      trackPage();
+      save();
+      animate(direction, old);
       return;
     }
     const destination = direction < 0 ? spread().previous : spread().next;
     if (destination < 1 || destination > count) return;
     void display(destination, paged() && direction < 0 ? 1 : 0, '', direction);
   }
-  async function display(page, scroll = 0, anchor = '', direction = 0) {
+  async function display(page, scroll = 0, anchor = '', direction = 0, track = true) {
     if (!count || signal.aborted) return;
+    const old = snapshot(direction);
     const run = ++revision;
     viewport.setAttribute('aria-busy', 'true');
     rendering?.cancel();
@@ -238,7 +285,8 @@ export function openReader({ title, type, url, key }) {
       viewport.scrollLeft = 0;
       notice.textContent = '';
       ready = true;
-      animate(direction);
+      if (track) trackPage();
+      animate(direction, old);
       save();
     } catch {
       if (signal.aborted || run !== revision) return;
@@ -250,8 +298,9 @@ export function openReader({ title, type, url, key }) {
   }
   function resize(step) {
     if (!count) return;
-    zoom = clamp(Math.round((zoom + step) * 10) / 10, 0.7, isPdf ? 3 : 2);
-    void display(current, fraction());
+    zoom = clamp(Math.round((zoom + step) * 20) / 20, 0.7, isPdf ? 3 : 2);
+    applySettings();
+    void display(current, fraction(), '', 0, false);
   }
   function on(element, event, listener) { element.addEventListener(event, listener, { signal }); }
   function turnButton(event) {
@@ -260,6 +309,10 @@ export function openReader({ title, type, url, key }) {
   }
   on(previous, 'click', turnButton);
   on(next, 'click', turnButton);
+  on(size, 'input', () => {
+    get('Zoom').textContent = size.value + (isPdf ? '%' : ' px');
+  });
+  on(size, 'change', () => resize(size.valueAsNumber / (isPdf ? 100 : 20) - zoom));
   on(larger, 'click', () => resize(isPdf ? 0.2 : 0.1));
   on(smaller, 'click', () => resize(isPdf ? -0.2 : -0.1));
   on(settings, 'click', () => showOptions(options.hidden));
@@ -274,7 +327,7 @@ export function openReader({ title, type, url, key }) {
     if (name === 'layout' && isPdf) zoom = 1;
     applySettings();
     if (name === 'motion' || name === 'theme') save();
-    else void display(current, position);
+    else void display(current, position, '', 0, false);
   });
   on(number, 'change', () => display(number.valueAsNumber));
   on(number, 'keydown', event => { if (event.key === 'Enter') viewport.focus(); });
@@ -330,7 +383,10 @@ export function openReader({ title, type, url, key }) {
     if (!ready) return;
     fraction();
     clearTimeout(saveTimer);
-    saveTimer = setTimeout(save, 180);
+    saveTimer = setTimeout(() => {
+      if (!isPdf && !paged()) trackPage();
+      save();
+    }, 180);
   });
   on(window, 'pagehide', save);
   on(window, 'resize', () => {
@@ -361,6 +417,7 @@ export function openReader({ title, type, url, key }) {
   }
 
   const closed = new Promise(resolve => dialog.addEventListener('close', () => {
+    if (ready && !isPdf && !paged()) trackPage();
     save();
     controller.abort();
     clearTimeout(resizeTimer);
@@ -371,6 +428,7 @@ export function openReader({ title, type, url, key }) {
     epub?.release();
     viewport.removeAttribute('aria-busy');
     viewport.replaceChildren();
+    if (seen.length >= 10) window.dispatchEvent(new Event('opencloud:progress-refreshed'));
     resolve();
   }, { once: true }));
   load().catch(error => {

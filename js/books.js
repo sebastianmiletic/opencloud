@@ -1,3 +1,4 @@
+import { readerPrefix } from './reading-history.js';
 import { authorLabel, groupBooks, rankBooks } from './book-works.js';
 
 async function request(url, signal) {
@@ -160,7 +161,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     kindlePanel.open = extras.open = false;
     read.disabled = false;
     format.replaceChildren();
-    const userKey = 'oc_reader_' + (getUser()?.id || 'local') + '_';
+    const userKey = readerPrefix(getUser());
     const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg || book.standard || book.title + '_' + book.author);
     let preferred = '';
     try { preferred = localStorage.getItem(preferredKey); } catch { /* Storage is optional. */ }
@@ -206,6 +207,8 @@ export function initBooks(closeMenu, getClient, getUser) {
         read.disabled = false;
         read.focus({ preventScroll: true });
         await openReader({ title: book.title, type: format.value, key: positionKey(),
+          work: book.work || book.isbn || book.gutenberg || book.id || book.standard,
+          cover: image.currentSrc || image.src,
           url: format.value === 'pdf' ? pdf.href : epub.href });
         if (!signal.aborted) updateReadLabel();
       } catch {

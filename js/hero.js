@@ -309,7 +309,7 @@ function buildSlideHtml(item, index) {
       <div class="hero-slide-backdrop"${fireTV ? '' : ` style="background-image: url('${backdrop}')"`}></div>
       <div class="hero-slide-content">
         <div class="hero-info">
-          <span class="hero-badge">${item.personalLabel || (resume ? 'Continue Watching' : typeLabel)}</span>
+          <span class="hero-badge">${item.personalLabel || (resume ? 'Continue' : typeLabel)}</span>
           <h1><span class="title-text-fallback">${escapeHtml(title ?? '')}</span></h1>
           ${detail ? `<div class="hero-resume-detail">${escapeHtml(detail)}</div>` : ''}
           ${overview ? `<p>${escapeHtml(overview)}</p>` : ''}

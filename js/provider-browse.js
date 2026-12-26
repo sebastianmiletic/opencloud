@@ -576,7 +576,7 @@ export function initProviderBrowse({ navigate, preview, play, save, resume, reco
     let target = item.resume?.next;
     const label = () => prime
       ? (item.media_type === 'tv' ? `Play S${target?.season || 1} E${target?.episode || 1}` : 'Play Movie')
-      : item.resume ? 'Continue Watching' : app === 'netflix' ? 'Play' : 'Watch Now';
+      : item.resume ? 'Continue' : app === 'netflix' ? 'Play' : 'Watch Now';
     const playLabel = element('span', 'provider-play-label', label());
     const circle = prime ? element('span', 'prime-play-icon') : null;
     circle?.append(playIcon);

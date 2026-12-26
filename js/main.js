@@ -43,7 +43,7 @@ initSeasonalTheme();
 
 const startupTips = [
   'Hold an empty spot on Home to rearrange your tiles.',
-  'In edit mode, tap × to remove a Continue Watching tile.',
+  'In edit mode, tap × to remove a Continue tile.',
   'Search for a person to explore their film and TV credits.',
   'Search can find teams and match results as well as titles.',
   'Watch By App shows titles available on that service in your region.',

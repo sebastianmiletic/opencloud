@@ -1,3 +1,4 @@
+import { recentBooks } from './reading-history.js';
 import { initBooks } from './books.js';
 /** UI Rendering: Search, Categories, Modals, Collection, History */
 import {
@@ -1657,7 +1658,7 @@ function continueWatchingEntries(progress) {
   }).sort((a, b) => (Date.parse(b.updatedAt) || 0) - (Date.parse(a.updatedAt) || 0));
 }
 
-async function loadContinueWatchingCandidate({ id, type, row, series }) {
+async function loadContinueWatchingCandidate({ id, type, row, series, updatedAt }) {
   const item = await fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`);
   if (type === 'movie') {
     const checkpoint = row.episodes?.movie || row;
@@ -1675,7 +1676,7 @@ async function loadContinueWatchingCandidate({ id, type, row, series }) {
   const seconds = getSavedPlaybackSeconds(row, type, next.season, next.episode);
   const duration = getSavedPlaybackDuration(row, type, next.season, next.episode) ||
     (Number(type === 'movie' ? item.runtime : ep?.runtime) || 0) * 60;
-  return { id, type, title: item.title || item.name || 'Untitled', backdrop: ep?.still_path || item.backdrop_path,
+  return { id, type, time: Date.parse(updatedAt) || 0, title: item.title || item.name || 'Untitled', backdrop: ep?.still_path || item.backdrop_path,
     next, episodeName: ep?.name, seconds, duration, catalog: item };
 }
 
@@ -1719,7 +1720,8 @@ export async function loadContinueWatching() {
   const progress = getWatchProgress();
   const entries = continueWatchingEntries(progress);
 
-  const eligible = new Set(entries.map(({ id, type }) => `${type}:${id}`));
+  const reading = window.ENV?.APP_PLATFORM === 'web' ? recentBooks(getCurrentAuthUser()) : [];
+  const eligible = new Set([...entries, ...reading].map(({ id, type }) => `${type}:${id}`));
   container.querySelectorAll('.up-next-card').forEach(card => {
     if (!eligible.has(`${card.dataset.type}:${card.dataset.id}`)) card.closest('.home-resume-item').remove();
   });
@@ -1740,12 +1742,28 @@ export async function loadContinueWatching() {
     items.push(...settled.filter(Boolean));
   }
   if (generation !== continueWatchingGeneration) return;
-  section.classList.toggle('hidden', !items.length);
-  renderContinueWatching(container, items);
+  const combined = [...reading, ...items].sort((a, b) => b.time - a.time);
+  section.classList.toggle('hidden', !combined.length);
+  renderContinueWatching(container, combined);
 }
 
 function renderContinueWatching(container, items, app) {
-  container.innerHTML = items.slice(0, 12).map(({ id, type, title, backdrop, next, episodeName, seconds, duration }, index) => {
+  container.innerHTML = items.slice(0, 12).map((item, index) => {
+    const { id, type, title, backdrop, next, episodeName, seconds, duration } = item;
+    if (type === 'book') {
+      const art = item.cover ? `<img alt="" src="${escapeAttribute(item.cover)}" referrerpolicy="no-referrer">` : '';
+      return `<div class="home-resume-item" data-default-order="${index}" data-id="${escapeAttribute(id)}" data-type="book">
+        <button class="up-next-card" type="button" data-id="${escapeAttribute(id)}" data-type="book"
+          aria-label="${escapeAttribute('Continue reading ' + title + ', ' + item.location)}">
+          <span class="up-next-art resume-book-art">${art}${art || '<i class="fas fa-book-open"></i>'}
+            <span class="up-next-progress" aria-hidden="true" style="--watched:${item.progress}%"></span>
+          </span>
+          <span class="up-next-copy"><strong>${escapeHtml(title)}</strong>
+            <span class="up-next-meta"><span class="up-next-episode">Book</span>
+            <span class="up-next-state">${escapeHtml(item.location)}</span></span>
+          </span>
+        </button><button type="button" class="resume-remove" hidden aria-label="${escapeAttribute('Remove ' + title + ' from Continue')}"></button></div>`;
+    }
     const isNext = next.advanced && !seconds;
     const episode = type === 'tv' ? `Season ${next.season} · Episode ${next.episode}` : 'Movie';
     const shortEpisode = type === 'tv' ? `S${next.season} E${next.episode}` : 'Movie';
@@ -1771,9 +1789,22 @@ function renderContinueWatching(container, items, app) {
           ${state ? `<span class="up-next-state">${escapeHtml(state)}</span>` : ''}
         </span>
       </span>
-    </button><button type="button" class="resume-remove" hidden aria-label="${escapeAttribute(`Remove ${title} from Continue Watching`)}"></button></div>`;
+    </button><button type="button" class="resume-remove" hidden aria-label="${escapeAttribute(`Remove ${title} from Continue`)}"></button></div>`;
   }).join('');
   container.querySelectorAll('.up-next-card').forEach(card => {
+    if (card.dataset.type === 'book') {
+      const book = items.find(item => item.type === 'book' && item.id === card.dataset.id);
+      card.addEventListener('click', async () => {
+        if (!book || card.disabled) return;
+        card.disabled = true;
+        try {
+          const { openReader } = await import('./book-reader.js');
+          if (card.isConnected) await openReader({ ...book, type: book.format, work: book.id });
+        } catch { showToast('Couldn’t reopen the book. Try again from Books.', 'error'); }
+        finally { card.disabled = false; }
+      });
+      return;
+    }
     addTitleArtwork(card.querySelector('.up-next-copy strong'), card.dataset.type, card.dataset.id, { priority: 'tile' });
     card.addEventListener('click', () => openPlayer(Number(card.dataset.id), card.dataset.type,
       Number(card.dataset.season) || undefined, Number(card.dataset.episode) || undefined, app));
@@ -1907,7 +1938,7 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
       ? `<span class="card-progress">S${item._savedProgress.season} E${item._savedProgress.episode}</span>`
       : '';
 
-    // Progress bar under poster for Continue Watching
+    // Progress bar under poster for Continue
     let progressBar = '';
     if (showProgress && item._savedProgress && item._savedProgress.episodeRuntime) {
       const elapsed = item._savedProgress.elapsedMinutes || 0;
@@ -2438,7 +2469,7 @@ export function renderUserCollection() {
     const description = [metadata, ratingLabel && `Rating ${ratingLabel} out of 10`].filter(Boolean).join(', ');
     const prog = item.media_type === 'tv' ? watchProgress[String(item.id)] : null;
 
-    // Progress bar for items with watch progress (same as Continue Watching)
+    // Progress bar for items with watch progress (same as Continue)
     let progressBar = '';
     if (prog && prog.episodeRuntime) {
       const elapsed = prog.elapsedMinutes || 0;

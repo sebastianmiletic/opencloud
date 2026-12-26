@@ -54,7 +54,7 @@ test('Continue Watching stays on the series finale instead of inventing an episo
 test('home exposes one episode-aware Continue Watching row and no Up Next heading', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.equal((html.match(/id="continueWatchingSection"/g) || []).length, 1);
-  assert.match(html, /<h3[^>]*>Continue Watching<\/h3>/);
+  assert.match(html, /<h3[^>]*>Continue<\/h3>/);
   assert.match(html, /class="category-row up-next-row" id="continueWatchingRow"/);
   assert.doesNotMatch(html, /<h3>Up Next<\/h3>/);
 });

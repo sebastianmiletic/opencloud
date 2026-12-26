@@ -21,3 +21,12 @@ export function pdfSpread(page, count, facing) {
   const end = facing && start > 1 ? Math.min(count, start + 1) : start;
   return { start, end, previous: facing && start > 1 ? Math.max(1, start - 2) : start - 1, next: end + 1 };
 }
+
+export function recordPages(previous, positions) {
+  const seen = new Set(Array.isArray(previous) ? previous.slice(0, 10) : []);
+  for (const position of positions) {
+    if (seen.size >= 10) break;
+    seen.add(position);
+  }
+  return [...seen];
+}
