@@ -385,6 +385,7 @@ test('numbered console search does not match longer numbers or unrelated contrib
   const server = createWebServer({ fetchImpl: async url => {
     if (url.hostname !== 'archive.org') return new Response(null, { status: 503 });
     return Response.json({ response: { numFound: 3, docs: [
+      { identifier: 'archive', title: 'Harry Potter Games: Auxiliary and Historical Reference' },
       { identifier: 'solar', title: 'PS20 Solar Power Tower' },
       { identifier: 'game', title: 'Final Fantasy X (PS2)' },
       { identifier: 'travel', title: 'Travels', creator: ['Other Writer', 'Harry Brown', 'Jane Potter'] }

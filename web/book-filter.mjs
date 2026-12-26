@@ -9,7 +9,7 @@ export const excludedCollections = [
 export function bookRecord(record) {
   const title = record.title;
   if (typeof title !== 'string' || !/[\p{L}\p{N}]/u.test(title)) return false;
-  const name = title.replace(/[_-]+/g, ' ');
+  const name = title.replace(/[_:–—-]+/g, ' ').replace(/\s+/g, ' ');
   if (/\b(?:ps[1-5]|psp|playstation\s*[1-5]|xbox\s*(?:360|one|series)|nintendo (?:ds|wii|gamecube)|sega dreamcast)\b/i.test(name) &&
       !/\b(?:history of|making of|biography|novel)\b/i.test(name)) return false;
   if (/\b(?:games? (?:archive|auxiliary|manuals?|covers?|guides?|roms?)|strategy guides?|instruction manuals?|box art|disc images?|rom sets?|sheet music collection)\b|\.(?:iso|rom|chd|exe|torrent)$/i.test(name)) return false;
