@@ -1407,18 +1407,65 @@
     </div>
   </section>
 
-  <section id="whatsNewModal" class="modal whats-new-modal hidden" role="dialog" aria-modal="true" aria-labelledby="whatsNewTitle">
-    <div class="modal-overlay"></div>
-    <div class="modal-content whats-new-content">
-      <button type="button" class="modal-close" id="whatsNewClose" aria-label="Close what’s new"><i class="fas fa-times" aria-hidden="true"></i></button>
-      <h2 id="whatsNewTitle">What’s new in OpenCloud</h2>
-      <ul>
-        <li><i class="fas fa-film" aria-hidden="true"></i><span><strong>A new look</strong>Browse redesigned Home and Collections pages, and see search results as you type.</span></li>
-        <li><i class="fas fa-trophy" aria-hidden="true"></i><span><strong>Sports</strong>Open Sports from the top bar for live games, fixtures, standings, and highlights you can play in OpenCloud.</span></li>
-      </ul>
-      <button type="button" class="btn btn-primary" id="whatsNewDone">Got it</button>
-    </div>
-  </section>
+  <dialog id="whatsNewModal" class="books" aria-labelledby="whatsNewTitle" aria-describedby="whatsNewDescription">
+    <form method="dialog">
+      <svg class="books-preview" viewBox="0 0 420 202" role="img" aria-label="The profile menu in the top right, with Books highlighted above Watch history and Settings.">
+        <defs>
+          <linearGradient id="previewSky" x2="1" y2="1">
+            <stop stop-color="#293856"/><stop offset="1" stop-color="#10141f"/>
+          </linearGradient>
+          <linearGradient id="previewJacket" x2=".7" y2="1">
+            <stop stop-color="#446c81"/><stop offset="1" stop-color="#193649"/>
+          </linearGradient>
+          <linearGradient id="previewFade" x2="0" y2="1">
+            <stop offset=".76" stop-color="#131721" stop-opacity="0"/><stop offset="1" stop-color="#131721"/>
+          </linearGradient>
+        </defs>
+        <rect width="420" height="202" rx="16" fill="url(#previewSky)"/>
+        <g transform="translate(41 57) rotate(-12 56 72)">
+          <rect width="98" height="136" rx="5" fill="#ad6248"/>
+          <path d="M8 1v134M16 14h65M16 19h65" stroke="#e8b98a" fill="none"/>
+        </g>
+        <g transform="translate(67 39) rotate(-3 55 82)">
+          <rect width="108" height="154" rx="5" fill="#e3c497"/>
+          <path d="M8 1v152M16 14h77" stroke="#a47e58" fill="none"/>
+        </g>
+        <g transform="translate(91 49) rotate(8 54 76)">
+          <rect width="110" height="154" rx="5" fill="url(#previewJacket)" stroke="#85a5b4"/>
+          <path d="M8 1v151" stroke="#112633" stroke-opacity=".6" stroke-width="2"/>
+          <circle cx="59" cy="63" r="23" fill="#f5daaa"/>
+          <path d="M10 106l32-42 19 22 17-30 32 38v56H10" fill="#72909a"/>
+          <path d="M10 88l34 16 37-27 29 19v56H10" fill="#385a6b"/>
+          <path d="M10 124l30-23 25 7 45-20v65H10" fill="#193544"/>
+          <path d="M18 10h83v131H18z" stroke="#edd6b3" stroke-opacity=".65" fill="none"/>
+          <path d="M36 22l1.6 5.4L43 29l-5.4 1.6L36 36l-1.6-5.4L29 29l5.4-1.6zM81 32l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#f7e2be"/>
+        </g>
+        <rect width="420" height="202" rx="16" fill="url(#previewFade)"/>
+        <g font-family="inherit" font-size="14" font-weight="600">
+          <rect x="312" y="10" width="64" height="36" rx="18" fill="#ffffff" fill-opacity=".1"/>
+          <circle cx="332" cy="28" r="13" fill="#f6f7fb"/>
+          <text id="noticeInitial" x="332" y="32" text-anchor="middle" fill="#171b24" font-size="12">O</text>
+          <path d="M353 30l4-4 4 4" stroke="#d3d7e2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          <rect x="217" y="53" width="159" height="132" rx="15" stroke="#515864" fill="#141822"/>
+          <rect x="224" y="60" width="145" height="38" rx="10" fill="#f3f5fb"/>
+          <g fill="none" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M246 73q-4-3-9-1v13q5-2 9 1 4-3 9-1V72q-5-2-9 1v13" stroke="#161b24"/>
+            <path d="M238 117a8 8 0 1 1 1 7m-2-11v5h5m4-4v5l3 2M237 155h5m4 0h9m-18 7h9m4 0h5" stroke="#b8becc"/>
+            <circle cx="244" cy="155" r="2" stroke="#b8becc"/><circle cx="248" cy="162" r="2" stroke="#b8becc"/>
+          </g>
+          <text x="265" y="84" fill="#151924" font-weight="750">Books</text>
+          <text x="265" y="124" fill="#c4cad5">Watch history</text>
+          <text x="265" y="163" fill="#c4cad5">Settings</text>
+        </g>
+      </svg>
+      <h2 id="whatsNewTitle">Books are here</h2>
+      <p id="whatsNewDescription">Open your profile in the top right and choose <strong>Books</strong>. Find a title, read it here, or send it to your Kindle.</p>
+      <div class="notice-actions">
+        <button type="button" id="whatsNewBooks" class="btn btn-primary" autofocus>Explore Books</button>
+        <button id="whatsNewDone" class="btn btn-secondary">Got it</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="updateModal" class="modal update-modal hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle" aria-describedby="updateModalMsg">
     <div class="modal-overlay"></div>
