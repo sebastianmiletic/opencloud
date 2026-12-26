@@ -498,3 +498,46 @@ test('series-level catalog records can supply a specific volume cover', async t 
   assert.equal(books[1].cover, 42);
   assert.equal(books[1].work, '/works/OL492646W');
 });
+
+test('series ranking uses edition credits even when another author has the first exact hit', async () => {
+  const { markSeries } = await import('../web/series.mjs');
+  const { rankBooks } = await import('../js/book-works.js');
+  const books = [
+    { title: 'Cloud Islands', author: 'Another Writer', readers: 8000 },
+    { title: 'Return', author: 'Jane Example', readers: 200, subtitle: 'Cloud Islands, Book 2', year: 2008 },
+    { title: 'Arrival', author: 'Jane Example', readers: 500, editionTitle: 'Cloud Islands: Arrival', year: 2006 }
+  ];
+  markSeries(books, 'Cloud Islands');
+  assert.deepEqual(rankBooks(books, 'Cloud Islands', 'title').map(b => b.title), ['Arrival', 'Return', 'Cloud Islands']);
+  assert.equal(books[2].related, undefined);
+});
+
+test('Wings of Fire retains separate volumes, adaptations and reading order', async () => {
+  const { seriesBooks } = await import('../web/series.mjs');
+  const { rankBooks } = await import('../js/book-works.js');
+  const books = rankBooks(groupBooks(seriesBooks('Wings of Fire', 'all').reverse()), 'Wings of Fire');
+  assert.equal(new Set(books.map(b => b.id)).size, 25);
+  assert.equal(books[0].title, 'The Dragonet Prophecy');
+  assert.equal(books[16].title, 'The Dragonet Prophecy (Graphic Novel)');
+  for (const query of ['Wings of Fire graphic novel #2', 'WoF comics The Lost Heir']) {
+    assert.deepEqual(seriesBooks(query, 'title').map(b => b.id), ['oc-wof-graphic-2']);
+  }
+  assert.deepEqual(seriesBooks('Wings of Fire', 'author'), []);
+});
+
+test('a collection serves only the requested public volume and never its neighbor', async t => {
+  const files = ['1 - Wings of Fire The Dragonet Prophecy.pdf', '2 - Wings of Fire The Lost Heir.pdf']
+    .map((name, i) => ({ name, size: String(10 + i), format: 'Image Container PDF' }));
+  const identifier = 'wings-of-fire-graphic-novels';
+  const server = createWebServer({ fetchImpl: async url => {
+    assert.equal(String(url), 'https://archive.org/metadata/' + identifier);
+    return Response.json({ metadata: { ...metadata, identifier }, files });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const base = 'http://127.0.0.1:' + server.address().port + '/api/books/oc-wof-graphic-';
+  assert.deepEqual(await (await fetch(base + '2')).json(), { size: 11 });
+  files[1].private = true;
+  assert.equal((await fetch(base + '2')).status, 404);
+  assert.equal((await fetch(base + '3')).status, 404);
+});

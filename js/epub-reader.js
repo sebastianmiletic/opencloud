@@ -33,6 +33,10 @@ export function parseEpub(bytes) {
   const sections = [...pkg.querySelectorAll('spine itemref')].map(ref => manifest.get(ref.getAttribute('idref')))
     .filter(file => file && files[file]);
   if (!sections.length) throw new Error('Empty book');
+  // Archive's generated EPUBs contain a page image and a second OCR layer.
+  // Require the generator's page and asset pattern before hiding any text.
+  const scan = sections.some(name => /(?:^|\/)page_\d+\.x?html$/i.test(name)) &&
+    Object.keys(files).some(name => /(?:^|\/)image_\d+_\d+\.(?:jpe?g|png)$/i.test(name));
   const urls = new Set();
   function release() {
     for (const url of urls) URL.revokeObjectURL(url);
@@ -49,7 +53,8 @@ export function parseEpub(bytes) {
       if (node.nodeType === Node.TEXT_NODE) { parent.append(node.nodeValue); return; }
       if (node.nodeType !== Node.ELEMENT_NODE) return;
       const tag = node.localName.toLowerCase();
-      if (skip.has(tag) || node.hasAttribute('hidden')) return;
+      if (skip.has(tag) || node.hasAttribute('hidden') ||
+          /(?:^|;)\s*display\s*:\s*none\b/i.test(node.getAttribute('style') || '')) return;
       if (tag === 'img' || tag === 'image') {
         const src = node.getAttribute('src') || node.getAttribute('href') || node.getAttribute('xlink:href');
         if (!src) return;
@@ -84,7 +89,8 @@ export function parseEpub(bytes) {
       for (const child of node.childNodes) append(el, child);
     }
     for (const node of (doc.querySelector('body') || doc.documentElement).childNodes) append(article, node);
-    return { article, anchors };
+    const scanPage = scan && /(?:^|\/)page_\d+\.x?html$/i.test(file);
+    return { article, anchors, scanPage };
   }
-  return { count: sections.length, section, release };
+  return { count: sections.length, section, release, scan };
 }

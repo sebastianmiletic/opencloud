@@ -66,8 +66,8 @@ export function groupBooks(records) {
     for (const id of [record.archiveEpub, ...(record.alternates || [])]) {
       if (id && !existing.alternates.includes(id)) existing.alternates.push(id);
     }
-    if ((!existing.work && (record.work || (record.apple && !existing.apple))) ||
-        (record.work && existing.work && (record.readers || 0) > (existing.readers || 0))) {
+    if (!existing.seriesLabel && ((!existing.work && (record.work || (record.apple && !existing.apple))) ||
+        (record.work && existing.work && (record.readers || 0) > (existing.readers || 0)))) {
       if (record.work) {
         existing.work = record.work;
         existing.cover = record.cover || existing.cover;
@@ -79,6 +79,7 @@ export function groupBooks(records) {
     }
     if (record.order != null) existing.order = record.order;
     if (record.related) existing.related = true;
+    if (record.seriesNumber) existing.seriesNumber = record.seriesNumber;
     if (record.readers) existing.readers = Math.max(existing.readers || 0, record.readers);
     for (const field of ['id', 'author', 'editions', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'standard', 'epub', 'archiveEpub', 'apple', 'art', 'doi', 'overdrive', 'omnibus']) {
       if (!existing[field] && record[field]) existing[field] = record[field];
@@ -111,9 +112,10 @@ export function rankBooks(books, query, field = 'all') {
       else if (complete) relevance = 55;
       else relevance = 40 * requested.filter(word => tokens.includes(word) || author.includes(word)).length / Math.max(1, requested.length);
     }
-    if (book.related && field === 'all') {
+    if (book.related && (field === 'all' || field === 'title')) {
       // Give the series author priority over unrelated books with the same name.
-      relevance = relevance === 100 ? 105 : book.readers >= 100 ? 101 : Math.max(relevance, 89);
+      relevance = relevance === 100 ? 114 : book.seriesNumber ? 110 - Math.min(4, book.seriesNumber / 4)
+        : book.readers >= 100 ? 101 : Math.max(relevance, 89);
     }
     if (book.order != null) relevance = 140 - book.order;
     const formats = Number(Boolean(book.pdfs?.length)) + Number(Boolean(book.epub || book.archiveEpub || book.standard));

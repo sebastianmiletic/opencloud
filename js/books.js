@@ -105,6 +105,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     byId('bookTitle').textContent = book.title;
     byId('bookAuthor').textContent = authorLabel(book.author);
     byId('bookFacts').textContent = [
+      book.seriesLabel,
       book.year && (book.work ? 'First published ' : '') + book.year,
       book.editions > 1 && book.editions.toLocaleString() + ' editions'
     ].filter(Boolean).join(' · ');
@@ -163,8 +164,9 @@ export function initBooks(closeMenu, getClient, getUser) {
     format.replaceChildren();
     const userKey = readerPrefix(getUser());
     const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg || book.standard || book.title + '_' + book.author);
-    let preferred = '';
+    let preferred = '', epubDownloadOnly = false;
     try { preferred = localStorage.getItem(preferredKey); } catch { /* Storage is optional. */ }
+    if (!preferred && (book.graphic || /\bgraphic novels?\b/i.test(book.title))) preferred = 'pdf';
     const positionKey = () => {
       const url = format.value === 'pdf' ? pdf.href : epub.href;
       return userKey + new URL(url).pathname;
@@ -178,9 +180,9 @@ export function initBooks(closeMenu, getClient, getUser) {
     function updateActions() {
       const active = format.value;
       format.replaceChildren();
-      if (!epub.hidden) format.add(new Option('EPUB', 'epub'));
+      if (!epub.hidden && (pdf.hidden || !epubDownloadOnly)) format.add(new Option('EPUB', 'epub'));
       if (!pdf.hidden) format.add(new Option('PDF', 'pdf'));
-      if (active) format.value = active;
+      if ([...format.options].some(option => option.value === active)) format.value = active;
       if ([...format.options].some(option => option.value === preferred)) format.value = preferred;
       const empty = !format.options.length;
       format.hidden = format.options.length < 2;
@@ -226,7 +228,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     let metadata;
     function showPdf() {
       const { size, kindle } = metadata;
-      addLink('PDF edition', 'https://archive.org/details/' + path.split('/').pop());
+      addLink('PDF edition', 'https://archive.org/details/' + (book.archive || path.split('/').pop()));
       pdf.href = path + '/pdf';
       const omnibus = book.omnibus && path === '/api/books/' + book.omnibus;
       pdf.textContent = (omnibus ? 'Trilogy PDF · ' : 'PDF · ') + (size / 1e6).toFixed(1) + ' MB';
@@ -285,6 +287,7 @@ export function initBooks(closeMenu, getClient, getUser) {
           if (!response.ok) throw new Error('Edition unavailable');
           const files = await response.json();
           if (signal.aborted) return;
+          if (!preferred && files.preferPdf) preferred = 'pdf';
           if (files.epubSize && epub.hidden && id !== book.omnibus) {
             if (files.epubSize <= 20000000) showEpub(candidate, files.epubSize);
             else if (!large || files.epubSize < large.size) large = { candidate, size: files.epubSize };
@@ -301,12 +304,17 @@ export function initBooks(closeMenu, getClient, getUser) {
           lookupFailed = true;
         }
       }
-      if (!signal.aborted && epub.hidden && large) showEpub(large.candidate, large.size);
+      if (!signal.aborted && epub.hidden && large) {
+        const { epubReaderLimit } = await import('./book-reader.js');
+        if (signal.aborted) return;
+        epubDownloadOnly = large.size > epubReaderLimit;
+        showEpub(large.candidate, large.size);
+      }
     }
     epub.textContent = 'EPUB';
     try {
       await checkEditions([book.archiveEpub, ...book.pdfs, ...(book.alternates || [])].filter(Boolean));
-      if ((!metadata || epub.hidden) && !signal.aborted && book.author) {
+      if ((!metadata || epub.hidden) && !signal.aborted && book.author && !book.seriesLabel) {
         const params = new URLSearchParams({ title: book.title.slice(0, 120), author: book.author.slice(0, 200) });
         try {
           const { ids } = await (await request('/api/books/editions?' + params, signal)).json();
@@ -315,7 +323,7 @@ export function initBooks(closeMenu, getClient, getUser) {
       }
       if (signal.aborted) return;
       if (!metadata) {
-        if (!links.childElementCount && book.id) addLink('View edition', 'https://archive.org/details/' + book.id);
+        if (!links.childElementCount && book.id) addLink('View edition', 'https://archive.org/details/' + (book.archive || book.id));
         if (epub.hidden && !book.overdrive) {
           const term = [book.title, book.author?.split(/[;&]/)[0]].filter(Boolean).join(' ');
           addLink('Find at a library', 'https://www.overdrive.com/search?q=' + encodeURIComponent(term));
@@ -350,7 +358,7 @@ export function initBooks(closeMenu, getClient, getUser) {
         book.isbn && /^(?:\d{9}[\dX]|\d{13})$/.test(book.isbn) &&
           'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-L.jpg?default=false',
         book.gutenberg && 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg',
-        book.id && 'https://archive.org/services/img/' + book.id
+        book.id && !book.seriesLabel && 'https://archive.org/services/img/' + book.id
       ].filter(Boolean);
       const tryCover = () => {
         const url = candidates.shift();
@@ -365,7 +373,7 @@ export function initBooks(closeMenu, getClient, getUser) {
       const title = document.createElement('strong');
       title.textContent = book.title;
       const author = document.createElement('small');
-      author.textContent = authorLabel(book.author) || 'Unknown author';
+      author.textContent = book.seriesLabel || authorLabel(book.author) || 'Unknown author';
       tile.title = book.title + ' — ' + author.textContent;
       tile.append(cover, title, author);
       tile.onclick = () => openBook(book, cover);

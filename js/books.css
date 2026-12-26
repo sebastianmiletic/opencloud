@@ -453,6 +453,19 @@ dialog.books {
 :is(#readerViewport,.reader-turn) pre { white-space: pre-wrap; }
 :is(#readerViewport,.reader-turn) a { color: inherit; text-decoration: underline; }
 :is(#readerViewport,.reader-turn) img { display: block; margin: auto; max-width: 100%; max-height: calc(100dvh - var(--top) - var(--bottom) - 140px); object-fit: contain; break-inside: avoid; }
+#bookReader :is(#readerViewport,.reader-turn) article.scan-page {
+  display: grid;
+  place-items: center;
+  columns: auto;
+  margin: 0;
+  height: 100%;
+}
+#bookReader article.scan-page img {
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  object-fit: contain;
+}
 :is(#readerViewport,.reader-turn).pdf-pannable { touch-action: auto; }
 :is(#readerViewport,.reader-turn) .reader-pdf-pages {
   display: flex;
@@ -464,7 +477,7 @@ dialog.books {
 }
 :is(#readerViewport,.reader-turn) .reader-pdf-pages canvas { flex: none; max-width: none; }
 :is(#readerViewport,.reader-turn) canvas { display: block; margin: 0 auto; box-shadow: 0 6px 28px #0002; }
-#bookReader[data-theme=night] canvas { filter: invert(92%) hue-rotate(180deg); }
+#bookReader[data-theme=night]:not(.illustrated) canvas { filter: invert(92%) hue-rotate(180deg); }
 #bookReader[data-theme=sepia] canvas { filter: sepia(.28); }
 #readerNotice { position: absolute; top: 50%; left: 50%; transform: translate(-50%,-50%); background: var(--page); border-radius: 12px; padding: 1rem; text-align: center; }
 #readerNotice:empty { display: none; }

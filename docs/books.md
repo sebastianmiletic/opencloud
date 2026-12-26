@@ -2,6 +2,10 @@
 
 The profile menu opens Books. OpenCloud checks Internet Archive metadata for public PDF and EPUB files, including language-specific collections. Private, restricted and encrypted editions are excluded. Kindle email uses verified PDF editions.
 
+Search for **Wings of Fire** to browse the novels followed by the graphic adaptations, or **Wings of Fire graphic novel 2** for a specific volume. Each volume has its own reading position. For other series, search uses catalog titles, edition subtitles, author credits and readership to identify related volumes.
+
+Illustrated volumes open in PDF when available unless you chose another format. On recognized scanned EPUBs, **Scanned pages** defaults to **Page image** for full-page illustrations. Choose **Include text** in reader settings to restore the machine-read text.
+
 ## Enable Kindle email on Render
 
 1. Verify a sending domain in Resend and create a sending-only API key for that domain.

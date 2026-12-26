@@ -54,7 +54,7 @@ function endpoints(archive, query, page, f) {
       q: parts.join(' AND ') || 'subject:fiction', lang: 'en', ...(!cleaned && { sort: 'readinglog' }),
       fields: ['key', 'title', 'author_name', 'cover_i', 'readinglog_count', 'edition_count', 'first_publish_year',
         'id_project_gutenberg', 'editions', 'editions.title', 'editions.ia', 'editions.ebook_access',
-        'editions.cover_i', 'editions.isbn'].join(','), limit: rows, page
+        'editions.cover_i', 'editions.isbn', 'editions.subtitle'].join(','), limit: rows, page
     }),
     index: urlFor('https://rary.z-lib.id/s', { ...(page > 1 && { page }), q: term }),
     apple: urlFor('https://itunes.apple.com/search', { term, media: 'ebook', entity: 'ebook', limit: rows, offset }),
@@ -99,6 +99,7 @@ function libraryRecord(doc) {
   }
   return {
     ...libraryFiles({ ...doc, cover_i: cover }),
+    editionTitle: edition?.title, subtitle: edition?.subtitle,
     readers: Number.isSafeInteger(doc.readinglog_count) && doc.readinglog_count > 0 ? doc.readinglog_count : 0,
     editions: Number.isSafeInteger(doc.edition_count) && doc.edition_count > 0 ? doc.edition_count : 0,
     work: doc.key, title, author, year: doc.first_publish_year
@@ -151,7 +152,7 @@ function matches(book, query, f) {
   }
   if (query && f.field === 'isbn' && !book.work && !book.id &&
       book.isbn?.replace(/[- ]/g, '') !== query.replace(/[- ]/g, '')) return false;
-  if (query && (f.field === 'title' || f.field === 'author')) {
+  if (query && ((f.field === 'title' && !book.related) || f.field === 'author')) {
     const values = words(book[f.field]);
     if (!words(query).every(word => containsTerm(values, word))) return false;
   }
@@ -195,18 +196,22 @@ export function createSearch(fetchImpl) {
   };
   return async (archive, query, page, f, signal, titles, base) => {
     const urls = endpoints(archive, query, page, f);
+    const series = page === 1 && !f.genre && !f.age && !f.year ? seriesBooks(query, f.field) : [];
+    if (series[0]?.seriesLabel) {
+      urls.apple.searchParams.set('term', 'Wings of Fire Tui Sutherland');
+      urls.apple.searchParams.set('limit', '60');
+    }
     const requests = Object.entries(urls).map(([name, url]) => lookup(name, url, page, signal));
     if (titles) requests.push(lookup('archive', titles, page, signal));
     requests.push(gutenberg(query, page, f, matches, AbortSignal.any([signal, AbortSignal.timeout(5500)])));
     const results = await Promise.allSettled(requests);
     const batches = results.filter(item => item.status === 'fulfilled').map(item => item.value);
     const library = results[Object.keys(urls).indexOf('library')];
-    if (f.field === 'all' && page === 1 && library?.status === 'fulfilled') {
+    if (['title', 'all'].includes(f.field) && page === 1 && library?.status === 'fulfilled') {
       const books = library.value.books.map(book => ({ ...book }));
       markSeries(books, query);
       batches[batches.indexOf(library.value)] = { ...library.value, books };
     }
-    const series = page === 1 && !f.genre && !f.age && !f.year ? seriesBooks(query, f.field) : [];
     // Some catalogs return the original Spanish title for the English translation.
     const homeland = { title: 'Homeland', author: 'Fernando Aramburu', year: 2019, apple: 1397143176,
       isbn: '9781524747138', tags: ['fiction'], overdrive: [4537879, 4295566] };
@@ -216,7 +221,7 @@ export function createSearch(fetchImpl) {
           query === homeland.isbn)) batches.unshift({ books: [homeland] });
     if (!series.length && !batches.length) throw new Error('All catalogs unavailable');
     const ranked = batches.flatMap(batch => batch.books.map((book, rank) => ({ book, rank })))
-      .filter(({ book }) => matches(book, query, f) || (book.work && book.author &&
+      .filter(({ book }) => matches(book, query, f) || (book.apple && series.some(v => v.apple === book.apple)) || (book.work && book.author &&
         series.some(volume => titleKey(volume.title) === titleKey(book.title) && compatible(volume, book))))
       .sort((a, b) => a.rank - b.rank);
     // Start with work records. Attach files to those records before allowing
@@ -264,7 +269,11 @@ export function createSearch(fetchImpl) {
     }
     const next = batches.some(b => b.next && b.books.some(book =>
       (available(book, f.format)) && matches(book, query, f)));
-    for (const book of books) delete book.tags;
+    for (const book of books) {
+      delete book.tags;
+      delete book.editionTitle;
+      delete book.subtitle;
+    }
     return { books, next, partial: incomplete || results.some(item => item.status === 'rejected') };
   };
 }

@@ -4,8 +4,8 @@ import pdfModule from 'pdfjs-dist/legacy/build/pdf.min.mjs?url';
 import pdfWorker from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import { parseEpub } from './epub-reader.js';
 
+export const epubReaderLimit = 128 * 1024 * 1024;
 const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
-const limit = 128 * 1024 * 1024;
 
 async function readBytes(url, signal, notice) {
   const response = await fetch(url, { signal });
@@ -18,7 +18,7 @@ async function readBytes(url, signal, notice) {
     const { value, done } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > limit || length > limit) {
+    if (size > epubReaderLimit || length > epubReaderLimit) {
       await reader.cancel();
       throw new Error('Book is too large');
     }
@@ -56,7 +56,7 @@ export function openReader({ title, type, url, key, cover, work }) {
   const footer = dialog.querySelector('footer');
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
   const preferenceKey = key.split('_/api/books/')[0] + '_preferences_' + type;
-  const preferences = { theme: 'night', layout: 'book', font: 'serif', spacing: 'normal', motion: 'slide' };
+  const preferences = { theme: 'night', layout: 'book', font: 'serif', spacing: 'normal', motion: 'slide', scans: 'auto' };
   let stored;
   try { stored = JSON.parse(localStorage.getItem(preferenceKey)); } catch { /* Optional storage. */ }
   if (!isPdf && !saved?.zoom && Number.isFinite(stored?.textZoom)) zoom = clamp(stored.textZoom, .7, 2);
@@ -65,7 +65,7 @@ export function openReader({ title, type, url, key, cover, work }) {
     const name = group.dataset.pref;
     const value = stored?.[name] ?? saved?.[name];
     if ([...group.querySelectorAll('button')].some(button => button.dataset.value === value)) preferences[name] = value;
-    group.hidden = isPdf && (name === 'font' || name === 'spacing');
+    group.hidden = name === 'scans' || isPdf && (name === 'font' || name === 'spacing');
   }
   const layoutButtons = options.querySelector('[data-pref="layout"]').querySelectorAll('button');
   layoutButtons[1].textContent = isPdf ? 'Fit page' : 'Fit screen';
@@ -76,6 +76,7 @@ export function openReader({ title, type, url, key, cover, work }) {
   size.value = Math.round(zoom * (isPdf ? 100 : 20));
   get('ScaleLabel').textContent = isPdf ? 'Zoom' : 'Text size';
   get('Title').textContent = title;
+  dialog.classList.toggle('illustrated', /\b(?:graphic novels?|comics?|manga)\b/i.test(title));
   get('Info').textContent = type.toUpperCase();
   get('Unit').textContent = isPdf ? 'Page' : 'Section';
   get('Count').textContent = '';
@@ -255,7 +256,7 @@ export function openReader({ title, type, url, key, cover, work }) {
         viewport.replaceChildren(viewBox);
         viewport.classList.toggle('pdf-pannable', viewBox.offsetWidth > availableWidth + 1);
       } else {
-        const { article, anchors } = epub.section(current - 1, (n, id) => display(n, 0, id, Math.sign(n - current)));
+        const { article, anchors, scanPage } = epub.section(current - 1, (n, id) => display(n, 0, id, Math.sign(n - current)));
         article.style.fontSize = (zoom * 20) + 'px';
         const surface = document.createElement('div');
         surface.className = 'reader-surface';
@@ -264,8 +265,15 @@ export function openReader({ title, type, url, key, cover, work }) {
         const images = [...article.querySelectorAll('img')];
         if (images.length) await Promise.allSettled(images.map(img => img.decode()));
         if (signal.aborted || run !== revision) return;
+        const image = images[0];
+        const fullImage = scanPage && preferences.scans === 'auto' && images.length === 1 &&
+          image.naturalHeight >= 500 && image.naturalHeight >= image.naturalWidth * 1.1;
         const target = anchor && anchors.get(anchor);
-        if (paged()) {
+        if (fullImage) {
+          article.replaceChildren(image);
+          article.className = 'scan-page';
+          goToLeaf(0);
+        } else if (paged()) {
           const gap = parseFloat(getComputedStyle(article).columnGap);
           const width = surface.getBoundingClientRect().width;
           ({ pages, stride } = pageMetrics(width, surface.scrollWidth, gap));
@@ -412,6 +420,7 @@ export function openReader({ title, type, url, key, cover, work }) {
       if (signal.aborted) return;
       epub = parseEpub(bytes);
       count = epub.count;
+      options.querySelector('[data-pref="scans"]').hidden = !epub.scan;
     }
     await display(Number(saved?.page) || 1, Number(saved?.scroll) || 0);
   }

@@ -1,3 +1,4 @@
+import { wingsOfFire } from './wing-volumes.mjs';
 import { titleKey, words } from '../js/book-works.js';
 
 // Reading order for series whose individual titles often omit the series name.
@@ -22,6 +23,8 @@ const series = [
 
 export function seriesBooks(query, field) {
   const term = words(query).join(' ').replace(/^the /, '');
+  const wings = wingsOfFire(term);
+  if (wings.length && ['all', 'title'].includes(field)) return wings;
   const match = series.find(([, aliases]) => aliases.includes(term));
   if (field === 'isbn') return [];
   if (!match) {
@@ -37,19 +40,44 @@ export function seriesBooks(query, field) {
   return titles.map((title, order) => ({ title, author, order }));
 }
 
-// Open Library indexes series and alternate titles. Keep the author's other
-// high-confidence hits on that same search even if the series name is absent.
+// Group the catalog's matches by author instead of assuming the first result
+// belongs to the series. Edition subtitles often contain the only series credit.
 export function markSeries(books, query) {
-  if (!query || books.length < 2) return;
-  const lead = books[0];
-  const author = lead.author?.split(';')[0];
-  if (!author || lead.readers < 100) return;
-  const sameAuthor = books.filter(b => b.author?.split(';')[0] === author && b.readers >= 30);
-  const term = words(query).join(' ').replace(/^the /, '');
-  if (!term || term.length < 3) return;
-  const named = sameAuthor.some(b => titleKey(b.title).includes(term));
-  if (!named && !(sameAuthor.length >= 4 && term.includes(' ') && !/\d/.test(term))) return;
-  for (const book of sameAuthor) book.related = true;
+  const term = words(query).join(' ').replace(/^the /, '').replace(/ (?:book )?series$/, '');
+  if (term.length < 3 || /^\d+$/.test(term)) return;
+  const groups = new Map();
+  for (const book of books) {
+    const allNames = words(book.author?.split(';')[0]);
+    const fullNames = allNames.filter(name => name.length > 1);
+    const names = fullNames.length >= 2 ? fullNames : allNames;
+    if (names.length < 2 || !book.readers) continue;
+    const key = names.join(' ');
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(book);
+  }
+  let best, score = 0;
+  for (const group of groups.values()) {
+    if (group.length < 2 || !group.some(book => book.readers >= 100)) continue;
+    const credited = group.filter(book => [book.title, book.editionTitle, book.subtitle].some(value =>
+      value && (' ' + titleKey(value) + ' ').includes(' ' + term + ' ')));
+    if (!credited.length && (group.length < 4 || !term.includes(' '))) continue;
+    const weight = credited.length * 3 + group.reduce((n, book) => n + Math.log10(1 + book.readers), 0);
+    if (weight > score) { best = group; score = weight; }
+  }
+  for (const book of best || []) {
+    const numbered = [book.subtitle, book.editionTitle, book.title].find(value =>
+      value && titleKey(value).includes(term) && /(?:#|book |vol(?:ume)?\.? )\s*\d+/i.test(value));
+    if (book.readers < 30 && !numbered) continue;
+    book.related = true;
+    if (numbered) book.seriesNumber = Number(numbered.match(/(?:#|book |vol(?:ume)?\.? )\s*(\d+)/i)[1]);
+  }
+  // The first volume often predates the series label. Only infer it if
+  // publication order and readership agree and no explicit book 1 exists.
+  const members = best?.filter(book => book.related && book.year) || [];
+  if (members.some(book => book.seriesNumber) && !best.some(book => book.seriesNumber === 1)) {
+    const first = members.sort((a, b) => b.readers - a.readers)[0];
+    if (!first.seriesNumber && members.every(book => first.year <= book.year)) first.seriesNumber = 1;
+  }
 }
 
 function editionKey(title) {

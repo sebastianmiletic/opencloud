@@ -1,3 +1,4 @@
+import { collectionFile } from './wing-volumes.mjs';
 import { bookRecord, excludedCollections } from './book-filter.mjs';
 import { openAccess } from './open-access.mjs';
 import { searchText, titleKey, words as normalizeWords } from '../js/book-works.js';
@@ -69,7 +70,8 @@ function publicFiles(item, id, type) {
       (meta.title && !bookRecord({ id, title: meta.title, author: meta.creator })) ||
       groups.some(g => excludedCollections.includes(g) || ['inlibrary', 'printdisabled', 'lendinglibrary', 'loggedin'].includes(g))) return [];
   return (item.files || []).filter(file => !file.private && !file.restricted &&
-    (type === 'pdf' ? ['PDF', 'Text PDF'].includes(file.format) : file.format === 'EPUB') &&
+    (type === 'pdf' ? ['PDF', 'Text PDF', 'Image Container PDF'].includes(file.format) ||
+      (file.format === 'Additional Text PDF' && file.name?.endsWith('_text.pdf')) : file.format === 'EPUB') &&
     /^[^/\\\x00-\x1f]+\.(pdf|epub)$/i.test(file.name) && file.name.toLowerCase().endsWith('.' + type) &&
     !/_(encrypted|lcp)\./i.test(file.name) && Number.isSafeInteger(Number(file.size)) && Number(file.size) > 0);
 }
@@ -167,28 +169,35 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
       if (!id || !validId.test(id)) return send(404);
       const recipient = sending ? await kindle.authorize(req, signal) : null;
       if (recipient?.error) return send(recipient.error);
-      const metadata = await fetchImpl('https://archive.org/metadata/' + id, { redirect: 'error', signal });
+      const volume = collectionFile(id);
+      const archive = volume?.archive || id;
+      const metadata = await fetchImpl('https://archive.org/metadata/' + archive, { redirect: 'error', signal });
       if (!metadata.ok) return send(502);
       const item = await metadata.json();
-      const pdfs = publicFiles(item, id, 'pdf');
-      const epubs = publicFiles(item, id, 'epub');
+      const select = type => publicFiles(item, archive, type).filter(file =>
+        !volume || file.name === volume.stem + '.' + type ||
+        (volume.compact && type === 'pdf' && file.name === volume.stem + '_text.pdf'));
+      const pdfs = select('pdf');
+      if (volume?.compact) pdfs.sort((a, b) => a.size - b.size);
+      const epubs = select('epub');
       const [pdf] = pdfs;
       const [epub] = epubs;
       if (!pdf && !epub) return send(404);
       if (!action) return send(200, {
+        ...(pdf && epub?.source === 'derivative' && pdf.source === 'original' && { preferPdf: true }),
         ...(pdf && { size: Number(pdf.size) }), ...(epub && { epubSize: Number(epub.size) }),
         ...(pdf && kindle.settings && { kindle: kindle.settings })
       });
       const type = action === '/epub' ? 'epub' : 'pdf';
       const file = type === 'epub' ? epub : pdf;
       if (!file) return send(404);
-      if (sending) return send(await kindle.deliver(recipient.to, id, file));
+      if (sending) return send(await kindle.deliver(recipient.to, archive, file));
       const transfer = AbortSignal.any([controller.signal, AbortSignal.timeout(Number(file.size) > 50000000 ? 600000 : 180000)]);
       let response, selected;
       const candidates = type === 'epub' ? epubs : pdfs;
       for (const candidate of candidates.slice(0, 3)) {
         try {
-          response = await getFile(id, candidate, type, fetchImpl, transfer);
+          response = await getFile(archive, candidate, type, fetchImpl, transfer);
           selected = candidate;
           break;
         } catch (error) {
