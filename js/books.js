@@ -1,10 +1,37 @@
 import { readerPrefix } from './reading-history.js';
-import { authorLabel, groupBooks, rankBooks } from './book-works.js';
+import { authorLabel, bookCoverUrls, groupBooks, rankBooks } from './book-works.js';
 
 async function request(url, signal) {
   const response = await fetch(url, { signal });
   if (!response.ok) throw new Error('Book request failed: ' + response.status);
   return response;
+}
+
+// Render a local title page only after all real cover sources fail.
+function titlePage(book) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 400;
+  canvas.height = 600;
+  const ctx = canvas.getContext('2d');
+  const palette = ['#253649', '#39443e', '#49333a', '#433f54', '#3c3934'];
+  const hash = [...book.title].reduce((sum, ch) => sum + ch.codePointAt(0), 0);
+  ctx.fillStyle = palette[hash % palette.length];
+  ctx.fillRect(0, 0, 400, 600);
+  ctx.fillStyle = '#f5f0df';
+  ctx.textAlign = 'center';
+  ctx.font = 'bold 38px Georgia, serif';
+  const lines = [''];
+  for (const word of book.title.split(/\s+/)) {
+    const line = (lines.at(-1) + ' ' + word).trim();
+    if (lines.at(-1) && ctx.measureText(line).width > 322) lines.push(word);
+    else lines[lines.length - 1] = line;
+  }
+  if (lines.length > 6) lines[5] += '…';
+  lines.slice(0, 6).forEach((line, i) => ctx.fillText(line, 200, 270 + 48 * (i - (Math.min(lines.length, 6) - 1) / 2), 326));
+  ctx.fillRect(166, 450, 68, 2);
+  ctx.font = '24px system-ui';
+  ctx.fillText(authorLabel(book.author), 200, 512, 320);
+  return canvas.toDataURL();
 }
 
 export function initBooks(closeMenu, getClient, getUser) {
@@ -34,7 +61,8 @@ export function initBooks(closeMenu, getClient, getUser) {
   let criteria = {};
   let listing;
   let selection;
-  const placeholder = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 180"><path d="M60 71Q43 61 22 66V117Q43 112 60 122Q77 112 98 117V66Q77 61 60 71V122" stroke="#aaa" stroke-width="3" fill="none"/></svg>');
+  const toggle = byId('bookFilterToggle');
+  toggle.onclick = () => toggle.setAttribute('aria-expanded', String(toggle.getAttribute('aria-expanded') !== 'true'));
   const fallback = 'Download the PDF, then upload it on Amazon’s Send to Kindle page.';
 
   function setupDelivery(path, sender, signal) {
@@ -102,20 +130,20 @@ export function initBooks(closeMenu, getClient, getUser) {
     selection = new AbortController();
     const { signal } = selection;
     let path;
-    byId('bookTitle').textContent = book.title;
+    byId('bookTitle').textContent = displayTitle(book);
     byId('bookAuthor').textContent = authorLabel(book.author);
     byId('bookFacts').textContent = [
       book.seriesLabel,
-      book.year && (book.work ? 'First published ' : '') + book.year,
-      book.editions > 1 && book.editions.toLocaleString() + ' editions'
+      book.year && !book.seriesLabel && (book.work ? 'First published ' : '') + book.year,
+      !book.seriesLabel && book.editions > 1 && book.editions.toLocaleString() + ' editions'
     ].filter(Boolean).join(' · ');
     function showCover() {
-      const src = image.complete && image.naturalWidth ? image.src : placeholder;
+      const src = image.classList.contains('ready') ? image.currentSrc : titlePage(book);
       byId('bookCover').src = src;
       byId('bookBackdrop').src = src;
     }
     showCover();
-    image.addEventListener('load', showCover, { signal });
+    image.addEventListener('coverready', showCover, { signal });
     image.loading = 'eager';
     const links = byId('bookLinks');
     links.replaceChildren();
@@ -210,7 +238,7 @@ export function initBooks(closeMenu, getClient, getUser) {
         read.focus({ preventScroll: true });
         await openReader({ title: book.title, type: format.value, key: positionKey(),
           work: book.work || book.isbn || book.gutenberg || book.id || book.standard,
-          cover: image.currentSrc || image.src,
+          cover: image.classList.contains('ready') && !image.src.startsWith('data:') ? image.currentSrc : bookCoverUrls(book)[0],
           url: format.value === 'pdf' ? pdf.href : epub.href });
         if (!signal.aborted) updateReadLabel();
       } catch {
@@ -342,6 +370,10 @@ export function initBooks(closeMenu, getClient, getUser) {
     }
   }
 
+  function displayTitle(book) {
+    return book.graphic && book.seriesLabel ? book.title.replace(/ \(Graphic Novel\)$/, '') : book.title;
+  }
+
   function draw() {
     const top = grid.scrollTop;
     grid.replaceChildren();
@@ -352,29 +384,41 @@ export function initBooks(closeMenu, getClient, getUser) {
       cover.loading = grid.childElementCount < 6 ? 'eager' : 'lazy';
       cover.decoding = 'async';
       cover.referrerPolicy = 'no-referrer';
-      const candidates = [
-        book.cover && 'https://covers.openlibrary.org/b/id/' + book.cover + '-L.jpg?default=false',
-        book.art,
-        book.isbn && /^(?:\d{9}[\dX]|\d{13})$/.test(book.isbn) &&
-          'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-L.jpg?default=false',
-        book.gutenberg && 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg',
-        book.id && !book.seriesLabel && 'https://archive.org/services/img/' + book.id
-      ].filter(Boolean);
+      const candidates = bookCoverUrls(book);
+      let small;
+      const ready = () => {
+        cover.onload = cover.onerror = null;
+        cover.classList.add('ready');
+        cover.dispatchEvent(new Event('coverready'));
+      };
       const tryCover = () => {
         const url = candidates.shift();
-        if (!url) {
-          cover.onerror = null;
-          cover.classList.add('missing-cover');
+        if (url) {
+          cover.src = url;
+          return;
         }
-        cover.src = url || placeholder;
+        cover.onload = ready;
+        cover.onerror = null;
+        cover.src = small || titlePage(book);
       };
       cover.onerror = tryCover;
+      cover.onload = () => {
+        const { naturalWidth: width, naturalHeight: height } = cover;
+        if (width >= 140 && height >= 190) return ready();
+        if (width >= 60 && height >= 85 && !small) small = cover.currentSrc;
+        tryCover();
+      };
       tryCover();
       const title = document.createElement('strong');
-      title.textContent = book.title;
+      title.textContent = displayTitle(book);
       const author = document.createElement('small');
-      author.textContent = book.seriesLabel || authorLabel(book.author) || 'Unknown author';
-      tile.title = book.title + ' — ' + author.textContent;
+      if (book.seriesLabel) {
+        const credit = document.createElement('span');
+        credit.textContent = authorLabel(book.author);
+        author.replaceChildren((book.graphic ? 'Graphic novel ' : 'Book ') + book.volume, credit);
+      } else author.textContent = authorLabel(book.author) || 'Unknown author';
+      tile.title = [book.title, book.seriesLabel, authorLabel(book.author)].filter(Boolean).join(' — ');
+      tile.setAttribute('aria-label', tile.title);
       tile.append(cover, title, author);
       tile.onclick = () => openBook(book, cover);
       grid.append(tile);
@@ -421,6 +465,12 @@ export function initBooks(closeMenu, getClient, getUser) {
       books = [];
       grid.replaceChildren();
       shelf.scrollTop = grid.scrollTop = 0;
+      for (let n = 0; n < 12; n++) {
+        const skeleton = document.createElement('div');
+        skeleton.className = 'book-skeleton';
+        skeleton.setAttribute('aria-hidden', 'true');
+        grid.append(skeleton);
+      }
     }
     next.disabled = true;
     next.hidden = number === 1;
@@ -456,6 +506,7 @@ export function initBooks(closeMenu, getClient, getUser) {
       next.textContent = 'Load more';
     } catch {
       if (signal.aborted) return;
+      if (number === 1) grid.replaceChildren();
       status.textContent = 'Couldn’t load books. Try again.';
       next.hidden = false;
       next.textContent = 'Retry';
@@ -471,6 +522,8 @@ export function initBooks(closeMenu, getClient, getUser) {
   function runSearch() {
     criteria = { q: input.value.trim() };
     for (const control of filters.querySelectorAll('[name]')) criteria[control.name] = control.value;
+    const activeFilters = [...filters.querySelectorAll('[name]')].filter(control => control.value && control.value !== 'all').length;
+    toggle.textContent = activeFilters ? 'Filters (' + activeFilters + ')' : 'Filters';
     clear.hidden = !(criteria.q || criteria.field !== 'all' || criteria.genre || criteria.age || criteria.year || criteria.format);
     input.setCustomValidity('');
     if (criteria.field === 'isbn' && criteria.q && !/^(?:\d{9}[0-9X]|\d{13})$/i.test(criteria.q.replace(/[- ]/g, ''))) {
@@ -491,9 +544,13 @@ export function initBooks(closeMenu, getClient, getUser) {
   trigger.onclick = () => {
     closeMenu();
     shelf.showModal();
-    if (!grid.childElementCount) runSearch();
+    if (!books.length) runSearch();
   };
-  search.onsubmit = event => { event.preventDefault(); runSearch(); };
+  search.onsubmit = event => {
+    event.preventDefault();
+    toggle.setAttribute('aria-expanded', 'false');
+    runSearch();
+  };
   const placeholders = { all: 'Search books or authors', title: 'Search book titles', author: 'Search authors', isbn: 'Enter ISBN' };
   filters.onchange = () => {
     const field = filters.querySelector('[name=field]').value;

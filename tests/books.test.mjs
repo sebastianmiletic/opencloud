@@ -541,3 +541,38 @@ test('a collection serves only the requested public volume and never its neighbo
   assert.equal((await fetch(base + '2')).status, 404);
   assert.equal((await fetch(base + '3')).status, 404);
 });
+
+test('publisher art, library covers and ISBN fallbacks stay tied to one edition', async () => {
+  const { bookCoverUrls } = await import('../js/book-works.js');
+  const art = 'https://is1-ssl.mzstatic.com/edition.jpg';
+  assert.deepEqual(bookCoverUrls({ art, cover: 77, isbn: '978-0-14-143958-7', archive: 'set', id: 'volume-2' }), [
+    art, 'https://covers.openlibrary.org/b/id/77-L.jpg?default=false',
+    'https://covers.openlibrary.org/b/isbn/9780141439587-L.jpg?default=false'
+  ]);
+  const prose = { title: 'Moon Rising', author: 'Tui Sutherland', work: '/works/OL1W', cover: 88 };
+  const graphic = { ...prose, title: 'Moon Rising (Graphic Novel)', cover: 99 };
+  assert.deepEqual(groupBooks([prose, graphic]).map(book => book.cover), [88, 99]);
+  assert.equal(groupBooks([{ ...prose, apple: 123 }, { ...prose, apple: 456, art }])[0].art, undefined);
+});
+
+test('publisher lookup uses IDs even when covers are reversed or absent', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.pathname === '/lookup') {
+      return Response.json({ results: [1377435721, 1245940508].map(trackId => ({
+        trackId, trackName: 'Wings of Fire', artworkUrl100: 'https://is1-ssl.mzstatic.com/' + trackId + '/100x100bb.jpg'
+      })) });
+    }
+    if (url.hostname === 'openlibrary.org') return Response.json({ numFound: 1, docs: [
+      { key: '/works/OL1W', title: 'The Dragonet Prophecy [graphic novel]', author_name: ['Barry Deutsch'], cover_i: 77 }
+    ] });
+    return new Response(null, { status: 503 });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const { books } = await (await fetch('http://127.0.0.1:' + server.address().port + '/api/books?q=Wings+of+Fire+graphic+novels')).json();
+  assert.equal(books.length, 9);
+  assert.equal(books[0].cover, 77);
+  assert.match(books[0].art, /1245940508\/600x600bb.jpg$/);
+  assert.match(books[1].art, /1377435721\/600x600bb.jpg$/);
+  assert.equal(books[2].art, undefined);
+});

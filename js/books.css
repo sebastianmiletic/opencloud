@@ -50,9 +50,14 @@ dialog.books {
   color: inherit;
   background: transparent;
 }
-.book-close { width: 40px; height: 40px; font-size: 18px; background: rgb(255 255 255 / .09); }
+.book-close { display: grid; place-items: center; width: 40px; height: 40px; font-size: 18px; background: rgb(255 255 255 / .09); }
+#bookFilterToggle { display: none; }
+#booksDialog :is(button, select, input):focus-visible:not([type=search], #bookGrid button) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
 #bookSearch {
-  margin: 20px 0 14px;
+  margin: 18px 0 14px;
   padding: 5px 5px 5px 18px;
   border: 1px solid rgb(255 255 255 / .16);
   border-radius: var(--control-pill);
@@ -78,9 +83,9 @@ dialog.books {
   flex: 1;
   align-content: start;
   grid-template-columns: repeat(auto-fill, minmax(min(148px, 43%), 1fr));
-  gap: 24px 18px;
+  gap: 26px 20px;
   overflow: auto;
-  padding: 5px 5px 20px;
+  padding: 6px 5px 24px;
   margin-inline: -5px;
 }
 #bookGrid button {
@@ -94,31 +99,41 @@ dialog.books {
   font: inherit;
   color: inherit;
 }
-#bookGrid img, #bookCover {
+#bookGrid img, #bookCover, .book-skeleton::before {
   display: block;
   width: 100%;
   aspect-ratio: 2/3;
   object-fit: contain;
   background: rgb(255 255 255 / .06);
-  border-radius: var(--radius-md, 10px);
+  border-radius: 4px 9px 9px 4px;
   box-shadow: 0 5px 15px rgb(0 0 0 / .18);
 }
 #bookGrid img {
-  margin-bottom: 12px;
-  border-radius: 5px 10px 10px 5px;
-  background: linear-gradient(135deg, #ffffff14, #ffffff05);
+  margin-bottom: 10px;
   transition: transform .18s ease, box-shadow .18s ease;
 }
-#bookGrid img.missing-cover { background: linear-gradient(135deg, #354258, #171e2a); }
+#bookGrid img:not(.ready) { color: transparent; opacity: .18; }
+#bookGrid img.ready, #bookCover { background: transparent; }
+#bookGrid img.ready { box-shadow: none; }
+.book-skeleton::before, .book-skeleton::after {
+  content: '';
+  display: block;
+  background: color-mix(in oklch, var(--text-primary) 7%, transparent);
+  box-shadow: none;
+}
+.book-skeleton::after { margin: 12px 0 25px; width: 72%; height: 12px; border-radius: 5px; }
 #bookGrid button:is(:hover,:focus-visible) img { transform: translateY(-3px); box-shadow: 0 10px 22px #0004; }
 @media (prefers-reduced-motion: reduce) {
   #bookGrid button:is(:hover,:focus-visible) img { transform: none; transition: none; }
 }
-#bookGrid strong { font-size: .96rem; font-weight: 600; line-height: 1.32; }
+#bookGrid strong { font-size: .96rem; font-weight: 600; line-height: 1.32; letter-spacing: -.015em; }
 
-#bookGrid button:is(:hover,:focus-visible) img { outline: 2px solid var(--accent); }
+#bookGrid button:focus-visible { outline: none; }
+#bookGrid button:is(:hover,:focus-visible) img { outline: 2px solid var(--accent); outline-offset: 2px; }
 #bookGrid strong, #bookGrid small { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
-#bookGrid small { margin-top: 5px; color: var(--text-secondary); font-size: .83rem; line-height: 1.4; -webkit-line-clamp: 1; }
+#bookGrid small { margin-top: 4px; color: var(--text-secondary); font-size: .83rem; line-height: 1.4; -webkit-line-clamp: 1; }
+#bookGrid small span { display: block; }
+#bookGrid small:has(span) { -webkit-line-clamp: 2; }
 .books footer { padding: 14px 0; border-top: 1px solid rgb(255 255 255 / .12); font-size: .88rem; }
 #kindleDelivery { margin-top: 20px; padding-block: 18px; border-block: 1px solid #ffffff24; }
 #kindleDelivery label { display: block; font-weight: 600; }
@@ -197,7 +212,23 @@ dialog.books {
 .books footer { justify-content: center; }
 .books footer:has(#bookNext[hidden]) { display: none; }
 @media (max-width: 660px) {
-  #bookFilters { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
+  #bookFilterToggle {
+    display: block;
+    margin-left: auto;
+    min-height: 40px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: var(--control-pill);
+    background: color-mix(in oklch, currentColor 10%, transparent);
+    color: inherit;
+    font: inherit;
+    font-size: .875rem;
+    cursor: pointer;
+  }
+  #bookFilterToggle[aria-expanded=true] { background: var(--accent); color: var(--bg-primary); }
+  #booksDialog:has(#bookFilterToggle[aria-expanded=false]) #bookFilters { display: none; }
+  #bookSearch { margin: 12px 0 0; }
+  #bookFilters { margin-top: 12px; display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 6px; }
   #bookFilters .book-filter select { padding-inline: 9px 26px; }
   #bookFilters .book-filter span { inset-inline-end: 11px; }
   #bookFilters :is(select, input, button) { width: 100%; font-size: .78rem; padding-inline: 6px; }
@@ -247,7 +278,13 @@ dialog.books {
   color: inherit;
   border: 1px solid rgb(155 155 155 / .3);
   border-radius: 24px;
-  padding: 0 12px;
+  min-height: 42px;
+  padding: 0 30px 0 14px;
+  appearance: none;
+  background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%);
+  background-position: right 17px center, right 13px center;
+  background-repeat: no-repeat;
+  background-size: 4px 4px;
   font: inherit;
   font-size: .88rem;
   cursor: pointer;
@@ -275,7 +312,7 @@ dialog.books {
 }
 .book-actions a:hover, #bookAmazon:hover { background: color-mix(in srgb, currentColor 17%, transparent); }
 #bookDetails summary, .book-actions span { display: flex; gap: 12px; align-items: center; font-weight: 550; }
-#bookDetails :is(summary, .book-actions span) i { width: 18px; text-align: center; opacity: .8; }
+#bookDetails :is(summary, .book-actions span) svg { flex: none; opacity: .85; }
 #bookDetails summary { cursor: pointer; padding: 18px 0; list-style: none; }
 #bookDetails summary::-webkit-details-marker { display: none; }
 #bookDetails summary::after {
@@ -293,10 +330,10 @@ dialog.books {
 #bookHint { margin-top: 0; }
 #bookShare { margin-bottom: 12px; }
 @media (max-width: 520px) {
-  .book-overview { grid-template-columns: 28% minmax(0,1fr); padding-block: 28px 20px; }
+  .book-overview { grid-template-columns: 32% minmax(0,1fr); padding-block: 28px 20px; row-gap: 12px; }
   .book-copy { display: contents; }
   #bookCover { grid-row: 1/3; align-self: start; }
-  #bookTitle { align-self: end; }
+  #bookTitle { align-self: end; padding-right: 24px; }
   #bookAuthor { align-self: start; margin: 0; font-size: .85rem; }
   #bookFacts, #bookReadActions, #bookAvailability { grid-column: 1/-1; margin: 0; }
   #bookDetails .book-actions span { flex-basis: 100%; margin-bottom: 5px; }

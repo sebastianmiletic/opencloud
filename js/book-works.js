@@ -44,12 +44,21 @@ export function groupBooks(records) {
   const byId = new Map();
   const books = [];
   for (const record of records) {
-    const key = titleKey(record.title);
+    const key = titleKey(record.title.replace(/\s+\(enhanced edition\)$/i, ''));
     if (!key) continue;
     const matches = byTitle.get(key) || [];
     const ids = ['id', 'work', 'gutenberg', 'standard', 'apple', 'doi', 'listing', 'isbn']
       .filter(field => record[field]).map(field => field + ':' + record[field]);
-    const existing = ids.map(id => byId.get(id)).find(Boolean) || matches.find(item => compatible(item, record));
+    // A matching title alone must not give a prose work the jacket of an
+    // adaptation or a different volume from a box set.
+    const sameEdition = item => {
+      if (record.apple && record.apple === item.apple) return true;
+      if (item.seriesLabel && record.seriesLabel && item.id !== record.id) return false;
+      const graphic = book => Boolean(book.graphic || /\b(?:graphic novel|comic book|manga)\b/i.test(book.title + ' ' + (book.subtitle || '')));
+      return graphic(item) === graphic(record);
+    };
+    const existing = ids.map(id => byId.get(id)).find(item => item && sameEdition(item)) ||
+      matches.find(item => sameEdition(item) && compatible(item, record));
     if (!existing) {
       const book = { ...record, pdfs: record.pdfs ? [...record.pdfs] : record.id ? [record.id] : [] };
       book.alternates = [...new Set([record.archiveEpub, ...(record.alternates || [])].filter(Boolean))];
@@ -66,7 +75,7 @@ export function groupBooks(records) {
     for (const id of [record.archiveEpub, ...(record.alternates || [])]) {
       if (id && !existing.alternates.includes(id)) existing.alternates.push(id);
     }
-    if (!existing.seriesLabel && ((!existing.work && (record.work || (record.apple && !existing.apple))) ||
+    if (existing.order == null && ((!existing.work && (record.work || (record.apple && !existing.apple))) ||
         (record.work && existing.work && (record.readers || 0) > (existing.readers || 0)))) {
       if (record.work) {
         existing.work = record.work;
@@ -77,11 +86,13 @@ export function groupBooks(records) {
       existing.author = record.author || existing.author;
       existing.year = record.year || existing.year;
     }
+    if (record.apple && record.apple === existing.apple && record.art && existing.order == null) existing.art = record.art;
     if (record.order != null) existing.order = record.order;
     if (record.related) existing.related = true;
     if (record.seriesNumber) existing.seriesNumber = record.seriesNumber;
     if (record.readers) existing.readers = Math.max(existing.readers || 0, record.readers);
     for (const field of ['id', 'author', 'editions', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'standard', 'epub', 'archiveEpub', 'apple', 'art', 'doi', 'overdrive', 'omnibus']) {
+      if (field === 'art' && existing.apple && record.apple && existing.apple !== record.apple) continue;
       if (!existing[field] && record[field]) existing[field] = record[field];
     }
   }
@@ -127,4 +138,18 @@ export function rankBooks(books, query, field = 'all') {
     scores.set(book, relevance * 150 + quality);
   }
   return books.sort((a, b) => scores.get(b) - scores.get(a));
+}
+
+// Use the selected publication first. Collection thumbnails often show volume 1
+// regardless of which file was selected, so exclude them for split collections.
+export function bookCoverUrls(book) {
+  const isbn = String(book.isbn || '').replace(/[ -]/g, '').toUpperCase();
+  return [...new Set([
+    book.art,
+    book.cover && 'https://covers.openlibrary.org/b/id/' + book.cover + '-L.jpg?default=false',
+    /^(?:\d{9}[\dX]|97[89]\d{10})$/.test(isbn) &&
+      'https://covers.openlibrary.org/b/isbn/' + isbn + '-L.jpg?default=false',
+    book.gutenberg && 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg',
+    book.id && !book.archive && !book.seriesLabel && 'https://archive.org/services/img/' + book.id
+  ].filter(Boolean))];
 }

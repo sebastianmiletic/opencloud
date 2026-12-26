@@ -41,3 +41,18 @@ export function wingsOfFire(term) {
     suffix === titles[book.volume - 1].toLowerCase().replace(/^the /, '')))
     .map(book => ({ ...book, order: book.volume - 1 + (book.graphic && !graphic ? novels.length : 0) }));
 }
+
+// Some library entries credit the adapter, or put the format before the
+// title. Only fold known credits and unambiguous single-volume labels.
+export function wingEdition(book, series) {
+  if (!book.work || !series[0]?.seriesLabel ||
+      !/sutherland|barry deutsch|mike holmes|^wings of fire graphic novel$/i.test(book.author)) return book;
+  const name = book.title.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const graphic = /graphic novel/.test(name) || /graphic novel/i.test(book.subtitle) ||
+    series.every(volume => volume.graphic);
+  const key = name.replace(/^wings of fire /, '').replace(/\bgraphic novel\b/g, '')
+    .trim().replace(/^the /, '');
+  const match = series.find(volume => volume.graphic === graphic &&
+    (key === titles[volume.volume - 1].toLowerCase().replace(/^the /, '') || key === 'book ' + volume.volume));
+  return match ? { ...book, title: match.title, author: match.author } : book;
+}

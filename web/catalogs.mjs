@@ -1,3 +1,4 @@
+import { wingEdition } from './wing-volumes.mjs';
 import { markSeries, sameVolume, seriesBooks, trilogyPdf, volumeSearch } from './series.mjs';
 import { bookRecord, excludedCollections } from './book-filter.mjs';
 import { createGutenberg } from './gutenberg.mjs';
@@ -72,7 +73,7 @@ function libraryFiles(doc) {
   const edition = doc.editions?.docs?.[0];
   const sameTitle = typeof edition?.title === 'string' && titleKey(edition.title) === titleKey(doc.title);
   const isbn = sameTitle && Array.isArray(edition.isbn) ? edition.isbn.find(id => /^97[89]\d{10}$/.test(id)) : undefined;
-  const cover = [doc.cover_i, sameTitle && edition.cover_i].find(id => Number.isSafeInteger(id) && id > 0);
+  const cover = [sameTitle && edition.cover_i, doc.cover_i].find(id => Number.isSafeInteger(id) && id > 0);
   const alternates = edition?.ebook_access === 'public' && sameTitle
     ? [edition.ia].flat().filter(id => typeof id === 'string' && /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,149}$/.test(id)).slice(0, 3) : [];
   const number = [doc.id_project_gutenberg].flat().find(id => /^[1-9]\d{0,6}$/.test(id));
@@ -94,7 +95,7 @@ function libraryRecord(doc) {
       (name === titleKey(book.title) || name === prefix + titleKey(book.title)));
     if (volume && volumes.length > 1 && !volumes.some(b => titleKey(b.title) === titleKey(doc.title))) {
       title = volume.title;
-      cover = edition.cover_i || cover;
+      cover = edition.cover_i;
     }
   }
   return {
@@ -110,7 +111,7 @@ function parse(source, json, page) {
   if (source === 'apple') {
     const books = json.results.filter(b => b.trackName && Number.isSafeInteger(b.trackId)).map(b => ({
       apple: b.trackId, title: b.trackName, author: b.artistName, year: b.releaseDate?.slice(0, 4), tags: b.genres,
-      art: /^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(b.artworkUrl100) ? b.artworkUrl100.replace('/100x100bb.', '/400x400bb.') : undefined
+      art: /^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(b.artworkUrl100) ? b.artworkUrl100.replace('/100x100bb.', '/600x600bb.') : undefined
     }));
     return { books, next: json.resultCount === rows && page < 8 };
   }
@@ -197,15 +198,29 @@ export function createSearch(fetchImpl) {
   return async (archive, query, page, f, signal, titles, base) => {
     const urls = endpoints(archive, query, page, f);
     const series = page === 1 && !f.genre && !f.age && !f.year ? seriesBooks(query, f.field) : [];
+    const ids = series.map(book => book.apple).filter(Boolean);
     if (series[0]?.seriesLabel) {
       urls.apple.searchParams.set('term', 'Wings of Fire Tui Sutherland');
       urls.apple.searchParams.set('limit', '60');
     }
-    const requests = Object.entries(urls).map(([name, url]) => lookup(name, url, page, signal));
+    if (ids.length) urls.editions = urlFor('https://itunes.apple.com/lookup', { id: ids.join(','), entity: 'ebook' });
+    const requests = Object.entries(urls).map(([name, url]) => lookup(name === 'editions' ? 'apple' : name, url, page, signal));
     if (titles) requests.push(lookup('archive', titles, page, signal));
     requests.push(gutenberg(query, page, f, matches, AbortSignal.any([signal, AbortSignal.timeout(5500)])));
     const results = await Promise.allSettled(requests);
     const batches = results.filter(item => item.status === 'fulfilled').map(item => item.value);
+    if (urls.editions) {
+      const exact = results[Object.keys(urls).indexOf('editions')];
+      if (exact.status === 'fulfilled') {
+        for (const volume of series) {
+          const match = exact.value.books.find(book => book.apple === volume.apple);
+          if (match?.art) volume.art = match.art;
+          if (volume.seriesLabel && match?.year) volume.year = match.year;
+        }
+        // A lookup supplies metadata only, never extra rows or pagination.
+        batches.splice(batches.indexOf(exact.value), 1);
+      }
+    }
     const library = results[Object.keys(urls).indexOf('library')];
     if (['title', 'all'].includes(f.field) && page === 1 && library?.status === 'fulfilled') {
       const books = library.value.books.map(book => ({ ...book }));
@@ -229,7 +244,7 @@ export function createSearch(fetchImpl) {
     const metadata = ranked.map(row => row.book).filter(b => b.work || b.apple || b.standard || b.gutenberg);
     const anchors = [...series, ...metadata.filter(b => b.author)];
     const records = ranked.map(({ book }) => {
-      if (!book.id) return book;
+      if (!book.id) return wingEdition(book, series);
       const volume = anchors.find(v => compatible(v, book) && sameVolume(v, book));
       return volume ? { ...book, title: volume.title, author: volume.author } : book;
     });

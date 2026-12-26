@@ -11,6 +11,18 @@ const court = ['A Court of Thorns and Roses', 'A Court of Mist and Fury', 'A Cou
 const throne = ['Throne of Glass', 'Crown of Midnight', 'Heir of Fire', 'Queen of Shadows',
   'Empire of Storms', 'Tower of Dawn', 'Kingdom of Ash', 'The Assassin’s Blade'];
 const crescent = ['House of Earth and Blood', 'House of Sky and Breath', 'House of Flame and Shadow'];
+// Publisher edition identifiers keep artwork tied to individual volumes even
+// when a series search only returns boxed sets or translated editions.
+const publisherIds = new Map([
+  [olympians, [365824737, 365824750, 365824741, 365824753, 365824744]],
+  [rings, [1602695461, 1602695831, 1602696018, 1602695647]],
+  [court, [1487234733, 1488944272, 1487234674, 1492677284, 1523310944]],
+  [throne, [1492495192, 1488792218, 1488792272, 1488792691, 1492673299, 1488793919, 1488791691, 1488792700]],
+  [crescent, [1487786913, 1567243846, 6446295680]]
+]);
+const editions = new Map([['The Hobbit', 1602694961]]);
+for (const [titles, ids] of publisherIds) titles.forEach((title, i) => editions.set(title, ids[i]));
+
 const series = [
   ['Rick Riordan', ['percy jackson', 'percy jackson and the olympians', 'pjo'], olympians],
   ['J.R.R. Tolkien', ['lord of the rings'], rings],
@@ -31,13 +43,13 @@ export function seriesBooks(query, field) {
     if (field === 'author') return [];
     for (const [author, , titles] of series) {
       const title = titles.find(name => editionKey(name) === term);
-      if (title) return [{ title, author, order: 0 }];
+      if (title) return [{ title, author, order: 0, apple: editions.get(title) }];
     }
     return [];
   }
   const [author, , titles] = match;
   if (field === 'author' && !words(term).every(word => words(author).includes(word))) return [];
-  return titles.map((title, order) => ({ title, author, order }));
+  return titles.map((title, order) => ({ title, author, order, apple: editions.get(title) }));
 }
 
 // Group the catalog's matches by author instead of assuming the first result
