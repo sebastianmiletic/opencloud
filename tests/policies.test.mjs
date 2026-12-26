@@ -15,7 +15,7 @@ import {
   isPlausiblePlaybackSample,
   mergePlaybackCheckpoint
 } from '../js/playback-progress.js';
-import { getNextProviderCandidate, isCurrentFrameGeneration } from '../js/player-frame-lifecycle.js';
+import { getNextProviderCandidate, isCurrentFrameGeneration, requiresDirectFrame } from '../js/player-frame-lifecycle.js';
 
 const localValues = new Map();
 globalThis.localStorage = {
@@ -293,9 +293,20 @@ test('Arsenal and Platinum expose exact movie and TV routes', () => {
   assert.equal(PROVIDERS.vixsrc.userVisible, false);
 });
 
-test('browser provider frames are always sandboxed with a bounded permission set', () => {
+test('only the configured Arsenal and Plasma playback routes can omit the browser sandbox', () => {
   const source = readFileSync(new URL('../js/player.js', import.meta.url), 'utf8');
-  assert.match(source, /if \(!nativeFireTV\)\s*\{[\s\S]*setAttribute\('sandbox'/);
+  for (const key of ['arsenal', 'vsembed']) {
+    for (const type of ['movie', 'tv']) {
+      const src = getProviderUrlFor(key, type, 550, 1, 2);
+      assert.equal(requiresDirectFrame(key, src + '?startAt=45'), true);
+      assert.equal(requiresDirectFrame(key, src.replace('https:', 'http:')), false);
+      assert.equal(requiresDirectFrame(key, src.replace('.pro/', '.pro.invalid/').replace('.ru/', '.ru.invalid/')), false);
+      assert.equal(requiresDirectFrame(key, src + '/extra'), false);
+      assert.equal(requiresDirectFrame('platinum', src), false);
+    }
+  }
+  assert.equal(requiresDirectFrame('vsembed', 'https://vidlink.pro/movie/550'), false);
+  assert.match(source, /if \(!nativeFireTV && !direct\)\s*\{[\s\S]*setAttribute\('sandbox'/);
   assert.match(source, /allow-scripts/);
   assert.match(source, /allow-forms/);
   assert.doesNotMatch(source, /allow-top-navigation/);

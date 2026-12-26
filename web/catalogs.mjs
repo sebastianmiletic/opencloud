@@ -1,6 +1,7 @@
+import { bookRecord, excludedCollections } from './book-filter.mjs';
 import { createGutenberg } from './gutenberg.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { groupBooks, titleKey, words } from '../js/book-works.js';
+import { groupBooks, rankBooks, titleKey, words } from '../js/book-works.js';
 import { indexResults, standardResults } from './book-index.mjs';
 
 const rows = 24;
@@ -49,7 +50,7 @@ function endpoints(archive, query, page, f) {
   const urls = {
     archive,
     library: urlFor('https://openlibrary.org/search.json', {
-      q: parts.join(' AND ') || 'subject:fiction', fields: 'key,title,author_name,cover_i,first_publish_year,id_project_gutenberg,editions,editions.title,editions.ia,editions.ebook_access', limit: rows, page
+      q: parts.join(' AND ') || 'subject:fiction', fields: 'key,title,author_name,cover_i,edition_count,first_publish_year,id_project_gutenberg,editions,editions.title,editions.ia,editions.ebook_access', limit: rows, page
     }),
     index: urlFor('https://rary.z-lib.id/s', { ...(page > 1 && { page }), q: term }),
     apple: urlFor('https://itunes.apple.com/search', { term, media: 'ebook', entity: 'ebook', limit: rows, offset }),
@@ -91,10 +92,12 @@ function parse(source, json, page) {
   if (!Array.isArray(docs) || !Number.isSafeInteger(numFound)) throw new Error('Invalid catalog');
   const books = library
     ? docs.filter(d => /^\/works\/OL\d+W$/.test(d.key) && d.title).map(d => ({
-        ...libraryFiles(d), work: d.key, title: d.title, author: d.author_name?.join('; '), year: d.first_publish_year,
+        ...libraryFiles(d), editions: Number.isSafeInteger(d.edition_count) && d.edition_count > 0 ? d.edition_count : 0, work: d.key, title: d.title, author: d.author_name?.join('; '), year: d.first_publish_year,
         cover: Number.isSafeInteger(d.cover_i) ? d.cover_i : undefined
       }))
-    : docs.filter(d => d.identifier && /^[\w][\w.-]{0,149}$/.test(d.identifier) && d.title).map(d => ({
+    : docs.filter(d => (!d.mediatype || d.mediatype === 'texts') &&
+        ![d.collection].flat().some(name => excludedCollections.includes(name)) &&
+        d.identifier && /^[\w][\w.-]{0,149}$/.test(d.identifier) && d.title).map(d => ({
         id: d.identifier, title: String(d.title), author: [d.creator].flat().filter(Boolean).join('; '), year: d.year,
         pdfs: !d.format || [d.format].flat().some(f => f === 'PDF' || f === 'Text PDF') ? [d.identifier] : [],
         archiveEpub: [d.format].flat().includes('EPUB') ? d.identifier : undefined
@@ -103,12 +106,14 @@ function parse(source, json, page) {
 }
 
 function matches(book, query, f) {
-  if (typeof book.title !== 'string') return false;
+  if (!bookRecord(book)) return false;
   if (f.year && String(book.year) !== f.year) return false;
-  if (query && f.field === 'all' && (book.doi || book.apple)) {
+  if (query && f.field === 'all' && !book.gutenberg) {
     const values = words(book.title + ' ' + (book.author || ''));
     const requested = words(query).filter(word => word.length > 2);
-    if (requested.length && !requested.every(word => values.some(v => v.startsWith(word)))) return false;
+    const hits = requested.filter(word => values.some(v => v.startsWith(word)));
+    if (requested.length && !hits.length) return false;
+    if ((book.doi || book.apple) && hits.length !== requested.length) return false;
   }
   if (query && f.field === 'isbn' && !book.work && !book.id &&
       book.isbn?.replace(/[- ]/g, '') !== query.replace(/[- ]/g, '')) return false;
@@ -172,18 +177,7 @@ export function createSearch(fetchImpl) {
     const ranked = batches.flatMap(batch => batch.books.map((book, rank) => ({ book, rank })))
       .filter(({ book }) => matches(book, query, f)).sort((a, b) => a.rank - b.rank);
     const books = groupBooks(ranked.map(({ book }) => book)).filter(book => available(book, f.format));
-    const term = words(query).join(' ');
-    function score(book) {
-      const title = words(book.title).join(' ');
-      const formats = (book.pdfs.length ? 5 : 0) + (book.epub || book.archiveEpub || book.standard ? 3 : 0);
-      const combined = words(book.title + ' ' + (book.author || '')).join(' ');
-      if (term && (combined === term || (terms.length > 1 && terms.includes(title) &&
-          terms.every(word => combined.split(' ').includes(word))))) return 140 + formats;
-      if (f.field === 'author') return formats;
-      const exact = term && title === term;
-      return (exact ? 100 : term && title.startsWith(term) ? 20 : 0) + formats;
-    }
-    books.sort((a, b) => score(b) - score(a));
+    rankBooks(books, query, f.field);
     const next = batches.some(b => b.next && b.books.some(book =>
       (available(book, f.format)) && matches(book, query, f)));
     for (const book of books) delete book.tags;

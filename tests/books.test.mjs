@@ -249,7 +249,7 @@ test('Open Library supplies public edition candidates and Gutenberg IDs independ
   } });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
   t.after(() => server.close());
-  const { books } = await (await fetch('http://127.0.0.1:' + server.address().port + '/api/books?q=Emma')).json();
+  const { books } = await (await fetch('http://127.0.0.1:' + server.address().port + '/api/books')).json();
   assert.equal(books[0].epub, 158);
   assert.deepEqual(books[0].alternates, ['first']);
   assert.deepEqual(books[1].alternates, []);
@@ -331,4 +331,52 @@ test('open access links require matching DOI, secure links and optional server-s
   assert.deepEqual(await openAccess(doi, env, fetchImpl), [address]);
   assert.deepEqual(await openAccess('bad', env, fetchImpl), []);
   assert.deepEqual(seen, ['doaj.org', 'api.core.ac.uk', 'api.unpaywall.org']);
+});
+
+test('catalog filters game scans and ranks the actual title above partial downloadable matches', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname === 'archive.org') return Response.json({ response: { numFound: 5, docs: [
+      { title: 'Dune (PS2)', identifier: 'scan' },
+      { title: 'Dune', collection: ['strategyguides'], identifier: 'guide' },
+      { title: 'Dune', mediatype: 'software', identifier: 'rom' },
+      { title: 'Dune Game Manual', identifier: 'manual' },
+      { title: 'Dune Companion', identifier: 'companion', format: ['PDF', 'EPUB'] }
+    ] } });
+    if (url.hostname === 'openlibrary.org') return Response.json({ numFound: 1, docs: [
+      { key: '/works/OL3W', title: 'Dune', author_name: ['Frank Herbert'], edition_count: 250 }
+    ] });
+    return new Response(null, { status: 503 });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/books?q=Dune');
+  const { books } = await response.json();
+  assert.deepEqual(books.map(b => b.title), ['Dune', 'Dune Companion']);
+  assert.deepEqual(books[0].pdfs, []);
+  assert.equal(publicPdf({ metadata: { ...metadata, collection: ['strategyguides'] }, files: [file] }, 'austen'), undefined);
+});
+
+test('ranking after merging pages prioritizes multiword title plus author and exact titles', async () => {
+  const { rankBooks } = await import('../js/book-works.js');
+  const distant = { title: 'The History of Pride and Prejudice', author: 'Other', pdfs: ['abc'] };
+  const exact = { title: 'Pride and Prejudice: A Novel', author: 'Austen, Jane' };
+  const related = { title: 'Pride and Prejudice Companion', author: 'Other', epub: 123 };
+  for (const query of ['Pride and Prejudice', 'Pride & Prejudice by Jane Austen', 'Jane Austen']) {
+    assert.equal(rankBooks([distant, related, exact], query)[0], exact);
+  }
+});
+
+test('a failed public file falls back to another file of the same format and skips private files', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (String(url).includes('/metadata/')) return Response.json({ metadata, files: [
+      file, { ...file, name: 'Private.pdf', private: true }, { ...file, name: 'Other.pdf', size: '7' }
+    ] });
+    if (String(url).endsWith('/Other.pdf')) return new Response('%PDF-ab', { headers: { 'content-type': 'application/pdf' } });
+    return new Response(null, { status: 404 });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/books/austen/pdf');
+  assert.equal(response.headers.get('content-length'), '7');
+  assert.equal(await response.text(), '%PDF-ab');
 });

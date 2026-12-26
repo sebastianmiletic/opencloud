@@ -59,9 +59,40 @@ export function groupBooks(records) {
       existing.author = record.author || existing.author;
       existing.year = record.year || existing.year;
     }
-    for (const field of ['id', 'author', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'standard', 'epub', 'archiveEpub', 'apple', 'art', 'doi', 'overdrive']) {
+    for (const field of ['id', 'author', 'editions', 'year', 'cover', 'isbn', 'work', 'listing', 'gutenberg', 'standard', 'epub', 'archiveEpub', 'apple', 'art', 'doi', 'overdrive']) {
       if (!existing[field] && record[field]) existing[field] = record[field];
     }
   }
   return books;
+}
+
+// Keep relevance independent of which catalog returned first. Apply the same
+// order after merging another page or replacing provisional download results.
+export function rankBooks(books, query, field = 'all') {
+  const term = words(query).join(' ');
+  const requested = words(query).filter(word => word !== 'by');
+  const scores = new Map();
+  for (const book of books) {
+    const title = titleKey(book.title);
+    const author = words(book.author);
+    const tokens = title.split(' ');
+    const hasTitle = tokens.every(word => requested.includes(word));
+    const hasAuthor = requested.some(word => author.includes(word) && !tokens.includes(word));
+    const complete = requested.every(word => tokens.includes(word) || author.includes(word));
+    let relevance = 0;
+    if (term && field !== 'isbn') {
+      if (field !== 'author' && title === term) relevance = 100;
+      else if (field === 'all' && hasTitle && hasAuthor && complete) relevance = 95;
+      else if (field !== 'title' && requested.length && requested.every(word => author.includes(word))) relevance = 85;
+      else if (field !== 'author' && title.startsWith(term + ' ')) relevance = 75;
+      else if (field !== 'author' && (' ' + title + ' ').includes(' ' + term + ' ')) relevance = 65;
+      else if (complete) relevance = 55;
+      else relevance = 40 * requested.filter(word => tokens.includes(word) || author.includes(word)).length / Math.max(1, requested.length);
+    }
+    const formats = Number(Boolean(book.pdfs?.length)) + Number(Boolean(book.epub || book.archiveEpub || book.standard));
+    const corroboration = [book.work, book.apple, book.gutenberg, book.standard, book.id, book.listing, book.doi].filter(Boolean).length;
+    const popularity = Math.min(15, Math.log2(1 + (book.editions || 0)) * 2);
+    scores.set(book, relevance * 100 + formats * 10 + corroboration * 3 + popularity + Number(Boolean(book.author)));
+  }
+  return books.sort((a, b) => scores.get(b) - scores.get(a));
 }

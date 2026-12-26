@@ -1,4 +1,4 @@
-import { groupBooks } from './book-works.js';
+import { groupBooks, rankBooks } from './book-works.js';
 
 async function request(url, signal) {
   const response = await fetch(url, { signal });
@@ -142,7 +142,8 @@ export function initBooks(closeMenu, getClient, getUser) {
     if (standard && book.epub) addLink('Alternate EPUB', standard);
     epub.hidden = !book.epub && !standard;
     if (standard) epub.href = standard;
-    if (book.epub) epub.href = '/api/books/gutenberg/' + book.epub + '/epub';
+    if (book.epub) epub.href = '/api/books/gutenberg/' + book.epub + '/epub' +
+      (standard ? '?alternate=' + encodeURIComponent(book.standard) : '');
     address.disabled = remember.disabled = false;
     delivery.hidden = pdf.hidden = share.hidden = amazon.hidden = true;
     share.onclick = null;
@@ -406,7 +407,7 @@ export function initBooks(closeMenu, getClient, getUser) {
       if (criteria.format === 'download') {
         const immediate = data.books.filter(book => book.epub || book.standard);
         if (immediate.length) {
-          books = groupBooks([...books, ...immediate]);
+          books = rankBooks(groupBooks([...books, ...immediate]), criteria.q, criteria.field);
           draw();
         }
         status.textContent = 'Checking downloadable editions…';
@@ -416,7 +417,7 @@ export function initBooks(closeMenu, getClient, getUser) {
         data.partial ||= checked.failed;
       }
       page = number;
-      books = groupBooks([...books, ...data.books]);
+      books = rankBooks(groupBooks([...books, ...data.books]), criteria.q, criteria.field);
       draw();
       const count = books.length.toLocaleString() + (books.length === 1 ? ' book' : ' books');
       status.textContent = books.length

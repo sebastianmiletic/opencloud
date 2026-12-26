@@ -1,3 +1,4 @@
+import { bookRecord, excludedCollections } from './book-filter.mjs';
 import { openAccess } from './open-access.mjs';
 import { titleKey, words as normalizeWords } from '../js/book-works.js';
 import { createSearch, filters as searchFilters, subjectTerms } from './catalogs.mjs';
@@ -16,6 +17,7 @@ export function catalogUrl(query, page, options = {}) {
   const pdf = '(format:"Text PDF" OR format:"PDF")';
   const formats = options.format === 'pdf' ? pdf : options.format === 'epub' ? 'format:"EPUB"' : '(' + pdf + ' OR format:"EPUB")';
   const filters = ['mediatype:texts', formats, 'NOT access-restricted-item:true', 'NOT collection:inlibrary'];
+  filters.push('NOT collection:(' + excludedCollections.join(' OR ') + ')');
   filters.push(...subjectTerms(options));
   if (options.year) filters.push('year:' + options.year);
   const field = { title: 'title', author: 'creator', isbn: 'isbn' }[options.field];
@@ -51,21 +53,22 @@ async function findEditions(params, fetchImpl, signal) {
   const result = await fetchImpl(url, { redirect: 'error', signal });
   if (!result.ok) throw new Error('Edition lookup failed');
   const { docs } = (await result.json()).response;
-  return docs.filter(d => validId.test(d.identifier) && d.identifier && typeof d.title === 'string' && titleKey(d.title) === key &&
+  return docs.filter(d => bookRecord({ id: d.identifier, title: d.title, author: d.creator }) && validId.test(d.identifier) && d.identifier && typeof d.title === 'string' && titleKey(d.title) === key &&
     names.every(name => normalizeWords(d.creator).includes(name))).map(d => d.identifier);
 }
 
 export function publicPdf(item, id) {
-  return publicFile(item, id, 'pdf');
+  return publicFiles(item, id, 'pdf')[0];
 }
 
-function publicFile(item, id, type) {
+function publicFiles(item, id, type) {
   const meta = item?.metadata;
   const groups = [meta?.collection].flat();
   if (!validId.test(id) || meta?.identifier !== id || meta.mediatype !== 'texts' ||
       /^(true|1|yes)$/i.test(String(meta['access-restricted-item'])) || item.is_dark ||
-      groups.some(g => ['inlibrary', 'printdisabled', 'lendinglibrary', 'loggedin'].includes(g))) return;
-  return item.files?.find(file => !file.private && !file.restricted &&
+      (meta.title && !bookRecord({ id, title: meta.title, author: meta.creator })) ||
+      groups.some(g => excludedCollections.includes(g) || ['inlibrary', 'printdisabled', 'lendinglibrary', 'loggedin'].includes(g))) return [];
+  return (item.files || []).filter(file => !file.private && !file.restricted &&
     (type === 'pdf' ? ['PDF', 'Text PDF'].includes(file.format) : file.format === 'EPUB') &&
     /^[^/\\\x00-\x1f]+\.(pdf|epub)$/i.test(file.name) && file.name.toLowerCase().endsWith('.' + type) &&
     !/_(encrypted|lcp)\./i.test(file.name) && Number.isSafeInteger(Number(file.size)) && Number(file.size) > 0);
@@ -124,13 +127,22 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
         const base = 'https://www.gutenberg.org/cache/epub/' + number + '/pg' + number;
         let response;
         for (const suffix of ['-images-3.epub', '-images.epub', '.epub']) {
-          const candidate = await fetchImpl(base + suffix, { redirect: 'error', signal: transfer });
+          let candidate;
+          try {
+            candidate = await fetchImpl(base + suffix, { redirect: 'error', signal: transfer });
+          } catch (error) {
+            if (transfer.aborted || !url.searchParams.has('alternate')) throw error;
+            break;
+          }
           if (candidate.status === 200 && candidate.headers.get('content-type')?.split(';')[0] === fileTypes.epub) {
             response = candidate;
             break;
           }
           await candidate.body?.cancel();
           if (![200, 404, 410].includes(candidate.status)) break;
+        }
+        if (!response && url.searchParams.has('alternate')) {
+          response = await standardFile(url.searchParams.get('alternate'), fetchImpl, transfer);
         }
         if (!response) return send(404);
         res.writeHead(200, { 'Content-Type': fileTypes.epub, 'Content-Disposition': 'attachment; filename="pg' + number + '.epub"',
@@ -158,8 +170,10 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
       const metadata = await fetchImpl('https://archive.org/metadata/' + id, { redirect: 'error', signal });
       if (!metadata.ok) return send(502);
       const item = await metadata.json();
-      const pdf = publicPdf(item, id);
-      const epub = publicFile(item, id, 'epub');
+      const pdfs = publicFiles(item, id, 'pdf');
+      const epubs = publicFiles(item, id, 'epub');
+      const [pdf] = pdfs;
+      const [epub] = epubs;
       if (!pdf && !epub) return send(404);
       if (!action) return send(200, {
         ...(pdf && { size: Number(pdf.size) }), ...(epub && { epubSize: Number(epub.size) }),
@@ -170,9 +184,20 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
       if (!file) return send(404);
       if (sending) return send(await kindle.deliver(recipient.to, id, file));
       const transfer = AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]);
-      const response = await getFile(id, file, type, fetchImpl, transfer);
+      let response, selected;
+      const candidates = type === 'epub' ? epubs : pdfs;
+      for (const candidate of candidates.slice(0, 3)) {
+        try {
+          response = await getFile(id, candidate, type, fetchImpl, transfer);
+          selected = candidate;
+          break;
+        } catch (error) {
+          if (transfer.aborted) throw error;
+        }
+      }
+      if (!response) throw new Error('No working public book file');
       res.writeHead(200, { 'Content-Type': fileTypes[type], 'Content-Disposition': 'attachment; filename="' + id + '.' + type + '"',
-        'Cache-Control': 'no-store', 'Content-Length': file.size });
+        'Cache-Control': 'no-store', 'Content-Length': selected.size });
       await pipeline(response.body, res, { signal: transfer });
     } catch (error) {
       if (controller.signal.aborted) return;

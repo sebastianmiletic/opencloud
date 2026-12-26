@@ -1,7 +1,6 @@
 import { titanDubUrl, dubSources } from './titan-dub.js';
 /** Player Overlay & Episode Picker */
 import { fireTV, fireRemoteAction, nativeFireTV } from './fire-tv.js';
-import { getBlockerSettings } from './blocker.js';
 import { resolveUpNextEpisode } from './series.js';
 import { initPlayerSubtitles } from './player-subtitles.js';
 import { playerState, setPlayerState, setWatchProgress } from './state.js';
@@ -16,7 +15,7 @@ import { getWatchProgress, saveWatchProgress, syncWatchProgressCheckpoint, addTo
 import { invokeDesktop, isElectron, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, recordEpisodeHandoff, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
-import { getNextProviderCandidate, isCurrentFrameGeneration } from './player-frame-lifecycle.js';
+import { getNextProviderCandidate, isCurrentFrameGeneration, requiresDirectFrame } from './player-frame-lifecycle.js';
 import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent, plasmaCommand } from './provider-playback.js';
 import { initPlatinumControls } from './platinum-controls.js';
 import { bindPlayerChrome } from './player-chrome.js';
@@ -1538,11 +1537,9 @@ function loadPlayerIframe() {
       if (nextFrame === playerFrame && !_sessionResumePoint?.browserAwaitMetadata) platinumControls?.requestState();
     });
   }
-  const blocker = getBlockerSettings();
   const providerPolicy = PROVIDERS[providerKey] || {};
-  // Always isolate cross-origin provider frames. Providers that require an
-  // unsandboxed document only receive the capabilities they need.
-  if (!nativeFireTV) {
+  const direct = providerPolicy.requiresUnsandboxedFrame === true && requiresDirectFrame(providerKey, playerSrc);
+  if (!nativeFireTV && !direct) {
     const crossOrigin = new URL(playerSrc, window.location.href).origin !== window.location.origin;
     const permissions = ['allow-scripts', 'allow-forms'];
     const requiresUnsandboxed = providerPolicy.requiresUnsandboxedFrame === true;

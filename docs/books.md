@@ -40,3 +40,7 @@ Where neither format is public, the details view offers a library search. The En
 Choose **Downloadable** in the format filter to see EPUB catalog entries and public Archive files. EPUB catalog results can appear while Archive metadata checks run. This filter checks listings and file metadata. A provider can still withdraw a file or fail during transfer. Standard Ebooks is searched alongside the other catalogs for unfiltered, title and author searches. When Gutenberg also has the book, the extra EPUB is linked under book details.
 
 For books with a DOI, OpenCloud checks DOAJ and CORE for exact DOI matches. Set CORE_API_KEY for authenticated requests and UNPAYWALL_EMAIL to enable Unpaywall with a service contact address. These server-only settings are optional. HTTPS publisher links open separately and do not count as downloadable books.
+
+Search ranks exact titles and title-plus-author matches first. The same ranking runs after each new page. File availability, catalog coverage and edition counts help order similar matches. The default Gutenberg shelf starts with a selection of complete classics. Archive collection and title filters remove common game scans, manuals, magazines and court filings. Classification depends on catalog metadata.
+
+If a public Archive download fails before streaming starts, OpenCloud tries up to three eligible files of that format from the same record. Where a matching Standard Ebooks edition is present it can also serve as a fallback for Gutenberg.

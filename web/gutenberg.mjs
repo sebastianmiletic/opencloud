@@ -22,7 +22,11 @@ async function readCatalog(fetchImpl) {
     });
   }
   if (!entries.length) throw new Error('Empty Gutenberg catalog');
-  return entries;
+  // The feed starts with historical documents. Lead with complete books when
+  // browsing, using the same order for pagination and filtered searches.
+  const featured = [1342, 84, 1661, 11, 98, 158, 2701, 345, 768, 174, 1260, 120, 74, 1400, 76, 46, 164, 36, 35, 43, 2600, 161, 55, 514];
+  const order = new Map(featured.map((number, rank) => [number, rank]));
+  return entries.sort((a, b) => (order.get(a.gutenberg) ?? featured.length) - (order.get(b.gutenberg) ?? featured.length));
 }
 
 export function createGutenberg(fetchImpl) {
