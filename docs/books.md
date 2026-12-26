@@ -44,3 +44,7 @@ For books with a DOI, OpenCloud checks DOAJ and CORE for exact DOI matches. Set 
 Search ranks exact titles and title-plus-author matches first. The same ranking runs after each new page. File availability, catalog coverage and edition counts help order similar matches. The default Gutenberg shelf starts with a selection of complete classics. Archive collection and title filters remove common game scans, manuals, magazines and court filings. Classification depends on catalog metadata.
 
 If a public Archive download fails before streaming starts, OpenCloud tries up to three eligible files of that format from the same record. Where a matching Standard Ebooks edition is present it can also serve as a fallback for Gutenberg.
+
+Popular searches use Open Library reading logs, edition counts and author matches. On the first page, matching series can include volumes whose own titles omit the series name. OpenCloud checks up to ten missing volume titles together in a second Archive request. The original Percy Jackson series, Tolkien’s trilogy and Sarah J. Maas series have explicit ordering for searches such as PJO, LOTR and ACOTAR. These records alone do not confer download availability. Individual Tolkien volumes may link to the complete trilogy PDF, labelled in the details view.
+
+When an Archive EPUB is larger than 20 MB, the details view looks for a smaller alternative before presenting it. Large files can still take longer to load or exceed the reader’s memory limit.

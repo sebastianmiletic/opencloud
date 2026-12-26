@@ -398,3 +398,50 @@ test('numbered console search does not match longer numbers or unrelated contrib
     assert.deepEqual((await response.json()).books, []);
   }
 });
+
+test('reader counts and series membership survive pagination and favor novels over lookalikes', async () => {
+  const { rankBooks, searchText } = await import('../js/book-works.js');
+  const { markSeries, seriesBooks, sameVolume, trilogyPdf } = await import('../web/series.mjs');
+  const books = [{ title: 'The Chronicles of Narnia', author: 'C. S. Lewis', readers: 900 },
+    { title: 'Prince Caspian', author: 'C. S. Lewis', readers: 800 },
+    { title: 'Narnia Workbook', author: 'Other', readers: 0, id: 'guide' }];
+  markSeries(books, 'Chronicles of Narnia');
+  assert.equal(books[1].related, true);
+  assert.equal(rankBooks(groupBooks(books.reverse()), 'Chronicles of Narnia')[1].title, 'Prince Caspian');
+  const lotr = seriesBooks(searchText('lordmof the rings'), 'all');
+  assert.equal(lotr[0].title, 'The Lord of the Rings');
+  assert.ok(trilogyPdf(lotr[2]));
+  assert.equal(trilogyPdf({ ...lotr[2], author: 'Other' }), undefined);
+  assert.equal(seriesBooks('Sarah J Maas', 'author')[0].title, 'A Court of Thorns and Roses');
+  assert.ok(sameVolume({ title: 'Throne of Glass', author: 'Sarah J. Maas' }, { title: 'Throne of Glass — Sarah J Maas' }));
+  assert.equal(sameVolume(lotr[0], { title: 'Lord of the Rings Game' }), false);
+  assert.equal(sameVolume(lotr[0], { title: 'The Lord of the Rings' }), false);
+  assert.equal(sameVolume(lotr[0], { title: 'The Lord of the Rings', author: 'Tolkien' }), true);
+  const hobbit = rankBooks([{ title: 'Hobbit', author: 'Other', pdfs: ['x'] },
+    { title: 'The Hobbit', author: 'Tolkien', readers: 5000 }], 'hobbit');
+  assert.equal(hobbit[0].author, 'Tolkien');
+});
+
+test('series search checks missing volume titles in one request and keeps only matching editions', async t => {
+  let batches = 0;
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname !== 'archive.org') return new Response(null, { status: 503 });
+    if (url.searchParams.get('rows') === '80') {
+      batches++;
+      assert.match(url.searchParams.get('q'), /lightning thief/);
+      return Response.json({ response: { numFound: 2, docs: [
+        { identifier: 'novel', title: '01 The Lightning Thief', creator: 'Riordan, Rick', format: ['PDF'] },
+        { identifier: 'fan', title: 'The Lightning Thief', creator: 'Fan Writer', format: ['EPUB'] }
+      ] } });
+    }
+    return Response.json({ response: { numFound: 0, docs: [] } });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/books?q=Percy+Jackson&format=download';
+  const data = await (await fetch(url)).json();
+  assert.equal(batches, 1);
+  assert.equal(data.books.length, 1);
+  assert.deepEqual(data.books[0].pdfs, ['novel']);
+  assert.equal(data.books[0].archiveEpub, undefined);
+});

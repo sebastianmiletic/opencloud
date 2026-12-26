@@ -1,6 +1,6 @@
 import { bookRecord, excludedCollections } from './book-filter.mjs';
 import { openAccess } from './open-access.mjs';
-import { titleKey, words as normalizeWords } from '../js/book-works.js';
+import { searchText, titleKey, words as normalizeWords } from '../js/book-works.js';
 import { createSearch, filters as searchFilters, subjectTerms } from './catalogs.mjs';
 import { standardFile } from './book-index.mjs';
 import { createKindle } from './kindle.mjs';
@@ -156,13 +156,13 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
       if (url.pathname === '/api/books') {
         const page = Number(url.searchParams.get('page') ?? 1);
         const options = searchFilters(url.searchParams);
-        const text = (url.searchParams.get('q') || '').trim().replace(/\baramuru\b/gi, 'Aramburu');
+        const text = searchText(url.searchParams.get('q') || '');
         const query = options?.field === 'isbn' ? text.replace(/[- ]/g, '').toUpperCase() : text;
         if (options?.field === 'isbn' && query && !/^(?:\d{9}[0-9X]|\d{13})$/.test(query)) return send(400);
         const upstream = options && catalogUrl(query, page, options);
         if (!upstream || url.searchParams.has('source')) return send(400);
         const titles = query && options.field === 'all' ? catalogUrl(query, page, { ...options, field: 'title' }) : null;
-        return send(200, await search(upstream, query, page, options, controller.signal, titles));
+        return send(200, await search(upstream, query, page, options, controller.signal, titles, catalogUrl('', 1, options)));
       }
       if (!id || !validId.test(id)) return send(404);
       const recipient = sending ? await kindle.authorize(req, signal) : null;
@@ -183,7 +183,7 @@ export function createBooksHandler(fetchImpl = fetch, env = {}) {
       const file = type === 'epub' ? epub : pdf;
       if (!file) return send(404);
       if (sending) return send(await kindle.deliver(recipient.to, id, file));
-      const transfer = AbortSignal.any([controller.signal, AbortSignal.timeout(180000)]);
+      const transfer = AbortSignal.any([controller.signal, AbortSignal.timeout(Number(file.size) > 50000000 ? 600000 : 180000)]);
       let response, selected;
       const candidates = type === 'epub' ? epubs : pdfs;
       for (const candidate of candidates.slice(0, 3)) {

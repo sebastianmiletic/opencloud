@@ -157,7 +157,7 @@ export function initBooks(closeMenu, getClient, getUser) {
     read.disabled = false;
     format.replaceChildren();
     const userKey = 'oc_reader_' + (getUser()?.id || 'local') + '_';
-    const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg || book.standard);
+    const preferredKey = userKey + 'format_' + (book.work || book.id || book.gutenberg || book.standard || book.title + '_' + book.author);
     let preferred = '';
     try { preferred = localStorage.getItem(preferredKey); } catch { /* Storage is optional. */ }
     const positionKey = () => {
@@ -182,7 +182,8 @@ export function initBooks(closeMenu, getClient, getUser) {
       byId('bookReadActions').hidden = kindlePanel.hidden = details.querySelector('.book-actions').hidden = empty;
       extras.hidden = !links.childElementCount;
       if (!empty) {
-        notice.textContent = '';
+        notice.textContent = book.omnibus && path === '/api/books/' + book.omnibus
+          ? 'The PDF contains all three volumes of The Lord of the Rings.' : '';
         updateReadLabel();
       }
     }
@@ -220,7 +221,8 @@ export function initBooks(closeMenu, getClient, getUser) {
       const { size, kindle } = metadata;
       addLink('PDF edition', 'https://archive.org/details/' + path.split('/').pop());
       pdf.href = path + '/pdf';
-      pdf.textContent = 'PDF · ' + (size / 1e6).toFixed(1) + ' MB';
+      const omnibus = book.omnibus && path === '/api/books/' + book.omnibus;
+      pdf.textContent = (omnibus ? 'Trilogy PDF · ' : 'PDF · ') + (size / 1e6).toFixed(1) + ' MB';
       pdf.hidden = amazon.hidden = false;
       updateActions();
       hint.textContent = fallback;
@@ -256,7 +258,16 @@ export function initBooks(closeMenu, getClient, getUser) {
         }
       };
     }
+    function showEpub(candidate, size) {
+      epub.href = candidate + '/epub';
+      epub.textContent = 'EPUB · ' + (size / 1e6).toFixed(1) + ' MB';
+      epub.hidden = amazon.hidden = false;
+      updateActions();
+    }
     async function checkEditions(ids) {
+      // Image-heavy scans can be hundreds of MB. Check for a text edition
+      // before presenting one, without changing an active reader's URL.
+      let large;
       for (const id of ids) {
         if (signal.aborted || checked.has(id)) continue;
         checked.add(id);
@@ -267,11 +278,9 @@ export function initBooks(closeMenu, getClient, getUser) {
           if (!response.ok) throw new Error('Edition unavailable');
           const files = await response.json();
           if (signal.aborted) return;
-          if (files.epubSize && epub.hidden) {
-            epub.href = candidate + '/epub';
-            epub.textContent = 'EPUB · ' + (files.epubSize / 1e6).toFixed(1) + ' MB';
-            epub.hidden = amazon.hidden = false;
-            updateActions();
+          if (files.epubSize && epub.hidden && id !== book.omnibus) {
+            if (files.epubSize <= 20000000) showEpub(candidate, files.epubSize);
+            else if (!large || files.epubSize < large.size) large = { candidate, size: files.epubSize };
           }
           if (files.size && !metadata) {
             path = candidate;
@@ -279,11 +288,13 @@ export function initBooks(closeMenu, getClient, getUser) {
             showPdf();
           }
           if (metadata && !epub.hidden) return;
+          if (metadata && large && checked.size >= 4) break;
         } catch {
           if (signal.aborted) return;
           lookupFailed = true;
         }
       }
+      if (!signal.aborted && epub.hidden && large) showEpub(large.candidate, large.size);
     }
     epub.textContent = 'EPUB';
     try {
@@ -345,7 +356,7 @@ export function initBooks(closeMenu, getClient, getUser) {
       tile.append(cover, title, author);
       if (book.pdfs.length || book.epub || book.archiveEpub || book.standard) {
         const formats = document.createElement('span');
-        formats.textContent = [book.pdfs.length && 'PDF', (book.epub || book.archiveEpub || book.standard) && 'EPUB'].filter(Boolean).join(' · ');
+        formats.textContent = [book.pdfs.length && (book.omnibus ? 'Trilogy PDF' : 'PDF'), (book.epub || book.archiveEpub || book.standard) && 'EPUB'].filter(Boolean).join(' · ');
         tile.append(formats);
       }
       tile.onclick = () => openBook(book, cover);
@@ -371,9 +382,9 @@ export function initBooks(closeMenu, getClient, getUser) {
             if (result.status === 404) continue;
             if (!result.ok) throw new Error('Unavailable');
             const files = await result.json();
-            if (!files.size && !files.epubSize) continue;
+            if (!files.size && (!files.epubSize || id === book.omnibus)) continue;
             book.pdfs = files.size ? [id, ...book.pdfs.filter(other => other !== id)] : [];
-            book.archiveEpub = files.epubSize ? id : undefined;
+            book.archiveEpub = files.epubSize && id !== book.omnibus ? id : undefined;
             book.alternates = [...ids];
             ready.add(book);
             break;

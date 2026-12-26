@@ -1,7 +1,8 @@
+import { markSeries, sameVolume, seriesBooks, trilogyPdf, volumeSearch } from './series.mjs';
 import { bookRecord, excludedCollections } from './book-filter.mjs';
 import { createGutenberg } from './gutenberg.mjs';
 import { setTimeout as delay } from 'node:timers/promises';
-import { groupBooks, rankBooks, titleKey, words } from '../js/book-works.js';
+import { compatible, groupBooks, rankBooks, titleKey, words } from '../js/book-works.js';
 import { indexResults, standardResults } from './book-index.mjs';
 
 const rows = 24;
@@ -50,7 +51,7 @@ function endpoints(archive, query, page, f) {
   const urls = {
     archive,
     library: urlFor('https://openlibrary.org/search.json', {
-      q: parts.join(' AND ') || 'subject:fiction', fields: 'key,title,author_name,cover_i,edition_count,first_publish_year,id_project_gutenberg,editions,editions.title,editions.ia,editions.ebook_access', limit: rows, page
+      q: parts.join(' AND ') || 'subject:fiction', fields: 'key,title,author_name,cover_i,readinglog_count,edition_count,first_publish_year,id_project_gutenberg,editions,editions.title,editions.ia,editions.ebook_access', limit: rows, page
     }),
     index: urlFor('https://rary.z-lib.id/s', { ...(page > 1 && { page }), q: term }),
     apple: urlFor('https://itunes.apple.com/search', { term, media: 'ebook', entity: 'ebook', limit: rows, offset }),
@@ -92,7 +93,8 @@ function parse(source, json, page) {
   if (!Array.isArray(docs) || !Number.isSafeInteger(numFound)) throw new Error('Invalid catalog');
   const books = library
     ? docs.filter(d => /^\/works\/OL\d+W$/.test(d.key) && d.title).map(d => ({
-        ...libraryFiles(d), editions: Number.isSafeInteger(d.edition_count) && d.edition_count > 0 ? d.edition_count : 0, work: d.key, title: d.title, author: d.author_name?.join('; '), year: d.first_publish_year,
+        ...libraryFiles(d), readers: Number.isSafeInteger(d.readinglog_count) && d.readinglog_count > 0 ? d.readinglog_count : 0,
+        editions: Number.isSafeInteger(d.edition_count) && d.edition_count > 0 ? d.edition_count : 0, work: d.key, title: d.title, author: d.author_name?.join('; '), year: d.first_publish_year,
         cover: Number.isSafeInteger(d.cover_i) ? d.cover_i : undefined
       }))
     : docs.filter(d => (!d.mediatype || d.mediatype === 'texts') &&
@@ -112,7 +114,7 @@ function containsTerm(values, word) {
 function matches(book, query, f) {
   if (!bookRecord(book)) return false;
   if (f.year && String(book.year) !== f.year) return false;
-  if (query && f.field === 'all') {
+  if (query && f.field === 'all' && !book.related) {
     const values = words(book.title + ' ' + String(book.author || '').split(/[;&]/)[0]);
     const requested = words(query).filter(word => word.length > 2);
     const hits = requested.filter(word => containsTerm(values, word));
@@ -163,13 +165,18 @@ export function createSearch(fetchImpl) {
     if (format === 'download') return epub || book.pdfs?.length || book.alternates?.length;
     return !format || (format === 'pdf' ? book.pdfs?.length : epub);
   };
-  return async (archive, query, page, f, signal, titles) => {
+  return async (archive, query, page, f, signal, titles, base) => {
     const urls = endpoints(archive, query, page, f);
     const requests = Object.entries(urls).map(([name, url]) => lookup(name, url, page, signal));
     if (titles) requests.push(lookup('archive', titles, page, signal));
     requests.push(gutenberg(query, page, f, matches, AbortSignal.any([signal, AbortSignal.timeout(5500)])));
     const results = await Promise.allSettled(requests);
     const batches = results.filter(item => item.status === 'fulfilled').map(item => item.value);
+    const library = results[Object.keys(urls).indexOf('library')];
+    if (f.field === 'all' && page === 1 && library?.status === 'fulfilled') {
+      markSeries(library.value.books, query);
+    }
+    const series = page === 1 && !f.genre && !f.age && !f.year ? seriesBooks(query, f.field) : [];
     // Some catalogs return the original Spanish title for the English translation.
     const homeland = { title: 'Homeland', author: 'Fernando Aramburu', year: 2019, apple: 1397143176,
       isbn: '9781524747138', tags: ['fiction'], overdrive: [4537879, 4295566] };
@@ -177,14 +184,44 @@ export function createSearch(fetchImpl) {
     if (page === 1 && terms.length && !f.format &&
         (terms.every(word => ['homeland', 'fernando', 'aramburu'].includes(word)) && terms.some(word => word !== 'fernando') ||
           query === homeland.isbn)) batches.unshift({ books: [homeland] });
-    if (!batches.length) throw new Error('All catalogs unavailable');
+    if (!series.length && !batches.length) throw new Error('All catalogs unavailable');
     const ranked = batches.flatMap(batch => batch.books.map((book, rank) => ({ book, rank })))
       .filter(({ book }) => matches(book, query, f)).sort((a, b) => a.rank - b.rank);
-    const books = groupBooks(ranked.map(({ book }) => book)).filter(book => available(book, f.format));
-    rankBooks(books, query, f.field);
+    const records = ranked.map(({ book }) => {
+      if (!book.id) return book;
+      const volume = series.find(v => compatible(v, book) && sameVolume(v, book));
+      return volume ? { ...book, title: volume.title, author: volume.author } : book;
+    });
+    let books = rankBooks(groupBooks([...series, ...records]), query, f.field);
+    let incomplete = false;
+    if (page === 1 && query && base) {
+      const candidates = books.filter(book => book.author && (book.order != null || book.related || book.readers >= 100) &&
+        !available(book, f.format || 'download')).slice(0, 10);
+      const url = volumeSearch(base, candidates);
+      if (url) {
+        try {
+          const editions = await lookup('archive', url, 1, signal);
+          const files = [];
+          for (const edition of editions.books) {
+            if (!bookRecord(edition)) continue;
+            const match = candidates.find(book => sameVolume(book, edition) && compatible(book, edition));
+            if (match) files.push({ ...edition, title: match.title, author: match.author });
+          }
+          books = rankBooks(groupBooks([...books, ...files]), query, f.field);
+        } catch { incomplete = true; }
+      }
+    }
+    for (const book of books) {
+      const omnibus = trilogyPdf(book);
+      if (omnibus && !book.pdfs.length && f.format !== 'epub') {
+        book.omnibus = omnibus;
+        book.pdfs.push(omnibus);
+      }
+    }
+    books = books.filter(book => available(book, f.format));
     const next = batches.some(b => b.next && b.books.some(book =>
       (available(book, f.format)) && matches(book, query, f)));
     for (const book of books) delete book.tags;
-    return { books, next, partial: results.some(item => item.status === 'rejected') };
+    return { books, next, partial: incomplete || results.some(item => item.status === 'rejected') };
   };
 }
