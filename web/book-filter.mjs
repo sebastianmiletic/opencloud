@@ -12,7 +12,7 @@ export function bookRecord(record) {
   const name = title.replace(/[_-]+/g, ' ');
   if (/\b(?:ps[1-5]|psp|playstation\s*[1-5]|xbox\s*(?:360|one|series)|nintendo (?:ds|wii|gamecube)|sega dreamcast)\b/i.test(name) &&
       !/\b(?:history of|making of|biography|novel)\b/i.test(name)) return false;
-  if (/\b(?:game (?:manuals?|covers?|guides?|roms?)|strategy guides?|instruction manuals?|box art|disc images?|rom sets?|sheet music collection)\b|\.(?:iso|rom|chd|exe|torrent)$/i.test(name)) return false;
+  if (/\b(?:games? (?:archive|auxiliary|manuals?|covers?|guides?|roms?)|strategy guides?|instruction manuals?|box art|disc images?|rom sets?|sheet music collection)\b|\.(?:iso|rom|chd|exe|torrent)$/i.test(name)) return false;
   if (!record.id) return true;
   if (/^(?:gov\.uscourts\.|cia-readingroom-|phonebook|manuals?[_-]|ps[1-5][_-]|ps2game|mame[_-]|nointro[_-]|redump[_-])/i.test(record.id)) return false;
   if (/\b(?:magazine (?:volume|issue)|user manual|service manual|dvd cover|gameplay|walkthrough|firmware update)\b/i.test(name)) return false;

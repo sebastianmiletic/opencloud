@@ -380,3 +380,20 @@ test('a failed public file falls back to another file of the same format and ski
   assert.equal(response.headers.get('content-length'), '7');
   assert.equal(await response.text(), '%PDF-ab');
 });
+
+test('numbered console search does not match longer numbers or unrelated contributors', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname !== 'archive.org') return new Response(null, { status: 503 });
+    return Response.json({ response: { numFound: 3, docs: [
+      { identifier: 'solar', title: 'PS20 Solar Power Tower' },
+      { identifier: 'game', title: 'Final Fantasy X (PS2)' },
+      { identifier: 'travel', title: 'Travels', creator: ['Other Writer', 'Harry Brown', 'Jane Potter'] }
+    ] } });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  for (const q of ['PS2', 'Harry+Potter']) {
+    const response = await fetch('http://127.0.0.1:' + server.address().port + '/api/books?q=' + q);
+    assert.deepEqual((await response.json()).books, []);
+  }
+});

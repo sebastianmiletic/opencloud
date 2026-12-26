@@ -105,21 +105,25 @@ function parse(source, json, page) {
   return { books, next: page * rows < numFound };
 }
 
+function containsTerm(values, word) {
+  return /\d/.test(word) ? values.includes(word) : values.some(value => value.startsWith(word));
+}
+
 function matches(book, query, f) {
   if (!bookRecord(book)) return false;
   if (f.year && String(book.year) !== f.year) return false;
-  if (query && f.field === 'all' && !book.gutenberg) {
-    const values = words(book.title + ' ' + (book.author || ''));
+  if (query && f.field === 'all') {
+    const values = words(book.title + ' ' + String(book.author || '').split(/[;&]/)[0]);
     const requested = words(query).filter(word => word.length > 2);
-    const hits = requested.filter(word => values.some(v => v.startsWith(word)));
+    const hits = requested.filter(word => containsTerm(values, word));
     if (requested.length && !hits.length) return false;
-    if ((book.doi || book.apple) && hits.length !== requested.length) return false;
+    if ((book.doi || book.apple || book.gutenberg) && hits.length !== requested.length) return false;
   }
   if (query && f.field === 'isbn' && !book.work && !book.id &&
       book.isbn?.replace(/[- ]/g, '') !== query.replace(/[- ]/g, '')) return false;
   if (query && (f.field === 'title' || f.field === 'author')) {
     const values = words(book[f.field]);
-    if (!words(query).every(word => values.some(v => v.startsWith(word)))) return false;
+    if (!words(query).every(word => containsTerm(values, word))) return false;
   }
   if (!book.work && !book.id) {
     const tags = (book.tags || []).join(' ').toLowerCase();

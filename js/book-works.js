@@ -74,7 +74,7 @@ export function rankBooks(books, query, field = 'all') {
   const scores = new Map();
   for (const book of books) {
     const title = titleKey(book.title);
-    const author = words(book.author);
+    const author = words(String(book.author || '').split(/[;&]/)[0]);
     const tokens = title.split(' ');
     const hasTitle = tokens.every(word => requested.includes(word));
     const hasAuthor = requested.some(word => author.includes(word) && !tokens.includes(word));
