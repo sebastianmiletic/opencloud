@@ -456,3 +456,45 @@ test('future Standard Ebooks listings never displace an available Archive EPUB',
   assert.equal(book.standard, undefined);
   assert.equal(book.archiveEpub, 'available');
 });
+
+test('catalog metadata drives a single card while Archive scan names stay out of the shelf', async t => {
+  const server = createWebServer({ fetchImpl: async url => {
+    if (url.hostname === 'openlibrary.org') return Response.json({ numFound: 4, docs: [
+      { key: '/works/OL7W', title: 'Emma', author_name: ['Jane Austen'], first_publish_year: 1815, edition_count: 300,
+        editions: { docs: [{ title: 'Emma', cover_i: 901, isbn: ['9780141439587'] }] } },
+      ...[1, 2, 3].map(n => ({ key: '/works/OL' + n + 'W', title: 'Emma ' + n, author_name: ['Other Author'] }))
+    ] });
+    if (url.hostname === 'archive.org') return Response.json({ response: { numFound: 2, docs: [
+      { title: 'Emma by Jane Austen', identifier: 'scan', creator: 'Austen, Jane', format: ['PDF', 'EPUB'] },
+      { title: 'Emma_scan_edition_02', identifier: 'raw', format: ['PDF'] }
+    ] } });
+    return new Response(null, { status: 503 });
+  } });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/books?q=Emma';
+  const { books } = await (await fetch(url)).json();
+  assert.equal(books.length, 4);
+  const book = books[0];
+  assert.deepEqual([book.title, book.author, book.cover, book.year, book.editions, book.isbn],
+    ['Emma', 'Jane Austen', 901, 1815, 300, '9780141439587']);
+  assert.deepEqual(book.pdfs, ['scan']);
+  assert.equal(book.archiveEpub, 'scan');
+  const downloads = await (await fetch(url + '&format=download')).json();
+  assert.ok(downloads.books.some(entry => entry.id === 'raw'));
+});
+
+test('series-level catalog records can supply a specific volume cover', async t => {
+  const server = createWebServer({ fetchImpl: async url => url.hostname === 'openlibrary.org'
+    ? Response.json({ numFound: 1, docs: [{ key: '/works/OL492646W', title: 'Percy Jackson',
+      author_name: ['Rick Riordan'], cover_i: 12, editions: { docs: [
+        { title: 'Percy Jackson and the Sea of Monsters', cover_i: 42 }
+      ] } }] })
+    : new Response(null, { status: 503 }) });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const { books } = await (await fetch('http://127.0.0.1:' + server.address().port + '/api/books?q=Percy+Jackson')).json();
+  assert.equal(books[1].title, 'The Sea of Monsters');
+  assert.equal(books[1].cover, 42);
+  assert.equal(books[1].work, '/works/OL492646W');
+});

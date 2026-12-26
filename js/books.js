@@ -1,4 +1,4 @@
-import { groupBooks, rankBooks } from './book-works.js';
+import { authorLabel, groupBooks, rankBooks } from './book-works.js';
 
 async function request(url, signal) {
   const response = await fetch(url, { signal });
@@ -102,7 +102,11 @@ export function initBooks(closeMenu, getClient, getUser) {
     const { signal } = selection;
     let path;
     byId('bookTitle').textContent = book.title;
-    byId('bookAuthor').textContent = [book.author, book.year].filter(Boolean).join(' · ');
+    byId('bookAuthor').textContent = authorLabel(book.author);
+    byId('bookFacts').textContent = [
+      book.year && (book.work ? 'First published ' : '') + book.year,
+      book.editions > 1 && book.editions.toLocaleString() + ' editions'
+    ].filter(Boolean).join(' · ');
     function showCover() {
       const src = image.complete && image.naturalWidth ? image.src : placeholder;
       byId('bookCover').src = src;
@@ -334,17 +338,23 @@ export function initBooks(closeMenu, getClient, getUser) {
       const tile = document.createElement('button');
       const cover = new Image();
       cover.alt = '';
-      cover.loading = 'lazy';
+      cover.loading = grid.childElementCount < 6 ? 'eager' : 'lazy';
+      cover.decoding = 'async';
+      cover.referrerPolicy = 'no-referrer';
       const candidates = [
-        book.cover && 'https://covers.openlibrary.org/b/id/' + book.cover + '-M.jpg?default=false',
-        book.gutenberg && 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg',
+        book.cover && 'https://covers.openlibrary.org/b/id/' + book.cover + '-L.jpg?default=false',
         book.art,
-        book.id && 'https://archive.org/services/img/' + book.id,
-        book.isbn && 'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-M.jpg?default=false'
+        book.isbn && /^(?:\d{9}[\dX]|\d{13})$/.test(book.isbn) &&
+          'https://covers.openlibrary.org/b/isbn/' + book.isbn + '-L.jpg?default=false',
+        book.gutenberg && 'https://www.gutenberg.org/cache/epub/' + book.gutenberg + '/pg' + book.gutenberg + '.cover.medium.jpg',
+        book.id && 'https://archive.org/services/img/' + book.id
       ].filter(Boolean);
       const tryCover = () => {
         const url = candidates.shift();
-        if (!url) cover.onerror = null;
+        if (!url) {
+          cover.onerror = null;
+          cover.classList.add('missing-cover');
+        }
         cover.src = url || placeholder;
       };
       cover.onerror = tryCover;
@@ -352,13 +362,9 @@ export function initBooks(closeMenu, getClient, getUser) {
       const title = document.createElement('strong');
       title.textContent = book.title;
       const author = document.createElement('small');
-      author.textContent = [book.author, book.year].filter(Boolean).join(' · ');
+      author.textContent = authorLabel(book.author) || 'Unknown author';
+      tile.title = book.title + ' — ' + author.textContent;
       tile.append(cover, title, author);
-      if (book.pdfs.length || book.epub || book.archiveEpub || book.standard) {
-        const formats = document.createElement('span');
-        formats.textContent = [book.pdfs.length && (book.omnibus ? 'Trilogy PDF' : 'PDF'), (book.epub || book.archiveEpub || book.standard) && 'EPUB'].filter(Boolean).join(' · ');
-        tile.append(formats);
-      }
       tile.onclick = () => openBook(book, cover);
       grid.append(tile);
     }

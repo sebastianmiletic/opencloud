@@ -51,7 +51,10 @@ function endpoints(archive, query, page, f) {
   const urls = {
     archive,
     library: urlFor('https://openlibrary.org/search.json', {
-      q: parts.join(' AND ') || 'subject:fiction', fields: 'key,title,author_name,cover_i,readinglog_count,edition_count,first_publish_year,id_project_gutenberg,editions,editions.title,editions.ia,editions.ebook_access', limit: rows, page
+      q: parts.join(' AND ') || 'subject:fiction', lang: 'en', ...(!cleaned && { sort: 'readinglog' }),
+      fields: ['key', 'title', 'author_name', 'cover_i', 'readinglog_count', 'edition_count', 'first_publish_year',
+        'id_project_gutenberg', 'editions', 'editions.title', 'editions.ia', 'editions.ebook_access',
+        'editions.cover_i', 'editions.isbn'].join(','), limit: rows, page
     }),
     index: urlFor('https://rary.z-lib.id/s', { ...(page > 1 && { page }), q: term }),
     apple: urlFor('https://itunes.apple.com/search', { term, media: 'ebook', entity: 'ebook', limit: rows, offset }),
@@ -67,17 +70,46 @@ function endpoints(archive, query, page, f) {
 
 function libraryFiles(doc) {
   const edition = doc.editions?.docs?.[0];
-  const alternates = edition?.ebook_access === 'public' && edition.title && titleKey(edition.title) === titleKey(doc.title)
+  const sameTitle = typeof edition?.title === 'string' && titleKey(edition.title) === titleKey(doc.title);
+  const isbn = sameTitle && Array.isArray(edition.isbn) ? edition.isbn.find(id => /^97[89]\d{10}$/.test(id)) : undefined;
+  const cover = [doc.cover_i, sameTitle && edition.cover_i].find(id => Number.isSafeInteger(id) && id > 0);
+  const alternates = edition?.ebook_access === 'public' && sameTitle
     ? [edition.ia].flat().filter(id => typeof id === 'string' && /^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,149}$/.test(id)).slice(0, 3) : [];
   const number = [doc.id_project_gutenberg].flat().find(id => /^[1-9]\d{0,6}$/.test(id));
-  return { alternates, ...(number && { gutenberg: Number(number), epub: Number(number) }) };
+  return { alternates, isbn, cover, ...(number && { gutenberg: Number(number), epub: Number(number) }) };
+}
+
+function libraryRecord(doc) {
+  const edition = doc.editions?.docs?.[0];
+  const author = doc.author_name?.join('; ');
+  let title = doc.title;
+  let cover = doc.cover_i;
+  // A series-level work can be catalogued under the series name alone.
+  // Only replace it when both a known volume title and the author agree.
+  if (author && typeof edition?.title === 'string') {
+    const volumes = seriesBooks(doc.title, 'all');
+    const name = titleKey(edition.title);
+    const prefix = titleKey(doc.title) + ' and ';
+    const volume = volumes.find(book => compatible(book, { author }) &&
+      (name === titleKey(book.title) || name === prefix + titleKey(book.title)));
+    if (volume && volumes.length > 1 && !volumes.some(b => titleKey(b.title) === titleKey(doc.title))) {
+      title = volume.title;
+      cover = edition.cover_i || cover;
+    }
+  }
+  return {
+    ...libraryFiles({ ...doc, cover_i: cover }),
+    readers: Number.isSafeInteger(doc.readinglog_count) && doc.readinglog_count > 0 ? doc.readinglog_count : 0,
+    editions: Number.isSafeInteger(doc.edition_count) && doc.edition_count > 0 ? doc.edition_count : 0,
+    work: doc.key, title, author, year: doc.first_publish_year
+  };
 }
 
 function parse(source, json, page) {
   if (source === 'apple') {
     const books = json.results.filter(b => b.trackName && Number.isSafeInteger(b.trackId)).map(b => ({
       apple: b.trackId, title: b.trackName, author: b.artistName, year: b.releaseDate?.slice(0, 4), tags: b.genres,
-      art: /^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(b.artworkUrl100) ? b.artworkUrl100 : undefined
+      art: /^https:\/\/is\d+-ssl\.mzstatic\.com\//.test(b.artworkUrl100) ? b.artworkUrl100.replace('/100x100bb.', '/400x400bb.') : undefined
     }));
     return { books, next: json.resultCount === rows && page < 8 };
   }
@@ -92,11 +124,7 @@ function parse(source, json, page) {
   const { docs, numFound } = library ? json : json.response;
   if (!Array.isArray(docs) || !Number.isSafeInteger(numFound)) throw new Error('Invalid catalog');
   const books = library
-    ? docs.filter(d => /^\/works\/OL\d+W$/.test(d.key) && d.title).map(d => ({
-        ...libraryFiles(d), readers: Number.isSafeInteger(d.readinglog_count) && d.readinglog_count > 0 ? d.readinglog_count : 0,
-        editions: Number.isSafeInteger(d.edition_count) && d.edition_count > 0 ? d.edition_count : 0, work: d.key, title: d.title, author: d.author_name?.join('; '), year: d.first_publish_year,
-        cover: Number.isSafeInteger(d.cover_i) ? d.cover_i : undefined
-      }))
+    ? docs.filter(d => /^\/works\/OL\d+W$/.test(d.key) && typeof d.title === 'string' && d.title).map(libraryRecord)
     : docs.filter(d => (!d.mediatype || d.mediatype === 'texts') &&
         ![d.collection].flat().some(name => excludedCollections.includes(name)) &&
         d.identifier && /^[\w][\w.-]{0,149}$/.test(d.identifier) && d.title).map(d => ({
@@ -174,7 +202,9 @@ export function createSearch(fetchImpl) {
     const batches = results.filter(item => item.status === 'fulfilled').map(item => item.value);
     const library = results[Object.keys(urls).indexOf('library')];
     if (f.field === 'all' && page === 1 && library?.status === 'fulfilled') {
-      markSeries(library.value.books, query);
+      const books = library.value.books.map(book => ({ ...book }));
+      markSeries(books, query);
+      batches[batches.indexOf(library.value)] = { ...library.value, books };
     }
     const series = page === 1 && !f.genre && !f.age && !f.year ? seriesBooks(query, f.field) : [];
     // Some catalogs return the original Spanish title for the English translation.
@@ -186,12 +216,19 @@ export function createSearch(fetchImpl) {
           query === homeland.isbn)) batches.unshift({ books: [homeland] });
     if (!series.length && !batches.length) throw new Error('All catalogs unavailable');
     const ranked = batches.flatMap(batch => batch.books.map((book, rank) => ({ book, rank })))
-      .filter(({ book }) => matches(book, query, f)).sort((a, b) => a.rank - b.rank);
+      .filter(({ book }) => matches(book, query, f) || (book.work && book.author &&
+        series.some(volume => titleKey(volume.title) === titleKey(book.title) && compatible(volume, book))))
+      .sort((a, b) => a.rank - b.rank);
+    // Start with work records. Attach files to those records before allowing
+    // independent scans to compete with catalog titles.
+    const metadata = ranked.map(row => row.book).filter(b => b.work || b.apple || b.standard || b.gutenberg);
+    const anchors = [...series, ...metadata.filter(b => b.author)];
     const records = ranked.map(({ book }) => {
       if (!book.id) return book;
-      const volume = series.find(v => compatible(v, book) && sameVolume(v, book));
+      const volume = anchors.find(v => compatible(v, book) && sameVolume(v, book));
       return volume ? { ...book, title: volume.title, author: volume.author } : book;
     });
+    records.sort((a, b) => Number(Boolean(b.work)) - Number(Boolean(a.work)));
     let books = rankBooks(groupBooks([...series, ...records]), query, f.field);
     let incomplete = false;
     if (page === 1 && query && base) {
@@ -219,6 +256,12 @@ export function createSearch(fetchImpl) {
       }
     }
     books = books.filter(book => available(book, f.format));
+    // Keep unlinked downloads discoverable via format filters and for sparse searches.
+    if (!f.format) {
+      const catalog = books.filter(book => book.order != null || book.overdrive || book.work ||
+        (book.author && (book.apple || book.standard || book.gutenberg || book.doi && book.isbn)));
+      if (catalog.length >= 4) books = catalog;
+    }
     const next = batches.some(b => b.next && b.books.some(book =>
       (available(book, f.format)) && matches(book, query, f)));
     for (const book of books) delete book.tags;

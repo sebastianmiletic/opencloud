@@ -48,3 +48,9 @@ If a public Archive download fails before streaming starts, OpenCloud tries up t
 Popular searches use Open Library reading logs, edition counts and author matches. On the first page, matching series can include volumes whose own titles omit the series name. OpenCloud checks up to ten missing volume titles together in a second Archive request. The original Percy Jackson series, Tolkien’s trilogy and Sarah J. Maas series have explicit ordering for searches such as PJO, LOTR and ACOTAR. These records alone do not confer download availability. Individual Tolkien volumes may link to the complete trilogy PDF, labelled in the details view.
 
 When an Archive EPUB is larger than 20 MB, the details view looks for a smaller alternative before presenting it. Large files can still take longer to load or exceed the reader’s memory limit.
+
+## Catalog and covers
+
+The shelf uses Open Library work metadata and the Covers API, with Apple Books and other ebook catalogs filling gaps. Browse starts with popular fiction. A work can have multiple editions, and the first publication year and edition count describe the work. A particular downloaded edition may have a different cover or publication year. Catalog title, author and edition identifiers connect the display record to available files.
+
+When four or more catalog entries match, the default shelf omits unlinked scan listings. Format filters such as Downloadable still include those listings. Searches with sparse catalog coverage retain additional results. Select a book to see available file formats, sizes and borrowing options.

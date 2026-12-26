@@ -15,6 +15,12 @@ export function searchText(query) {
   return Object.hasOwn(aliases, text.toLowerCase()) ? aliases[text.toLowerCase()] : text;
 }
 
+export function authorLabel(value) {
+  if (!value) return '';
+  return String(value).split(';').map(name => name.trim().replace(/,?\s+\d{4}\s*[-–]\s*\d{0,4}$/, '')
+    .replace(/^([^,]+),\s*([^,]+)$/, '$2 $1')).filter(Boolean).slice(0, 3).join(', ');
+}
+
 function authorKey(author) {
   const primary = String(author || '').split(/\s*(?:;|&|,?\s*\d{4})/)[0];
   return words(primary).filter(word => word.length > 1 || /[^a-z]/.test(word));
@@ -60,7 +66,13 @@ export function groupBooks(records) {
     for (const id of [record.archiveEpub, ...(record.alternates || [])]) {
       if (id && !existing.alternates.includes(id)) existing.alternates.push(id);
     }
-    if (!existing.work && (record.work || (record.apple && !existing.apple))) {
+    if ((!existing.work && (record.work || (record.apple && !existing.apple))) ||
+        (record.work && existing.work && (record.readers || 0) > (existing.readers || 0))) {
+      if (record.work) {
+        existing.work = record.work;
+        existing.cover = record.cover || existing.cover;
+        existing.editions = record.editions || existing.editions;
+      }
       existing.title = record.title;
       existing.author = record.author || existing.author;
       existing.year = record.year || existing.year;
@@ -108,7 +120,9 @@ export function rankBooks(books, query, field = 'all') {
     const corroboration = [book.work, book.apple, book.gutenberg, book.standard, book.id, book.listing, book.doi].filter(Boolean).length;
     const popularity = Math.min(60, Math.log2(1 + (book.readers || 0)) * 4) +
       Math.min(30, Math.log2(1 + (book.editions || 0)) * 4);
-    scores.set(book, relevance * 100 + formats * 10 + corroboration * 3 + popularity + Number(Boolean(book.author)));
+    const catalog = (book.work ? 12 : 0) + (book.cover || book.art ? 6 : 0);
+    const quality = catalog + formats * 3 + corroboration * 2 + popularity + Number(Boolean(book.author));
+    scores.set(book, relevance * 150 + quality);
   }
   return books.sort((a, b) => scores.get(b) - scores.get(a));
 }
