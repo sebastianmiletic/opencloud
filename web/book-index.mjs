@@ -28,6 +28,8 @@ export const standardSlug = /^[a-z0-9-]+(?:\/[a-z0-9-]+){1,4}$/;
 export function standardResults(html) {
   const books = [];
   for (const row of html.split('<li typeof="schema:Book" about="/ebooks/').slice(1, 31)) {
+    // Forthcoming books can have a complete catalog page but no EPUB.
+    if (/\b(?:not-pd|forthcoming|unreleased)\b/.test(row.split('>', 1)[0])) continue;
     const standard = row.split('"', 1)[0];
     const record = row.split('</li>', 1)[0];
     if (standard.length > 300 || !standardSlug.test(standard)) continue;

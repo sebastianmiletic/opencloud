@@ -445,3 +445,14 @@ test('series search checks missing volume titles in one request and keeps only m
   assert.deepEqual(data.books[0].pdfs, ['novel']);
   assert.equal(data.books[0].archiveEpub, undefined);
 });
+
+test('future Standard Ebooks listings never displace an available Archive EPUB', async () => {
+  const { standardResults } = await import('../web/book-index.mjs');
+  const future = '<li typeof="schema:Book" about="/ebooks/j-r-r-tolkien/the-hobbit" class="ribbon not-pd">' +
+    '<span property="schema:name">The Hobbit</span><span property="schema:name">J. R. R. Tolkien</span></li>';
+  assert.deepEqual(standardResults('<title>Browse Standard Ebooks</title>' + future).books, []);
+  const [book] = groupBooks([{ title: 'The Hobbit', archiveEpub: 'available' }, ...standardResults(
+    '<title>Browse Standard Ebooks</title>' + future).books]);
+  assert.equal(book.standard, undefined);
+  assert.equal(book.archiveEpub, 'available');
+});

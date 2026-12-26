@@ -99,7 +99,10 @@ export function rankBooks(books, query, field = 'all') {
       else if (complete) relevance = 55;
       else relevance = 40 * requested.filter(word => tokens.includes(word) || author.includes(word)).length / Math.max(1, requested.length);
     }
-    if (book.related && field === 'all') relevance = Math.max(relevance, 89);
+    if (book.related && field === 'all') {
+      // Give the series author priority over unrelated books with the same name.
+      relevance = relevance === 100 ? 105 : book.readers >= 100 ? 101 : Math.max(relevance, 89);
+    }
     if (book.order != null) relevance = 140 - book.order;
     const formats = Number(Boolean(book.pdfs?.length)) + Number(Boolean(book.epub || book.archiveEpub || book.standard));
     const corroboration = [book.work, book.apple, book.gutenberg, book.standard, book.id, book.listing, book.doi].filter(Boolean).length;
