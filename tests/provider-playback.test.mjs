@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { cuesAt } from '../js/episode-cues.js';
 import { fireRemoteAction } from '../js/fire-tv.js';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
@@ -177,6 +178,7 @@ function playerHarness(storage, state = movie, key = 'platinum', nativeFireTV = 
   const context = {
     console, ...adapters, ...playback, URL, Date, Number, String, Object, Math, performance,
     nativeFireTV, fireRemoteAction, nativeToggleRequestedAt: null,
+    skipIntro: { hidden: true }, activeMarkers: null, cuesAt, episodeMarkers: async () => null,
     platinumControls: undefined, playerChrome: undefined,
     playerState: { ...state, tmdbData: { title: 'Series', 1: 10 } },
     playerFrame: frame, playerFrameStatus: null, playerOverlay: { dataset: {}, classList: { contains: x => classes.has(x),
@@ -992,3 +994,25 @@ test('only the current Platinum frame can report which server it used', () => {
   assert.equal(message('platinum', event, tv, { origin: 'https://invalid.test' }), null);
   assert.equal(message('platinum', { ...event, sourceId: 'unknown?server' }), null);
 });
+
+for (const key of ['platinum', 'arsenal', 'vsembed']) {
+  test(key + ' exposes intro and credits only in their windows without autoplay on a seek', async () => {
+    const storage = await storageHarness(localHarness(), 'markers');
+    const h = playerHarness(storage, tv, key);
+    h.context.activeMarkers = { intro: { start: 21, end: 50 }, credits: 1650 };
+    const move = seconds => h.context.updateNextEpisodePrompt({
+      eventName: 'seeked', sample: { seconds, durationSeconds: 1800 }
+    });
+    move(20);
+    assert.equal(h.context.skipIntro.hidden, true);
+    move(21);
+    assert.equal(h.context.skipIntro.hidden, false);
+    move(50);
+    assert.equal(h.context.skipIntro.hidden, true);
+    move(1650);
+    assert.equal(h.context._nextEpisodeTarget.episode, 3);
+    assert.equal(h.callbacks.length, 0);
+    move(1649);
+    assert.equal(h.context._nextEpisodeTarget, null);
+  });
+}

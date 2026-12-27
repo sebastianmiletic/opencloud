@@ -1,3 +1,4 @@
+import { cuesAt, episodeMarkers } from './episode-cues.js';
 import { titanDubUrl, dubSources } from './titan-dub.js';
 /** Player Overlay & Episode Picker */
 import { fireTV, fireRemoteAction, nativeFireTV } from './fire-tv.js';
@@ -14,7 +15,7 @@ import { measuredWatchSeconds } from './watch-stats.js';
 import { getWatchProgress, saveWatchProgress, syncWatchProgressCheckpoint, addToUserHistory } from './storage.js';
 import { invokeDesktop, isElectron, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
-import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, recordEpisodeHandoff, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
+import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, playbackCompletionCue, recordEpisodeHandoff, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
 import { getNextProviderCandidate, isCurrentFrameGeneration, requiresDirectFrame } from './player-frame-lifecycle.js';
 import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent, plasmaCommand, preferredPlatinumServer, PLATINUM_SERVERS } from './provider-playback.js';
 import { initPlatinumControls } from './platinum-controls.js';
@@ -59,6 +60,8 @@ const epPopoverList = document.getElementById('epPopoverList');
 const epPopoverTitle = document.getElementById('epPopoverTitle');
 const epPopoverBack = document.getElementById('epPopoverBack');
 const epPopoverClose = document.getElementById('epPopoverClose');
+const skipIntro = document.getElementById('playerSkipIntro');
+let activeMarkers = null;
 const epPopoverTabs = document.getElementById('epPopoverTabs');
 
 /* Elapsed-time tracking */
@@ -234,14 +237,6 @@ function isProviderMenuOpen() {
   return Boolean(playerProviderMenu && !playerProviderMenu.classList.contains('hidden'));
 }
 
-function providerMeta(provider) {
-  const key = Object.keys(PROVIDERS).find(key => PROVIDERS[key] === provider);
-  return [provider.quality, provider.speed, provider.subtitles ? 'Subtitles' : null,
-    !isTauri() ? (BROWSER_PLAYBACK[key] ? 'Web progress API' : 'No web progress API') : null]
-    .filter(Boolean)
-    .join(' · ');
-}
-
 function renderProviderMenu() {
   if (!playerProviderMenu) return;
   playerProviderMenu.replaceChildren();
@@ -249,7 +244,7 @@ function renderProviderMenu() {
   const heading = document.createElement('div');
   heading.className = 'player-provider-menu-heading';
   const headingText = document.createElement('span');
-  headingText.textContent = 'Playback source';
+  headingText.textContent = 'Choose player';
   const headingHint = document.createElement('small');
   headingHint.textContent = playerState.englishDub ? 'Choose a dub source' : 'Your position is saved';
   heading.append(headingText, headingHint);
@@ -266,7 +261,7 @@ function renderProviderMenu() {
     option.setAttribute('role', 'menuitemradio');
     option.setAttribute('aria-checked', String(selected));
     const subtitle = playerState.englishDub && titanDubUrl(playerState, key)
-      ? 'English dub' : providerMeta(provider) || 'Playback source';
+      ? 'English dub' : selected ? 'Playing now' : 'Switch player';
     option.setAttribute('aria-label', `${provider.name}${selected ? ', current provider' : ''}. ${subtitle}`);
 
     const check = document.createElement('span');
@@ -285,7 +280,7 @@ function renderProviderMenu() {
     copy.append(name, meta);
     option.append(check, copy);
 
-    const providerLabels = [provider.rank, ...(provider.tags || [])].filter(Boolean);
+    const providerLabels = key === getSettings().provider ? ['Default'] : [];
     if (providerLabels.length) {
       const rank = document.createElement('span');
       rank.className = 'player-provider-option-rank';
@@ -300,8 +295,13 @@ function renderProviderMenu() {
   if (_currentProviderKey === 'platinum') {
     const servers = document.createElement('div');
     servers.className = 'player-provider-menu-heading';
-    servers.textContent = 'Platinum servers · Try different audio';
+    servers.textContent = 'Platinum audio servers';
     playerProviderMenu.appendChild(servers);
+    const grid = document.createElement('div');
+    grid.className = 'player-server-grid';
+    grid.setAttribute('role', 'group');
+    grid.setAttribute('aria-label', servers.textContent);
+    playerProviderMenu.appendChild(grid);
     const preferred = playerFrame.dataset.server || preferredPlatinumServer(playerState);
     for (const server of PLATINUM_SERVERS) {
       const option = document.createElement('button');
@@ -312,12 +312,12 @@ function renderProviderMenu() {
       option.setAttribute('role', 'menuitemradio');
       option.setAttribute('aria-checked', String(preferred === server));
       const icon = document.createElement('i');
-      icon.className = preferred === server ? 'fas fa-check' : 'fas fa-server';
+      icon.className = preferred === server ? 'fas fa-check' : 'server-dot';
       icon.setAttribute('aria-hidden', 'true');
       const name = document.createElement('span');
       name.textContent = server[0].toUpperCase() + server.slice(1);
       option.append(icon, name);
-      playerProviderMenu.appendChild(option);
+      grid.appendChild(option);
     }
   }
 }
@@ -356,14 +356,15 @@ function handleProviderMenuKeydown(event) {
     closeProviderMenu(true);
     return;
   }
-  if (!['ArrowDown', 'ArrowUp', 'Home', 'End'].includes(event.key)) return;
+  if (!['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
   const options = [...playerProviderMenu.querySelectorAll('.player-provider-option')];
   if (!options.length) return;
   event.preventDefault();
+  event.stopPropagation();
   const currentIndex = Math.max(0, options.indexOf(event.target.closest('.player-provider-option')));
   let nextIndex = currentIndex;
-  if (event.key === 'ArrowDown') nextIndex = (currentIndex + 1) % options.length;
-  if (event.key === 'ArrowUp') nextIndex = (currentIndex - 1 + options.length) % options.length;
+  if (['ArrowDown', 'ArrowRight'].includes(event.key)) nextIndex = (currentIndex + 1) % options.length;
+  if (['ArrowUp', 'ArrowLeft'].includes(event.key)) nextIndex = (currentIndex - 1 + options.length) % options.length;
   if (event.key === 'Home') nextIndex = 0;
   if (event.key === 'End') nextIndex = options.length - 1;
   options[nextIndex].focus();
@@ -395,6 +396,7 @@ async function switchPlayerProvider(providerKey, server) {
     _providerCandidates = getProviderCandidates(playerState.type);
   }
   if (server) setPlayerState({ ...playerState, platinumServer: server });
+  recordCurrentSession();
   _currentProviderKey = providerKey;
   _providerProbeFailures = 0;
   const resumeSeconds = getCurrentResumePoint().seconds;
@@ -429,6 +431,20 @@ function clearNextEpisodePrompt() {
   _nextEpisodeTarget = null;
   _nextEpisodePhase = null;
   playerUpNext?.classList.add('hidden');
+}
+
+function refreshEpisodeMarkers() {
+  activeMarkers = null;
+  skipIntro.hidden = true;
+  const context = currentPlaybackContext();
+  const key = playbackContextKey();
+  const generation = _playerFrameSessionToken;
+  if (context?.type !== 'tv' || !BROWSER_PLAYBACK[_currentProviderKey]) return;
+  void episodeMarkers(context, BASE_URL === '/api/tmdb').then(markers => {
+    if (!markers || key !== playbackContextKey() || generation !== _playerFrameSessionToken) return;
+    activeMarkers = markers;
+    if (_lastPlaybackCheckpoint?.contextKey === key) updateNextEpisodePrompt(_lastPlaybackCheckpoint.detail);
+  });
 }
 
 function resetPlaybackMonitoring() {
@@ -897,6 +913,11 @@ function handleBrowserProviderMessage(event) {
   if (parsed?.kind === 'server') {
     // The preferred server may be down. Show the one CineSrc actually used.
     playerFrame.dataset.server = parsed.id;
+    playerProviderMenu?.querySelectorAll('[data-server]').forEach(button => {
+      const selected = button.dataset.server === parsed.id;
+      button.setAttribute('aria-checked', String(selected));
+      button.querySelector('i').className = selected ? 'fas fa-check' : 'server-dot';
+    });
     return;
   }
   if (!parsed || (isTauri() && !['episode', 'metadata'].includes(parsed.kind))) return;
@@ -923,6 +944,7 @@ function handleBrowserProviderMessage(event) {
     _lastCloudCheckpointAt = 0;
     _resumeConfirmationKey = null;
     resetPlaybackMonitoring();
+    refreshEpisodeMarkers();
     platinumControls?.reset(undefined, { newEpisode: true });
     const resumePoint = getCurrentResumePoint();
     _sessionResumePoint = { contextKey: playbackContextKey(), ...resumePoint,
@@ -1030,6 +1052,8 @@ function sendSharedPlayerCommand(command, args = []) {
     if (command === 'pause' || (suspended && command === 'seek')) {
       if (!suspended) {
         flushPlaybackCheckpoint();
+        recordCurrentSession();
+        skipIntro.hidden = true;
         detachIframeLoadListener();
         const placeholder = document.createElement('iframe');
         placeholder.id = 'playerFrame';
@@ -1157,12 +1181,12 @@ function currentEpisodeCompleted() {
 
 /* Count only playback that the active media frame actually reports. */
 function trackWatchTime(previous, observation) {
-  if (!previous) return;
   const seconds = measuredWatchSeconds(previous, observation);
-  if (!seconds) return;
-  if (!_sessionStart) _sessionStart = previous.observedAt;
-  _sessionSeconds += seconds;
-  if (_sessionSeconds >= 60) recordCurrentSession();
+  if (seconds > 0) {
+    if (!_sessionStart) _sessionStart = previous.observedAt;
+    _sessionSeconds += seconds;
+  }
+  if (_sessionSeconds >= 60 || ['pause', 'ended', 'pagehide'].includes(observation.eventName)) recordCurrentSession();
 }
 
 function recordCurrentSession() {
@@ -1245,7 +1269,7 @@ window.addEventListener('beforeunload', () => {
 // Cloud writes are best effort; initStorage reconciles local checkpoints on reopen.
 window.addEventListener('pagehide', () => { flushPlaybackCheckpoint(); recordCurrentSession(); });
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) flushPlaybackCheckpoint();
+  if (document.hidden) { flushPlaybackCheckpoint(); recordCurrentSession(); }
 });
 
 function updateFullscreenButton(fullscreen) {
@@ -1319,6 +1343,14 @@ export function initPlayer() {
       }
     });
   }
+  skipIntro.addEventListener('click', () => {
+    const last = _lastPlaybackCheckpoint;
+    if (!last || last.contextKey !== playbackContextKey() || skipIntro.hidden) return;
+    const { skipTo } = cuesAt(activeMarkers, last.detail.sample);
+    if (skipTo == null) return;
+    skipIntro.hidden = true;
+    sendSharedPlayerCommand('seek', [skipTo]);
+  });
   playerUpNextPlay?.addEventListener('click', playPromptedNextEpisode);
   playerUpNextDismiss?.addEventListener('click', () => {
     _dismissedNextEpisodeKey = playbackContextKey();
@@ -1330,6 +1362,19 @@ export function initPlayer() {
   warmProviderConnections(getSettings().provider);
 
   if (playerBackBtn) playerBackBtn.addEventListener('click', closePlayer);
+  for (const [id, direction] of [['epPrev', -1], ['epNext', 1]]) {
+    document.getElementById(id)?.addEventListener('click', () => {
+      epPopoverList.scrollBy({ left: direction * epPopoverList.clientWidth * .85 });
+    });
+  }
+  epPopoverList?.addEventListener('keydown', event => {
+    if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    const item = event.target.closest('li');
+    const next = event.key === 'ArrowLeft' ? item?.previousElementSibling : item?.nextElementSibling;
+    next?.focus();
+  });
   if (epPopoverClose) epPopoverClose.addEventListener('click', () => closeEpPopover(true));
   if (epPopoverBack) epPopoverBack.addEventListener('click', () => {
     if (playerState.tmdbData) showSeasons(playerState.tmdbData.title);
@@ -1561,6 +1606,7 @@ function loadPlayerIframe(restart) {
   _activePlaybackDuration = 0;
   _activePlaybackFrameSeenAt = 0;
   resetPlaybackMonitoring();
+  refreshEpisodeMarkers();
   const desktopBridge = isTauri();
   platinumControls?.reset(['platinum', 'vsembed', 'arsenal'].includes(providerKey), {
     canTransport: true,
@@ -1665,6 +1711,7 @@ export function closePlayer() {
     // Opening another title during the close animation must not blank it.
     if (closingSession !== _playerFrameSessionToken) return;
     flushPlaybackCheckpoint();
+    recordCurrentSession();
     _playerFrameSessionToken += 1;
     resetPlaybackMonitoring();
     platinumControls?.reset(false);
@@ -1801,6 +1848,7 @@ async function initPlayerData() {
       const url = `${BASE_URL}/movie/${mediaId}?language=en-US`;
       const data = await fetchWithAuth(url);
       if (requestId !== _metadataRequestId || playerState.id !== mediaId) return;
+      setPlayerState({ ...playerState, title: data.title || data.original_title });
       updatePlayerTitle(data.title || data.original_title);
       if (playerNextBtn) playerNextBtn.style.display = 'none';
       if (playerEpBtn) {
@@ -1813,6 +1861,7 @@ async function initPlayerData() {
       const data = await fetchWithAuth(url);
       if (requestId !== _metadataRequestId || playerState.id !== mediaId) return;
       const newTmdbData = {
+        backdrop_path: data.backdrop_path,
         title: data.name,
         poster_path: data.poster_path,
         vote_average: data.vote_average,
@@ -1828,6 +1877,9 @@ async function initPlayerData() {
       updatePlayerTitle(data.name, playerState.season, playerState.episode);
       addToUserHistory({ id: mediaId, media_type: mediaType, title: data.name, poster_path: data.poster_path, vote_average: data.vote_average, year: data.first_air_date?.slice(0, 4), season: playerState.season, episode: playerState.episode }).catch(() => {});
       configureNextButton(newTmdbData);
+      if (_lastPlaybackCheckpoint?.contextKey === playbackContextKey()) {
+        updateNextEpisodePrompt(_lastPlaybackCheckpoint.detail);
+      }
       if (playerEpBtn) {
         playerEpBtn.style.display = 'flex';
         playerEpBtn.disabled = true;
@@ -1862,7 +1914,7 @@ function getNextEp(currentSeason, currentEpisode, data) {
 function configureNextButton(tmdbData = playerState.tmdbData) {
   if (!playerNextBtn || !tmdbData) return;
   const [nextS, nextE] = getNextEp(playerState.season, playerState.episode, tmdbData);
-  playerNextBtn.style.display = 'flex';
+  playerNextBtn.style.display = nextS === null ? 'none' : 'flex';
   playerNextBtn.disabled = nextS === null;
   const label = nextS === null ? 'No next episode' : `Next episode: season ${nextS}, episode ${nextE}`;
   playerNextBtn.title = label;
@@ -1874,15 +1926,27 @@ function updateNextEpisodePrompt(detail) {
   const context = currentPlaybackContext();
   if (context?.type !== 'tv' || playerOverlay.classList.contains('closing')) return;
   if (detail.eventName === 'ended') {
+    skipIntro.hidden = true;
     if (currentEpisodeCompleted()) showNextEpisodePrompt('ended');
+    else if (_nextEpisodeTarget) showNextEpisodePrompt('near-end');
     return;
   }
-  const key = episodeProgressKey(context.season, context.episode);
-  const savedRanges = getCurrentProgress()[context.id]?.episodes?.[key]?.watchedRanges || [];
-  const watchedRanges = mergeWatchedRanges(savedRanges, _lastPlaybackCheckpoint?.watchedRanges || []);
-  const cue = nextEpisodeCue(detail, watchedRanges);
-  if (cue) showNextEpisodePrompt(cue);
-  else if (detail.eventName === 'seeked' && _nextEpisodePhase !== 'ended') clearNextEpisodePrompt();
+  const { seconds, durationSeconds } = detail.sample;
+  const { skipTo, credits } = cuesAt(activeMarkers, detail.sample);
+  skipIntro.hidden = skipTo == null || !BROWSER_PLAYBACK[_currentProviderKey] || _browserProgress.suspended === true;
+  // Manual navigation is safe even when the user joined at the credits.
+  // Autoplay still requires verified completion, never a seek alone.
+  const lead = Math.max(18, Math.min(100, durationSeconds * .045));
+  const nearEnd = seconds >= (credits ?? durationSeconds - lead);
+  if (!nearEnd) {
+    if (_nextEpisodeTarget) clearNextEpisodePrompt();
+    if (_dismissedNextEpisodeKey === playbackContextKey()) _dismissedNextEpisodeKey = null;
+    return;
+  }
+  if (credits != null) showNextEpisodePrompt('credits');
+  else if (['playing', 'timeupdate'].includes(detail.eventName)) {
+    showNextEpisodePrompt('near-end');
+  }
 }
 
 function showNextEpisodePrompt(phase) {
@@ -1966,6 +2030,8 @@ function saveNextEpisodeHandoff(from, to) {
 async function switchEpisode(season, episode, knownName = '', options = {}) {
   if (!playerState.id || playerState.type !== 'tv') return;
   const switchToken = ++_providerSwitchToken;
+  clearNextEpisodePrompt();
+  skipIntro.hidden = true;
   const contextKey = playbackContextKey();
   closeProviderMenu();
   const from = currentPlaybackContext();
@@ -2079,13 +2145,18 @@ function closeEpPopover(restoreFocus = false) {
 function renderSeasonTabs(activeSeason) {
   if (!epPopoverTabs || !playerState.tmdbData) return;
   const focused = epPopoverTabs.contains(document.activeElement);
-  epPopoverTabs.innerHTML = playerState.tmdbData.seasons.map(season => {
+  epPopoverTabs.replaceChildren(...playerState.tmdbData.seasons.map(season => {
     const s = playerState.epData?.[season];
     const label = s?.name || `Season ${season}`;
     const isActive = String(season) === String(activeSeason);
-    return `<button class="ep-popover-tab ${isActive ? 'active' : ''}" data-season="${season}" aria-pressed="${isActive}">${label}</button>`;
-  }).join('');
-
+    const tab = document.createElement('button');
+    tab.className = 'ep-popover-tab' + (isActive ? ' active' : '');
+    tab.dataset.season = season;
+    tab.setAttribute('aria-pressed', String(isActive));
+    tab.textContent = label;
+    return tab;
+  }));
+  epPopoverTabs.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   if (focused) epPopoverTabs.querySelector('.active')?.focus({ preventScroll: true });
   epPopoverTabs.querySelectorAll('.ep-popover-tab').forEach(tab => {
     tab.addEventListener('click', () => {
@@ -2122,7 +2193,7 @@ async function showEpisodes(season) {
     }
   }
   if (!s || request !== episodeMenuRequest || playerState.id !== titleId || epPopoverOverlay?.classList.contains('hidden')) return;
-  if (epPopoverTitle) epPopoverTitle.innerText = s.name;
+  if (epPopoverTitle) epPopoverTitle.innerText = playerState.tmdbData.title;
   if (epPopoverBack) epPopoverBack.style.visibility = 'visible';
   renderSeasonTabs(season);
 
@@ -2132,7 +2203,7 @@ async function showEpisodes(season) {
     item.dataset.season = ep.season_number ?? season;
     item.dataset.episode = ep.episode_number;
     item.dataset.name = ep.name || '';
-    if (String(ep.season_number) === String(playerState.season) && String(ep.episode_number) === String(playerState.episode)) item.classList.add('current-ep');
+    if (String(item.dataset.season) === String(playerState.season) && String(ep.episode_number) === String(playerState.episode)) item.classList.add('current-ep');
     const name = document.createElement('div');
     name.className = 'item-name';
     name.textContent = `E${ep.episode_number} - ${ep.name}`;
@@ -2143,12 +2214,39 @@ async function showEpisodes(season) {
     details.textContent = [ep.air_date || '', ep.runtime ? `${ep.runtime}m` : '', watched ? '✓ Watched' : '']
       .filter(Boolean).join(' · ');
     item.classList.toggle('episode-watched', watched);
-    item.append(name, details);
+    const preview = document.createElement('div');
+    preview.className = 'episode-preview';
+    const path = ep.still_path || playerState.tmdbData.backdrop_path;
+    if (path && /^\/[\w.-]+$/.test(path)) {
+      const img = document.createElement('img');
+      img.loading = 'lazy';
+      img.src = IMG_BASE + 'w500' + path;
+      img.alt = '';
+      img.onerror = () => img.remove();
+      preview.append(img);
+    }
+    const play = document.createElement('i');
+    play.className = 'fas fa-play';
+    play.setAttribute('aria-hidden', 'true');
+    preview.append(play);
+    if (item.classList.contains('current-ep')) {
+      item.setAttribute('aria-current', 'true');
+      details.textContent = 'Playing now' + (ep.runtime ? ' · ' + ep.runtime + 'm' : '');
+    }
+    if (ep.air_date && Date.parse(ep.air_date) > Date.now()) {
+      item.setAttribute('aria-disabled', 'true');
+      details.textContent = 'Available ' + ep.air_date;
+      play.remove();
+    }
+    item.append(preview, name, details);
     return item;
   }));
 
+  const current = epPopoverList.querySelector('.current-ep');
+  epPopoverList.scrollLeft = current ? current.offsetLeft - (epPopoverList.clientWidth - current.offsetWidth) / 2 : 0;
   epPopoverList.querySelectorAll('li').forEach(li => {
     li.addEventListener('click', () => {
+      if (li.hasAttribute('aria-disabled')) return;
       const newSeason = li.getAttribute('data-season');
       const newEpisode = li.getAttribute('data-episode');
       closeEpPopover(true);

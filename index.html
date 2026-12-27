@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="platinum-player.css">
   <link rel="stylesheet" href="muos.css">
   <link rel="stylesheet" href="js/home-highlights.css">
+  <link rel="stylesheet" href="js/player-refresh.css">
 </head>
 <body>
   <div class="sr-only" id="appAnnouncements" aria-live="polite" aria-atomic="true"></div>
@@ -1038,6 +1039,7 @@
     </div>
     <div class="player-frame-wrap">
       <div class="player-caption-layer"><div id="playerCaptionText" dir="auto" hidden></div></div>
+      <button id="playerSkipIntro" type="button" hidden>Skip intro <i class="fas fa-forward-step" aria-hidden="true"></i></button>
       <aside class="player-up-next hidden" id="playerUpNext" aria-live="polite" aria-label="Up next">
         <img id="playerUpNextArt" alt="" hidden>
         <div class="player-up-next-copy">
@@ -1046,7 +1048,7 @@
           <span id="playerUpNextStatus">Episode finished</span>
         </div>
         <div class="player-up-next-actions">
-          <button type="button" class="btn btn-primary" id="playerUpNextPlay"><i class="fas fa-play" aria-hidden="true"></i> Play</button>
+          <button type="button" class="btn btn-primary" id="playerUpNextPlay"><i class="fas fa-play" aria-hidden="true"></i> Next episode</button>
           <button type="button" class="btn btn-secondary" id="playerUpNextDismiss" aria-label="Dismiss next episode">Not now</button>
         </div>
       </aside>
@@ -1084,6 +1086,8 @@
         <div class="ep-popover-header">
           <button id="epPopoverBack" type="button" aria-label="Back to seasons" style="visibility:hidden;"><i class="fas fa-arrow-left"></i></button>
           <h3 id="epPopoverTitle">Episodes</h3>
+          <button id="epPrev" type="button" aria-label="Previous previews"><i class="fas fa-chevron-left"></i></button>
+          <button id="epNext" type="button" aria-label="More previews"><i class="fas fa-chevron-right"></i></button>
           <button id="epPopoverClose" type="button" aria-label="Close episodes"><i class="fas fa-times"></i></button>
         </div>
         <div class="ep-popover-tabs" id="epPopoverTabs"></div>
@@ -1417,85 +1421,29 @@
     </div>
   </section>
 
-  <dialog id="whatsNewModal" class="books" aria-labelledby="whatsNewTitle" aria-describedby="whatsNewDescription">
+  <dialog id="whatsNewModal" class="release-card" aria-labelledby="whatsNewTitle" aria-describedby="whatsNewDescription">
     <form method="dialog">
-      <svg class="books-preview" viewBox="0 0 420 202" role="img" aria-label="The profile menu in the top right, with Books highlighted above Watch history and Settings.">
-        <defs>
-          <linearGradient id="previewSky" x2="1" y2="1">
-            <stop stop-color="#293856"/><stop offset="1" stop-color="#10141f"/>
-          </linearGradient>
-          <linearGradient id="previewJacket" x2=".7" y2="1">
-            <stop stop-color="#446c81"/><stop offset="1" stop-color="#193649"/>
-          </linearGradient>
-          <linearGradient id="previewFade" x2="0" y2="1">
-            <stop offset=".76" stop-color="#131721" stop-opacity="0"/><stop offset="1" stop-color="#131721"/>
-          </linearGradient>
-        </defs>
-        <rect width="420" height="202" rx="16" fill="url(#previewSky)"/>
-        <g transform="translate(41 57) rotate(-12 56 72)">
-          <rect width="98" height="136" rx="5" fill="#ad6248"/>
-          <path d="M8 1v134M16 14h65M16 19h65" stroke="#e8b98a" fill="none"/>
-        </g>
-        <g transform="translate(67 39) rotate(-3 55 82)">
-          <rect width="108" height="154" rx="5" fill="#e3c497"/>
-          <path d="M8 1v152M16 14h77" stroke="#a47e58" fill="none"/>
-        </g>
-        <g transform="translate(91 49) rotate(8 54 76)">
-          <rect width="110" height="154" rx="5" fill="url(#previewJacket)" stroke="#85a5b4"/>
-          <path d="M8 1v151" stroke="#112633" stroke-opacity=".6" stroke-width="2"/>
-          <circle cx="59" cy="63" r="23" fill="#f5daaa"/>
-          <path d="M10 106l32-42 19 22 17-30 32 38v56H10" fill="#72909a"/>
-          <path d="M10 88l34 16 37-27 29 19v56H10" fill="#385a6b"/>
-          <path d="M10 124l30-23 25 7 45-20v65H10" fill="#193544"/>
-          <path d="M18 10h83v131H18z" stroke="#edd6b3" stroke-opacity=".65" fill="none"/>
-          <path d="M36 22l1.6 5.4L43 29l-5.4 1.6L36 36l-1.6-5.4L29 29l5.4-1.6zM81 32l1 3 3 1-3 1-1 3-1-3-3-1 3-1z" fill="#f7e2be"/>
-        </g>
-        <rect width="420" height="202" rx="16" fill="url(#previewFade)"/>
-        <g font-family="inherit" font-size="14" font-weight="600">
-          <rect x="312" y="10" width="64" height="36" rx="18" fill="#ffffff" fill-opacity=".1"/>
-          <circle cx="332" cy="28" r="13" fill="#f6f7fb"/>
-          <text id="noticeInitial" x="332" y="32" text-anchor="middle" fill="#171b24" font-size="12">O</text>
-          <path d="M353 30l4-4 4 4" stroke="#d3d7e2" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
-          <rect x="217" y="53" width="159" height="132" rx="15" stroke="#515864" fill="#141822"/>
-          <rect x="224" y="60" width="145" height="38" rx="10" fill="#f3f5fb"/>
-          <g fill="none" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round">
-            <path d="M246 73q-4-3-9-1v13q5-2 9 1 4-3 9-1V72q-5-2-9 1v13" stroke="#161b24"/>
-            <path d="M238 117a8 8 0 1 1 1 7m-2-11v5h5m4-4v5l3 2M237 155h5m4 0h9m-18 7h9m4 0h5" stroke="#b8becc"/>
-            <circle cx="244" cy="155" r="2" stroke="#b8becc"/><circle cx="248" cy="162" r="2" stroke="#b8becc"/>
-          </g>
-          <text x="265" y="84" fill="#151924" font-weight="750">Books</text>
-          <text x="265" y="124" fill="#c4cad5">Watch history</text>
-          <text x="265" y="163" fill="#c4cad5">Settings</text>
-        </g>
-      </svg>
-      <h2 id="whatsNewTitle">Books are here</h2>
-      <p id="whatsNewDescription">Open your profile in the top right and choose <strong>Books</strong>. Find a title, read it here, or send it to your Kindle.</p>
-      <div class="notice-actions">
-        <button type="button" id="whatsNewBooks" class="btn btn-primary" autofocus>Explore Books</button>
-        <button id="whatsNewDone" class="btn btn-secondary">Got it</button>
-      </div>
+      <button class="modal-close" aria-label="Close update"><i class="fas fa-times"></i></button>
+      <h2 id="whatsNewTitle">Meet the new player</h2>
+      <ul id="whatsNewDescription">
+        <li><i class="fas fa-film"></i>Find episodes with scene previews.</li>
+        <li><i class="fas fa-forward-step"></i>Skip intros on supported episodes.</li>
+        <li><i class="fas fa-closed-captioning"></i>Spot subtitle languages by flag.</li>
+      </ul>
+      <button id="whatsNewDone" autofocus>Continue</button>
     </form>
   </dialog>
 
   <div id="updateModal" class="modal update-modal hidden" role="dialog" aria-modal="true" aria-labelledby="updateModalTitle" aria-describedby="updateModalMsg">
     <div class="modal-overlay"></div>
-    <div class="modal-content edit-modal" style="max-width:520px;">
+    <div class="modal-content release-card">
       <button type="button" class="modal-close" id="updateModalClose" aria-label="Close update prompt">
         <i class="fas fa-times"></i>
       </button>
       <div class="edit-modal-body">
-        <div style="text-align:center;margin-bottom:1.5rem;">
-          <div style="width:56px;height:56px;border-radius:50%;background:rgba(255,255,255,0.08);display:flex;align-items:center;justify-content:center;margin:0 auto 1rem;font-size:1.5rem;">
-            <i class="fas fa-cloud-arrow-up"></i>
-          </div>
-          <h2 id="updateModalTitle" style="font-size:1.25rem;margin-bottom:0.35rem;">Update Available</h2>
-          <p id="updateModalSubtitle" style="font-size:0.8125rem;color:var(--text-muted);margin:0;">A new version of Open Cloud is ready</p>
-        </div>
-
-        <div id="updateModalSummaryBox" style="background:var(--bg-tertiary);border:1px solid var(--border-color);border-radius:var(--radius-md);padding:1rem;margin-bottom:1.5rem;max-height:240px;overflow-y:auto;">
-          <div id="updateModalMsg" style="font-size:0.8125rem;color:var(--text-muted);">Checking for updates...</div>
-        </div>
-
+        <h2 id="updateModalTitle">Update available</h2>
+        <p id="updateModalSubtitle"></p>
+        <div id="updateModalSummaryBox"><div id="updateModalMsg" role="status"></div></div>
         <div class="update-modal-actions">
           <button type="button" class="btn btn-primary" id="updateModalInstallBtn">
             <i class="fas fa-rotate-right" style="margin-right:0.4rem;"></i>Install Update Now

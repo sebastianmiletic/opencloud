@@ -46,6 +46,7 @@
     "files": [
       "electron/**/*",
       "assets/seasonal/**/*",
+      "assets/auth-poster-wall.webp",
       "assets/watch-apps/**/*",
       "js/**/*",
       "docs/**/*",

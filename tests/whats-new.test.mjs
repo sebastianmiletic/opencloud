@@ -8,21 +8,18 @@ const source = readFileSync(new URL('../js/whats-new.js', import.meta.url), 'utf
 
 function setup() {
   const origin = 'https://opencloud-web.onrender.com';
-  const state = { id: 'alex', seen: 'render-new-look-sports-v1', busy: false, saves: [], views: 0 };
+  const state = { id: 'alex', seen: 'render-books-v1', busy: false, saves: [], views: 0 };
   const timers = [];
   const local = new Map();
-  const explore = {};
   const modal = {
     open: false,
-    querySelector: selector => selector === '#whatsNewBooks' ? explore : {},
     showModal() { this.open = true; state.views++; },
     close() { this.open = false; }
   };
-  const books = { classList: { contains: () => false }, click() { state.opened = !modal.open; } };
   const context = {
     window: { ENV: { WHATS_NEW_ORIGIN: origin }, location: { origin } },
     document: {
-      getElementById: id => ({ whatsNewModal: modal, booksBtn: books, accountAvatar: { textContent: 'A' } })[id],
+      getElementById: id => id === 'whatsNewModal' ? modal : null,
       querySelector: () => state.busy
     },
     localStorage: { getItem: key => local.get(key), setItem: (key, value) => local.set(key, value) },
@@ -34,16 +31,15 @@ function setup() {
     setTimeout: fn => timers.push(fn)
   };
   runInNewContext(source, context);
-  return { state, modal, explore, show: context.showWhatsNewOnce, tick: () => timers.shift()?.(), context };
+  return { state, modal, show: context.showWhatsNewOnce, tick: () => timers.shift()?.(), context };
 }
 
-test('Books replaces the earlier notice once per account and closes before launching Books', async () => {
-  const { show, tick, state, explore } = setup();
+test('player announcement replaces Books once per account', async () => {
+  const { show, tick, state, modal } = setup();
   show();
   await tick();
-  assert.deepEqual(state.saves, ['render-books-v1']);
-  explore.onclick();
-  assert.equal(state.opened, true);
+  assert.deepEqual(state.saves, ['render-player-v2']);
+  modal.close();
   show();
   await tick();
   assert.equal(state.views, 1);
@@ -55,7 +51,7 @@ test('Books replaces the earlier notice once per account and closes before launc
 
 test('a view on another device suppresses the announcement even with a stale session', async () => {
   const { state, show, tick } = setup();
-  state.seen = 'render-books-v1';
+  state.seen = 'render-player-v2';
   show();
   await tick();
   assert.equal(state.views, 0);

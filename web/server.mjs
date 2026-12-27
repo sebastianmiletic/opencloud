@@ -28,6 +28,14 @@ export function publicConfig(env, version, broadcastsEnabled = false) {
 export function upstreamFor(url, env) {
   let upstream;
   const headers = { Accept: 'application/json' };
+  const markers = /^\/api\/segments\/(tt\d{5,12}|[1-9]\d{0,8})\/(\d{1,4})\/([1-9]\d{0,4})$/.exec(url.pathname);
+  if (markers) {
+    const [, id, season, episode] = markers;
+    const imdb = id.startsWith('tt');
+    upstream = new URL(imdb ? 'https://api.introdb.app/segments' : 'https://api.theintrodb.org/v4/media');
+    upstream.search = new URLSearchParams({ [imdb ? 'imdb_id' : 'tmdb_id']: id, season, episode });
+    return { url: upstream, headers };
+  }
   if (url.pathname.startsWith('/api/tmdb/')) {
     const route = url.pathname.slice('/api/tmdb'.length);
     // Read-only catalog routes, never arbitrary destinations or account APIs.

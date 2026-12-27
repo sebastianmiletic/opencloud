@@ -17,6 +17,7 @@ import { initUpdater } from './updater.js';
 import { initAccessibility, setAccountMenu } from './accessibility.js';
 import { muos } from './muos-mode.js';
 import { initializeSignedInRuntime, showConnectionRequired, stopSignedInRuntime } from './account-access.js';
+import { retryWatchSessions } from './supabase.js';
 import { initSeasonalTheme } from './seasonal.js';
 
 /* Global error handler */
@@ -28,6 +29,7 @@ window.addEventListener('unhandledrejection', (e) => {
 });
 function reconnectWatchProgress() {
   retryPendingWatchProgress();
+  void retryWatchSessions();
   if (!document.body.classList.contains('player-active')) void refreshWatchProgress();
 }
 
@@ -245,6 +247,7 @@ async function initAppContent() {
     location.reload();
   });
 
+  void retryWatchSessions();
   /* Load home */
   await loadHomeCategories();
   showWhatsNewOnce();

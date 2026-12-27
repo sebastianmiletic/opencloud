@@ -141,13 +141,24 @@ function showAvailableUpdate(update) {
   ui.modal?.classList.remove('hidden');
   if (ui.title) ui.title.textContent = `Open Cloud ${update.version}`;
   if (ui.subtitle) ui.subtitle.textContent = `Current version: ${update.currentVersion}`;
-  if (ui.message) ui.message.textContent = update.body || 'A signed update is ready to install.';
+  if (ui.message) {
+    const notes = update.body?.split(/\r?\n/).map(line => line.trim().replace(/^[-*]\s+/, '')).filter(Boolean);
+    ui.message.replaceChildren(...(notes?.length ? notes : ['A signed update is ready to install.']).map(note => {
+      const row = document.createElement('p');
+      const icon = document.createElement('i');
+      icon.className = /subtitle|caption/i.test(note) ? 'fas fa-closed-captioning' :
+        /player|episode/i.test(note) ? 'fas fa-film' : 'fas fa-check';
+      icon.setAttribute('aria-hidden', 'true');
+      row.append(icon, note);
+      return row;
+    }));
+  }
   if (ui.install) {
     ui.install.style.display = 'block';
     ui.install.disabled = false;
     ui.install.innerHTML = '<i class="fas fa-rotate-right" style="margin-right:0.4rem;"></i>Install and Restart';
   }
-  if (ui.later) ui.later.style.display = 'block';
+  if (ui.later) { ui.later.textContent = 'Later'; ui.later.style.display = 'block'; }
   if (ui.upToDate) ui.upToDate.style.display = 'none';
   requestAnimationFrame(() => ui.install?.focus({ preventScroll: true }));
 }
@@ -165,7 +176,7 @@ async function checkForUpdate({ interactive = false } = {}) {
       if (ui.subtitle) ui.subtitle.textContent = 'No newer signed release is available';
       if (ui.message) ui.message.textContent = 'You already have the latest version installed.';
       if (ui.upToDate) ui.upToDate.style.display = 'block';
-      if (ui.later) ui.later.style.display = 'none';
+      if (ui.later) { ui.later.textContent = 'Continue'; ui.later.style.display = 'block'; }
       return null;
     }
     showAvailableUpdate(availableUpdate);

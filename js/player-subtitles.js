@@ -5,6 +5,30 @@ import { fetchWithAuth } from './api.js';
 import { findCatalogSubtitles, loadCatalogSubtitle } from './subtitle-catalog.js';
 import { preferredSubtitleTrack, subtitleLanguage, subtitleLanguageName, subtitleTrackScore } from './subtitle-preferences.js';
 
+const flagCountries = {
+  ar: 'sa', bg: 'bg', bn: 'bd', ca: 'es', cs: 'cz', da: 'dk', de: 'de', el: 'gr',
+  en: 'gb', es: 'es', 'es-419': 'mx', et: 'ee', fa: 'ir', fi: 'fi', fil: 'ph', fr: 'fr',
+  he: 'il', hi: 'in', hr: 'hr', hu: 'hu', id: 'id', is: 'is', it: 'it', ja: 'jp', ko: 'kr',
+  lt: 'lt', lv: 'lv', ms: 'my', nl: 'nl', no: 'no', pl: 'pl', pt: 'pt', 'pt-BR': 'br',
+  ro: 'ro', ru: 'ru', sk: 'sk', sl: 'si', sr: 'rs', sv: 'se', ta: 'in', te: 'in', th: 'th',
+  tr: 'tr', uk: 'ua', ur: 'pk', vi: 'vn', zh: 'cn', 'zh-Hans': 'cn', 'zh-Hant': 'tw'
+};
+
+function addFlag(button, language) {
+  const region = String(language).match(/[-_]([a-z]{2})$/i)?.[1].toLowerCase();
+  const country = region && (['us', 'au', 'ca'].includes(region) || Object.values(flagCountries).includes(region))
+    ? region : flagCountries[subtitleLanguage(language, button.textContent)];
+  if (button.dataset.flag === (country || '')) return;
+  button.dataset.flag = country || '';
+  button.querySelector('img')?.remove();
+  if (!country) return;
+  const img = document.createElement('img');
+  img.alt = '';
+  img.src = new URL(`./flags/${country}.svg`, import.meta.url).href;
+  button.prepend(img);
+}
+
+
 const WEB_CLOCK_LIMIT_MS = 5000;
 const NATIVE_CLOCK_LIMIT_MS = 850;
 
@@ -130,7 +154,11 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
       entry.setAttribute('aria-pressed', String(track.showing && !enabled));
       const label = track.label || (track.language && subtitleLanguageName(subtitleLanguage(track.language))) ||
         `Track ${track.index + 1}`;
-      if (entry.textContent !== label) entry.textContent = label;
+      if (entry.textContent !== label) {
+        entry.textContent = label;
+        delete entry.dataset.flag;
+      }
+      addFlag(entry, track.language);
       if (tracksList.children[position] !== entry) tracksList.insertBefore(entry, tracksList.children[position] || null);
       return entry;
     });
@@ -379,6 +407,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
         item.className = 'player-caption-track';
         item.dataset.language = language;
         item.textContent = label;
+        addFlag(item, language);
         item.addEventListener('click', () => void chooseLanguage(language));
         return item;
       }));
@@ -395,6 +424,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
       entry.className = 'player-caption-track';
       entry.textContent = [track.name || `Version ${index + 1}`, track.sdh && 'SDH', track.forced && 'Forced']
         .filter(Boolean).join(' · ');
+      addFlag(entry, language);
       entry.dataset.subtitleFile = track.file;
       entry.setAttribute('aria-pressed', String(track === selectedCatalogTrack && enabled));
       entry.addEventListener('click', () => void useCatalogTrack(track));

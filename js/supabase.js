@@ -21,7 +21,7 @@ function save(userId, session) {
   const key = identity(session);
   const saveKey = `${userId}:${key}`;
   if (pendingSaves.has(saveKey)) return pendingSaves.get(saveKey);
-  const request = syncRecordSession(userId, session).then(saved => {
+  const request = syncRecordSession(userId, { ...session, client_session: key }).then(saved => {
     if (!saved) return false;
     const remaining = pending(userId);
     delete remaining[key];
@@ -37,6 +37,14 @@ export async function recordWatchSession(session) {
   if (!user?.id) return false;
   store(user.id, { ...pending(user.id), [identity(session)]: session });
   return save(user.id, session);
+}
+
+export async function retryWatchSessions() {
+  const id = getCurrentAuthUser()?.id;
+  if (!id) return;
+  for (const session of Object.values(pending(id))) {
+    if (getCurrentAuthUser()?.id !== id || !await save(id, session)) break;
+  }
 }
 
 export async function getWatchSessions(days = 365, options = {}) {

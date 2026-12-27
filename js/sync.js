@@ -472,7 +472,7 @@ export async function recordWatchSession(userId, session) {
   const sb = getClient();
   if (!sb || !userId) return false;
   try {
-    const { error } = await sb.from('watch_sessions').insert({
+    const row = {
       user_id: userId,
       tmdb_id: session.tmdb_id,
       media_type: session.media_type,
@@ -482,7 +482,12 @@ export async function recordWatchSession(userId, session) {
       started_at: session.started_at || new Date().toISOString(),
       ended_at: session.ended_at || new Date().toISOString(),
       duration_seconds: session.duration_seconds || 0
-    });
+    };
+    const sessions = sb.from('watch_sessions');
+    const { error } = session.client_session
+      ? await sessions.upsert({ ...row, client_session: session.client_session },
+        { onConflict: 'user_id,client_session', ignoreDuplicates: true })
+      : await sessions.insert(row);
     if (error) throw error;
     return true;
   } catch (err) {
