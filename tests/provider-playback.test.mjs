@@ -887,3 +887,44 @@ test('Platinum controls accept confirmed state from the current CineSrc frame on
   assert.equal(parse({ type: 'cinesrc:play' }, { source: {} }), null);
   assert.equal(parse({ type: 'cinesrc:play' }, { origin: 'https://invalid.test' }), null);
 });
+
+test('Arsenal pauses by detaching the frame and resumes at the most recent scrub position', async () => {
+  const h = playerHarness(await storageHarness(localHarness(), 'account-a'), movie, 'arsenal');
+  const c = h.context;
+  const signals = [];
+  c.platinumControls = { observe: signal => { if (signal) signals.push(signal); } };
+  c.detachIframeLoadListener = () => {};
+  c.document.createElement = () => ({ contentWindow: {} });
+  h.frame.replaceWith = replacement => { c.placeholder = replacement; };
+  c.loadPlayerIframe = point => { c.restart = new URL(c.getPlayerSrc('arsenal', point)); };
+  h.send(playerEvent(124));
+  assert.equal(signals.at(-1).paused, false);
+  c.sendSharedPlayerCommand('pause');
+  assert.equal(c.playerFrame, c.placeholder);
+  assert.equal(signals.at(-1).paused, true);
+  h.send(playerEvent(130));
+  c.sendSharedPlayerCommand('seek', [42]);
+  assert.equal(signals.at(-1).position, 42);
+  assert.equal(c.restart, undefined);
+  c.sendSharedPlayerCommand('play');
+  assert.equal(c.restart.searchParams.get('startAt'), '42');
+  assert.equal(c.restart.searchParams.get('selectedLanguage'), 'eng');
+  assert.equal(c.restart.searchParams.get('autoPlay'), 'true');
+});
+
+test('Plasma forwards shared controls and reports progress to the dock', async () => {
+  const h = playerHarness(await storageHarness(localHarness(), 'account-a'), tv, 'vsembed');
+  const signals = [];
+  h.context.platinumControls = { observe: signal => { if (signal) signals.push(signal); } };
+  h.send(plasmaEvent(237, 'playing', tv));
+  assert.equal(signals.at(-1).position, 237);
+  for (const action of ['pause', 'play', 'seek']) h.context.sendSharedPlayerCommand(action, [72]);
+  assert.deepEqual(h.commands.map(c => c.data.action), ['pause', 'play', 'seek72']);
+  assert.ok(h.commands.every(c => c.origin === 'https://vsembed.ru'));
+});
+
+test('Money Heist keeps the Platinum audio menu accessible and requests English on Arsenal', async () => {
+  const h = playerHarness(await storageHarness(localHarness(), 'account-a'), { ...tv, id: '71446', foreignAudio: true });
+  assert.equal(new URL(h.context.getPlayerSrc()).searchParams.get('controls'), 'true');
+  assert.equal(new URL(h.context.getPlayerSrc('arsenal')).searchParams.get('selectedLanguage'), 'eng');
+});

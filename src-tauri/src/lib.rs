@@ -18,6 +18,7 @@ use tauri_plugin_updater::UpdaterExt;
 use url::Url;
 
 const BLOCKER_INIT_SCRIPT: &str = include_str!("blocker_init.js");
+const AUDIO_SCRIPT: &str = include_str!("../../js/native-audio.js");
 const MOVIE_CONTROLS_SCRIPT: &str = include_str!("../../js/native-movie-controls.js");
 const MIGRATION_FILE_NAME: &str = "tauri-migration-v1.json";
 static PROVIDER_HEALTH_CLIENT: OnceLock<Result<reqwest::Client, String>> = OnceLock::new();
@@ -749,6 +750,7 @@ pub fn run() {
                 .background_throttling(BackgroundThrottlingPolicy::Disabled)
                 .visible(false)
                 .initialization_script_for_all_frames(BLOCKER_INIT_SCRIPT)
+                .initialization_script_for_all_frames(AUDIO_SCRIPT)
                 .initialization_script_for_all_frames(MOVIE_CONTROLS_SCRIPT)
                 .on_navigation(|url| {
                     let allowed = is_allowed_navigation(url);

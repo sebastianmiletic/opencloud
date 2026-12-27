@@ -42,7 +42,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     const max = state.duration || 1;
     const shown = Math.max(0, Math.min(seconds, max));
     const hasPosition = state.position != null && state.duration > 0;
-    dock.hidden = !enabled || (providerChrome && !hasPosition);
+    dock.hidden = !enabled;
     overlay.toggleAttribute('data-player-dock-visible', !dock.hidden);
     timeline.disabled = !hasPosition || !transport;
     timeline.toggleAttribute('data-readonly', hasPosition && !transport);
@@ -143,9 +143,9 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
       send('getCurrentTime');
       render();
       feedback.textContent = 'The player did not confirm the seek. Try again.';
-    }, 2200) };
-    send('seek', [time]);
+    }, providerChrome ? 6500 : 2200) };
     pendingSeek.check = setTimeout(() => send('getCurrentTime'), 300);
+    send('seek', [time]);
     render();
     return true;
   }
@@ -162,7 +162,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
       pendingPlay = undefined;
       feedback.textContent = 'The player did not confirm the change. Try again.';
       send('getPaused');
-    }, 2200) };
+    }, providerChrome ? 6500 : 2200) };
     send(paused ? 'pause' : 'play');
     send('getPaused');
     return true;

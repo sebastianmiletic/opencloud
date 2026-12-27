@@ -705,7 +705,7 @@ function sendResumeToProviderFrames() {
   playerFrame.contentWindow.postMessage({
     channel: PLAYER_CONTROL_CHANNEL,
     type: 'resume',
-    preferEnglish: Boolean(playerState.englishDub && _currentProviderKey === 'platinum'),
+    preferEnglish: true,
     seconds: resumePoint.seconds,
     durationSeconds: resumePoint.durationSeconds,
     sessionKey
@@ -939,7 +939,8 @@ function handleBrowserProviderMessage(event) {
       (_currentProviderKey === 'vsembed' || _currentProviderKey === 'arsenal')) {
     platinumControls?.observe({
       position: sample.seconds, duration: sample.durationSeconds,
-      paused: eventName === 'playing' ? false : ['pause', 'ended'].includes(eventName) ? true : undefined
+      paused: eventName === 'playing' || (eventName === 'timeupdate' && sample.seconds > previousSeconds)
+        ? false : ['pause', 'ended'].includes(eventName) ? true : undefined
     });
   }
   if (!persistPlaybackSample(detail, forceCloud, forceCloud || ['seeked', 'checkpoint'].includes(eventName))) return;
@@ -982,6 +983,33 @@ function sendSharedPlayerCommand(command, args = []) {
   if (!playerFrame?.contentWindow || playerOverlay.classList.contains('closing')) return;
   if (_currentProviderKey === 'platinum') {
     sendPlatinumCommand(command, args);
+    return;
+  }
+  if (_currentProviderKey === 'arsenal' && !isTauri()) {
+    // VidLink only emits events. Stop the old frame on pause and use its
+    // startAt API on resume or seek. A detached frame cannot send stale ticks.
+    if (!['pause', 'play', 'seek'].includes(command)) return;
+    const { seconds, durationSeconds, suspended } = _browserProgress;
+    if (!Number.isFinite(seconds) || !(durationSeconds > 0)) return;
+    const target = command === 'seek' ? args[0] : seconds;
+    if (!Number.isFinite(target) || target < 0 || target > durationSeconds) return;
+    if (command === 'pause' || (suspended && command === 'seek')) {
+      if (!suspended) {
+        flushPlaybackCheckpoint();
+        detachIframeLoadListener();
+        const placeholder = document.createElement('iframe');
+        placeholder.id = 'playerFrame';
+        placeholder.title = 'Arsenal paused';
+        playerFrame.replaceWith(placeholder);
+        playerFrame = placeholder;
+        playerChrome?.setPlaying(false);
+        clearNextEpisodePrompt();
+      }
+      _browserProgress = { seconds: target, durationSeconds, suspended: true };
+      platinumControls?.observe({ paused: true, position: target, duration: durationSeconds });
+    } else {
+      loadPlayerIframe({ seconds: target, durationSeconds });
+    }
     return;
   }
   if (_currentProviderKey === 'vsembed' && !isTauri()) {
@@ -1411,7 +1439,7 @@ export function initPlayer() {
   });
 }
 
-function getPlayerSrc(providerKey = _currentProviderKey) {
+function getPlayerSrc(providerKey = _currentProviderKey, restart) {
   const p = playerState;
   if (providerKey === 'vidnest') return titanDubUrl(p, providerKey);
   let raw = p.type === 'movie'
@@ -1421,6 +1449,12 @@ function getPlayerSrc(providerKey = _currentProviderKey) {
   if (!isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
   if (providerKey === 'arsenal') {
     const url = new URL(raw);
+    url.searchParams.set('selectedLanguage', 'eng');
+    if (restart) {
+      // VidLink falls back to its own saved position for offsets <= 1.
+      url.searchParams.set('startAt', String(Math.max(1.01, restart.seconds)));
+      url.searchParams.set('autoPlay', 'true');
+    }
     if (playerState.englishDub) url.searchParams.set('fallback', 'false');
     url.searchParams.set('primaryColor', 'f4f4f4');
     url.searchParams.set('secondaryColor', '444852');
@@ -1430,7 +1464,7 @@ function getPlayerSrc(providerKey = _currentProviderKey) {
   }
   if (providerKey === 'platinum') {
     const url = new URL(raw);
-    url.searchParams.set('controls', p.englishDub ? 'true' : 'false');
+    url.searchParams.set('controls', !nativeFireTV && (p.englishDub || p.foreignAudio) ? 'true' : 'false');
     url.searchParams.set('color', '#f4f4f4');
     if (p.type === 'tv') url.searchParams.set('autonext', 'false');
     raw = url.toString();
@@ -1472,7 +1506,7 @@ function warmProviderConnections(providerKey) {
   (provider.connectionOrigins || []).forEach(preconnectProvider);
 }
 
-function loadPlayerIframe() {
+function loadPlayerIframe(restart) {
   if (!playerFrame) return;
   playerChrome?.reset();
   flushPlaybackCheckpoint();
@@ -1488,11 +1522,11 @@ function loadPlayerIframe() {
   resetPlaybackMonitoring();
   const desktopBridge = isTauri();
   platinumControls?.reset(['platinum', 'vsembed', 'arsenal'].includes(providerKey), {
-    canTransport: providerKey !== 'arsenal' || desktopBridge,
+    canTransport: true,
     canSetAudio: providerKey === 'platinum' || desktopBridge,
-    hasProviderChrome: providerKey !== 'platinum' || Boolean(playerState.englishDub)
+    hasProviderChrome: providerKey !== 'platinum' || Boolean(playerState.englishDub || playerState.foreignAudio)
   });
-  const resumePoint = getCurrentResumePoint();
+  const resumePoint = restart || getCurrentResumePoint();
   _sessionResumePoint = {
     contextKey: playbackContextKey(),
     seconds: resumePoint.seconds,
@@ -1508,7 +1542,7 @@ function loadPlayerIframe() {
   _lastFrameScore = 1;
   setPlayerHealth('connecting', `Connecting to ${providerName(providerKey)}…`, false, 2);
   showPlayerFrameLoading(providerKey);
-  const playerSrc = getPlayerSrc(providerKey);
+  const playerSrc = getPlayerSrc(providerKey, restart);
   playerOverlay.dataset.activeProvider = providerKey;
   if (nativeFireTV) {
     delete playerOverlay.dataset.playbackTime;
@@ -1650,6 +1684,14 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
     if (openToken !== _providerSwitchToken) return;
   }
 
+  // Reuse the details request from initPlayerData, without blocking playback
+  // indefinitely when metadata is offline. Manual source changes always win.
+  const language = await Promise.race([
+    fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`).then(data => data.original_language).catch(() => null),
+    new Promise(resolve => setTimeout(resolve, 900))
+  ]);
+  if (openToken !== _providerSwitchToken) return;
+  const foreignAudio = language ? language !== 'en' : type === 'tv' && String(id) === '71446';
   _dismissedNextEpisodeKey = null;
   _episodeExplicitlySelected = false;
   _seriesResumeAnchor = type === 'tv'
@@ -1659,6 +1701,7 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
     type,
     season: startSeason,
     episode: startEpisode,
+    foreignAudio,
     tmdbData: null,
     epData: null,
     view: 'seasons'
@@ -1670,13 +1713,18 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
   _lastCloudCheckpointAt = 0;
   _lastLocalCheckpointAt = 0;
   _resumeConfirmationKey = null;
-  const englishDub = audio === 'english-dub' && Boolean(titanDubUrl(playerState));
+  const englishDub = (!audio || audio === 'english-dub') && !nativeFireTV && Boolean(titanDubUrl(playerState));
   resetProviderSession(type);
-  if (englishDub) {
+  if (englishDub && _providerCandidates.includes('arsenal')) {
     const sources = dubSources(!isTauri() && !nativeFireTV && !isElectron());
     _currentProviderKey = sources[0];
     _providerCandidates = [...new Set([...sources, 'platinum', ..._providerCandidates])];
     setPlayerState({ ...playerState, englishDub: true });
+  } else if (foreignAudio && !isTauri() && _providerCandidates.includes('arsenal')) {
+    // CineSrc exposes no browser audio-track command. VidLink can request
+    // English by label, without changing the user's saved default provider.
+    if (_currentProviderKey !== 'arsenal') showToast('Trying English audio on Arsenal. Change source in the player menu.', 'info');
+    _currentProviderKey = 'arsenal';
   } else if (audio === 'english-dub') {
     showToast('This special has no English dub listing. Choose a regular episode.', 'info');
   }
@@ -1725,7 +1773,7 @@ async function initPlayerData() {
       const url = `${BASE_URL}/movie/${mediaId}?language=en-US`;
       const data = await fetchWithAuth(url);
       if (requestId !== _metadataRequestId || playerState.id !== mediaId) return;
-      updatePlayerTitle(data.original_title || data.title);
+      updatePlayerTitle(data.title || data.original_title);
       if (playerNextBtn) playerNextBtn.style.display = 'none';
       if (playerEpBtn) {
         playerEpBtn.style.display = 'none';

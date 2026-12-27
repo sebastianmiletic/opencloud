@@ -204,7 +204,11 @@ async function createMainWindow(port) {
   mainWindow.webContents.on('did-frame-finish-load', (_event, isMainFrame, processId, routingId) => {
     if (isMainFrame) return;
     const frame = webFrameMain.fromId(processId, routingId);
-    if (!frame?.url.startsWith('https://cinesrc.st/embed/movie/')) return;
+    if (!frame || !/^https:\/\/cinesrc\.st\/embed\/(movie|tv)\//.test(frame.url)) return;
+    void fs.readFile(path.join(APP_DIR, 'js', 'native-audio.js'), 'utf8')
+      .then(script => frame.executeJavaScript(script))
+      .catch(error => console.warn('[Player] Could not select audio:', error.message));
+    if (!frame.url.startsWith('https://cinesrc.st/embed/movie/')) return;
     void fs.readFile(path.join(APP_DIR, 'js', 'native-movie-controls.js'), 'utf8')
       .then(script => frame.executeJavaScript(script))
       .catch(error => console.warn('[Player] Could not apply movie controls:', error.message));

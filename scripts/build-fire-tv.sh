@@ -37,7 +37,7 @@ unzip -p "$work_dir/webkit.aar" classes.jar > "$work_dir/webkit.jar"
 
 npm run build:web
 rsync -a --exclude='*.map' web-dist/ "$work_dir/assets/www/"
-cp fire-tv/assets/platinum-fullscreen.js "$work_dir/assets/"
+cat js/native-audio.js fire-tv/assets/platinum-fullscreen.js > "$work_dir/assets/platinum-fullscreen.js"
 
 "$build_tools/aapt2" compile --dir fire-tv/res -o "$work_dir/resources.zip"
 "$build_tools/aapt2" link -I "$android_jar" --manifest fire-tv/AndroidManifest.xml \
