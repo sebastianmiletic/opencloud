@@ -221,11 +221,10 @@
           <div id="snapFeature" hidden>
             <div class="snap-copy">
               <strong>Avengers: Endgame</strong>
-              <p>For Iron Man’s snap at midnight, press play from 0:00 on December 31 at <b>9:29:30 PM</b> local time.</p>
-              <small>Use 1× speed. Timing can vary by cut or buffering.</small>
+              <p>For Iron Man’s snap at midnight, press play from 0:00 on December 31 at <b>9:29:29 PM</b> local time.</p>
             </div>
             <div class="snap-clock"><span id="snapLabel"></span><span id="snapTime" role="timer"></span></div>
-            <button type="button" class="btn btn-primary" id="snapOpen"><i class="fas fa-play" aria-hidden="true"></i> Open player</button>
+            <button type="button" class="btn btn-primary" id="snapOpen"><i class="fas fa-play" aria-hidden="true"></i> Open Platinum</button>
           </div>
           <div class="category-row" id="seasonalRow"></div>
         </section>
@@ -1471,6 +1470,19 @@
       <footer class="sports-standings-footer hidden" id="sportsStandingsSource">Standings data from ESPN</footer>
     </div>
   </section>
+
+  <dialog id="snapNotice" class="release-card" aria-labelledby="snapNoticeTitle" aria-describedby="snapNoticeDescription">
+    <form method="dialog">
+      <button class="modal-close" aria-label="Close countdown announcement"><i class="fas fa-times"></i></button>
+      <h2 id="snapNoticeTitle">Snap into the new year</h2>
+      <ul id="snapNoticeDescription">
+        <li><i class="fas fa-film" aria-hidden="true"></i>Get ready for Avengers: Endgame on New Year’s Eve.</li>
+        <li><i class="fas fa-tv" aria-hidden="true"></i>Open Platinum from the countdown on Home.</li>
+        <li><i class="fas fa-play" aria-hidden="true"></i>Press play at 9:29:29 PM local time for Iron Man’s snap at midnight.</li>
+      </ul>
+      <button id="snapNoticeDone" autofocus>Continue</button>
+    </form>
+  </dialog>
 
   <dialog id="whatsNewModal" class="release-card" aria-labelledby="whatsNewTitle" aria-describedby="whatsNewDescription">
     <form method="dialog">

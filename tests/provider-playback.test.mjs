@@ -1018,3 +1018,36 @@ for (const key of ['platinum', 'arsenal', 'vsembed']) {
     assert.equal(h.context._nextEpisodeTarget, null);
   });
 }
+
+test('only countdown launches restrict Endgame to Platinum and bypass the saved offset', async () => {
+  const { context: c } = playerHarness(await storageHarness(localHarness(), 'event'), movie, 'arsenal');
+  Object.assign(c, {
+    ENDGAME: 299534, snapPosition: () => 0,
+    catalogPlayerNames: {}, lockScroll() {}, startFrameMonitoring() {}, initPlayerData() {},
+    getProviderCandidates: () => ['arsenal', 'platinum', 'febbox'],
+    getSettings: () => ({ provider: 'arsenal' }),
+    getCurrentProgress: () => ({ 299534: { playbackSeconds: 512, durationSeconds: 10896 } }),
+    loadPlayerIframe: () => { c.loaded = new URL(c.getPlayerSrc()); }
+  });
+  c.playerOverlay.setAttribute = () => {};
+  c.document.body.classList.add = () => {};
+  runInNewContext([
+    segment('function resetProviderSession(', 'function clearPlaybackWatchdog('),
+    segment('export async function openPlayer(', 'function updatePlayerTitle(').replace('export ', '')
+  ].join('\n'), c);
+  const event = () => c.openPlayer(299534, 'movie', undefined, undefined, '', '', { snapEvent: true });
+  await event();
+  assert.deepEqual([...c._providerCandidates], ['platinum']);
+  assert.equal(c.loaded.hostname, 'cinesrc.st');
+  assert.equal(c.loaded.searchParams.get('lastserver'), 'nebula');
+  assert.equal(c.loaded.searchParams.get('t'), '0');
+  assert.equal(c.loaded.searchParams.get('autoplay'), 'false');
+  c.snapPosition = () => 1831;
+  await event();
+  assert.equal(c.loaded.searchParams.get('t'), '1831');
+  await c.openPlayer(299534, 'movie');
+  assert.equal(c.loaded.hostname, 'vidlink.pro');
+  assert.equal(c.loaded.searchParams.get('startAt'), '512');
+  assert.equal(c.playerState.snapEvent, false);
+  assert.equal(c.playerState.platinumServer, undefined);
+});

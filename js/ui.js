@@ -248,7 +248,7 @@ export function initNav() {
   });
   initMovieDownloads();
   initShelfScrolling();
-  document.getElementById('snapOpen').onclick = () => openPlayer(ENDGAME, 'movie');
+  document.getElementById('snapOpen').onclick = () => openPlayer(ENDGAME, 'movie', undefined, undefined, '', '', { snapEvent: true });
   window.addEventListener('opencloud:seasonal-change', loadSeasonalPicks);
   const seedButton = document.getElementById('recommendationSeed');
   const seedOptions = document.getElementById('recommendationOptions');

@@ -1,3 +1,4 @@
+import { ENDGAME, snapPosition } from './seasonal.js';
 import { createFebBox } from './febbox.js';
 import { cuesAt, episodeMarkers } from './episode-cues.js';
 import { titanDubUrl, dubSources } from './titan-dub.js';
@@ -246,9 +247,9 @@ function renderProviderMenu() {
   const heading = document.createElement('div');
   heading.className = 'player-provider-menu-heading';
   const headingText = document.createElement('span');
-  headingText.textContent = 'Choose player';
+  headingText.textContent = playerState.snapEvent ? 'Midnight countdown' : 'Choose player';
   const headingHint = document.createElement('small');
-  headingHint.textContent = playerState.englishDub ? 'Choose a dub source' : 'Your position is saved';
+  headingHint.textContent = playerState.snapEvent ? 'Platinum only' : playerState.englishDub ? 'Choose a dub source' : 'Your position is saved';
   heading.append(headingText, headingHint);
   playerProviderMenu.appendChild(heading);
 
@@ -373,6 +374,7 @@ function handleProviderMenuKeydown(event) {
 }
 
 async function switchPlayerProvider(providerKey, server) {
+  if (playerState.snapEvent && providerKey !== 'platinum') return false;
   if (server && (providerKey !== 'platinum' || !PLATINUM_SERVERS.includes(server))) return false;
   if (!PROVIDERS[providerKey] || !_providerCandidates.includes(providerKey)) return false;
   if (providerKey === _currentProviderKey && !server) {
@@ -416,7 +418,7 @@ async function switchPlayerProvider(providerKey, server) {
 
 function resetProviderSession(type) {
   closeProviderMenu();
-  _providerCandidates = getProviderCandidates(type);
+  _providerCandidates = playerState.snapEvent ? ['platinum'] : getProviderCandidates(type);
   _currentProviderKey = _providerCandidates[0] || getSettings().provider;
   _attemptedProviders = new Set();
   _providerProbeFailures = 0;
@@ -727,6 +729,7 @@ function playbackContextKey(context = currentPlaybackContext()) {
 }
 
 function getCurrentResumePoint() {
+  if (playerState.snapEvent) return { seconds: snapPosition(new Date()), durationSeconds: 0 };
   const context = currentPlaybackContext();
   if (!context) return { seconds: 0, durationSeconds: 0 };
   const progressItem = getCurrentProgress()[context.id];
@@ -853,6 +856,8 @@ function persistPlaybackSample(detail, forceCloud = false, forceLocal = forceClo
   const checkpointResolvers = _checkpointResolvers.splice(0);
   checkpointResolvers.forEach(resolve => resolve(true));
 
+  // Preloading at zero for midnight must not erase an ordinary resume point.
+  if (playerState.snapEvent && !_mediaStarted && detail.eventName !== 'playing') return true;
   const saved = getCurrentProgress()[context.id];
   const entry = context.type === 'tv' ? saved?.episodes?.[episodeProgressKey(context.season, context.episode)]
     : saved?.episodes?.movie;
@@ -1551,7 +1556,7 @@ function getPlayerSrc(providerKey = _currentProviderKey, restart) {
     ? getProviderUrlFor(providerKey, 'movie', p.id)
     : getProviderUrlFor(providerKey, 'tv', p.id, p.season, p.episode);
   if (playerState.englishDub && providerKey === 'arsenal') raw = titanDubUrl(p) || raw;
-  if (!isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
+  if (!p.snapEvent && !isTauri()) raw = withBrowserResume(raw, providerKey, getCurrentResumePoint().seconds);
   if (providerKey === 'arsenal') {
     const url = new URL(raw);
     url.searchParams.set('selectedLanguage', 'eng');
@@ -1571,6 +1576,11 @@ function getPlayerSrc(providerKey = _currentProviderKey, restart) {
   }
   if (providerKey === 'platinum') {
     const url = new URL(raw);
+    if (p.snapEvent) {
+      url.searchParams.set('t', String(getCurrentResumePoint().seconds));
+      url.searchParams.set('continueprompt', 'false');
+      url.searchParams.set('autoplay', 'false');
+    }
     const server = preferredPlatinumServer(p);
     if (server) {
       url.searchParams.set('prioritize', 'true');
@@ -1782,7 +1792,7 @@ const catalogPlayerNames = {
   netflix: 'Netflix', disney: 'Disney+', prime: 'Prime Video', hbo: 'HBO Max', apple: 'Apple TV+'
 };
 
-export async function openPlayer(id, type, season, episode, app = '', audio = '') {
+export async function openPlayer(id, type, season, episode, app = '', audio = '', options = {}) {
   if (!playerOverlay || !playerFrame) return;
   // Opening another title must not discard its last unsaved media sample.
   flushPlaybackCheckpoint();
@@ -1818,9 +1828,12 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
   _episodeExplicitlySelected = false;
   _seriesResumeAnchor = type === 'tv'
     ? { season: Number(startSeason), episode: Number(startEpisode) } : null;
+  const snapEvent = options.snapEvent === true && type === 'movie' && Number(id) === ENDGAME;
   setPlayerState({
     id,
     type,
+    snapEvent,
+    platinumServer: snapEvent ? 'nebula' : undefined,
     season: startSeason,
     episode: startEpisode,
     tmdbData: null,
@@ -1860,7 +1873,7 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
   playerOverlay.classList.remove('closing');
   window.dispatchEvent(new CustomEvent('opencloud:player-opened'));
   lockScroll();
-  window.dispatchEvent(new CustomEvent('watchStarted', { detail: { id, type, season: startSeason, episode: startEpisode } }));
+  window.dispatchEvent(new CustomEvent('watchStarted', { detail: { id, type, season: startSeason, episode: startEpisode, snapEvent } }));
   startFrameMonitoring();
   updatePlayerTitle('Loading…', startSeason, startEpisode);
   loadPlayerIframe();

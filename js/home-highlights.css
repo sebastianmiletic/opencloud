@@ -137,7 +137,6 @@ body.device-tv #topTenRow { --rank-tile: clamp(11rem, 17vw, 16rem); }
 .snap-copy { flex: 1 1 23rem; }
 .snap-copy strong { font-size: clamp(1.3rem, 2.5vw, 2rem); letter-spacing: -.035em; }
 .snap-copy p { margin: .45rem 0 .25rem; max-width: 52ch; line-height: 1.45; font-size: .94rem; }
-.snap-copy small { color: #ddd; font-size: .8rem; }
 .snap-clock { display: grid; gap: .15rem; }
 #snapLabel { font-size: .82rem; font-weight: 600; }
 #snapTime {

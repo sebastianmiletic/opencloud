@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { easterSunday, holidayFor, newYearMovies, snapCountdown, seasonalShelves } from '../js/seasonal.js';
+import { easterSunday, holidayFor, newYearMovies, snapCountdown, snapPosition, seasonalShelves } from '../js/seasonal.js';
 
 test('seasonal themes change on local calendar boundaries, including across New Year', () => {
   assert.equal(holidayFor(new Date(2026, 10, 30, 23, 59)), '');
@@ -33,11 +33,13 @@ test('New Year includes all six movies, pins Endgame and respects sitewide audie
 
 test('snap countdown uses local midnight, with late seek and no stale timer in January', () => {
   const at = (h, m, s, ms = 0) => snapCountdown(new Date(2026, 11, 31, h, m, s, ms));
-  assert.equal(snapCountdown(new Date(2026, 11, 27, 21, 29, 30)).time, '4d 00:00:00');
-  assert.deepEqual(at(21, 29, 29, 999), { label: 'Start in', time: '00:00:01' });
-  assert.deepEqual(at(21, 29, 30), { label: 'Start now', time: '00:00:00' });
-  assert.deepEqual(at(22, 0, 0), { label: 'Seek to', time: '00:30:30' });
-  assert.equal(at(23, 59, 59).time, '02:30:29');
+  assert.equal(snapCountdown(new Date(2026, 11, 27, 21, 29, 29)).time, '4d 00:00:00');
+  assert.deepEqual(at(21, 29, 28, 999), { label: 'Start in', time: '00:00:01' });
+  assert.deepEqual(at(21, 29, 29), { label: 'Start now', time: '00:00:00' });
+  assert.deepEqual(at(22, 0, 0), { label: 'Seek to', time: '00:30:31' });
+  assert.equal(at(23, 59, 59).time, '02:30:30');
+  assert.equal(snapPosition(new Date(2026, 11, 31, 21, 0)), 0);
+  assert.equal(snapPosition(new Date(2026, 11, 31, 22, 0)), 1831);
   assert.equal(snapCountdown(new Date(2027, 0, 1)), null);
   assert.equal(snapCountdown(new Date(2027, 11, 26)), null);
 });

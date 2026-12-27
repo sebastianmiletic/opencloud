@@ -6,7 +6,7 @@ import { runInNewContext } from 'node:vm';
 const source = readFileSync(new URL('../js/whats-new.js', import.meta.url), 'utf8')
   .replace(/^import .*$/m, '').replace('export function', 'function');
 
-function setup() {
+function setup(now = new Date(2026, 9, 1)) {
   const origin = 'https://opencloud-web.onrender.com';
   const state = { id: 'alex', seen: 'render-books-v1', busy: false, saves: [], views: 0 };
   const timers = [];
@@ -17,16 +17,17 @@ function setup() {
     close() { this.open = false; }
   };
   const context = {
+    Date: class extends Date { constructor() { super(now); } },
     window: { ENV: { WHATS_NEW_ORIGIN: origin }, location: { origin } },
     document: {
-      getElementById: id => id === 'whatsNewModal' ? modal : null,
+      getElementById: id => { state.modalId = id; return modal; },
       querySelector: () => state.busy
     },
     localStorage: { getItem: key => local.get(key), setItem: (key, value) => local.set(key, value) },
     getCurrentAuthUser: () => ({ id: state.id }),
     getSupabaseClient: () => ({ auth: {
       getUser: async () => ({ data: { user: { user_metadata: { opencloud_whats_new_seen: state.seen } } } }),
-      updateUser: async ({ data }) => state.saves.push(data.opencloud_whats_new_seen)
+      updateUser: async ({ data }) => state.saves.push(Object.values(data)[0])
     } }),
     setTimeout: fn => timers.push(fn)
   };
@@ -77,6 +78,34 @@ test('no notice outside the configured web origin or without an account', async 
   state.id = 'alex';
   context.window.location.origin = 'https://preview.example.org';
   show();
+  await tick();
+  assert.equal(state.views, 0);
+});
+
+test('the Endgame notice takes precedence once per account through New Year’s Eve', async () => {
+  const now = new Date(2026, 11, 31, 20);
+  const { state, modal, show, tick } = setup(now);
+  state.seen = 'render-player-v2';
+  show();
+  await tick();
+  assert.equal(state.modalId, 'snapNotice');
+  assert.deepEqual(state.saves, ['endgame-midnight-2026']);
+  modal.close();
+  show();
+  await tick();
+  assert.equal(state.views, 1);
+  now.setDate(32);
+  show();
+  await tick();
+  assert.equal(state.modalId, 'whatsNewModal');
+  assert.equal(state.views, 1);
+});
+
+test('a queued countdown notice expires at midnight', async () => {
+  const now = new Date(2026, 11, 31, 23, 59, 59);
+  const { state, show, tick } = setup(now);
+  show();
+  now.setSeconds(60);
   await tick();
   assert.equal(state.views, 0);
 });

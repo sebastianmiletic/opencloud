@@ -34,8 +34,17 @@ export function newYearMovies(rows) {
   return { picks: movie(...new Set([ENDGAME, ...ranked, ...picks])), ranked };
 }
 
-// Disney's New Year's Eve guide places the snap at 2:30:30 from the start.
-const snapSeconds = 2 * 3600 + 30 * 60 + 30;
+// Platinum / Nebula, 3:01:36 cut. The flash begins during 2:30:31.
+const snapSeconds = 2 * 3600 + 30 * 60 + 31;
+function secondsUntilStart(now) {
+  const midnight = new Date(now.getFullYear() + 1, 0, 1);
+  return Math.ceil((midnight - now) / 1000) - snapSeconds;
+}
+
+export function snapPosition(now) {
+  return Math.max(0, -secondsUntilStart(now));
+}
+
 function clock(seconds) {
   return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
     .map(value => String(value).padStart(2, '0')).join(':');
@@ -43,8 +52,7 @@ function clock(seconds) {
 
 export function snapCountdown(now) {
   if (now.getMonth() !== 11 || now.getDate() < 27) return null;
-  const midnight = new Date(now.getFullYear() + 1, 0, 1);
-  const remaining = Math.ceil((midnight - now) / 1000) - snapSeconds;
+  const remaining = secondsUntilStart(now);
   if (remaining < 0) return { label: 'Seek to', time: clock(-remaining) };
   if (!remaining) return { label: 'Start now', time: '00:00:00' };
   const days = Math.floor(remaining / 86400);
@@ -69,7 +77,7 @@ export function initSnapCountdown() {
     if (!document.hidden) timer = setTimeout(tick, 1000 - now.getMilliseconds());
   }
   window.addEventListener('watchStarted', ({ detail }) => {
-    watching = detail?.type === 'movie' && Number(detail.id) === ENDGAME;
+    watching = detail?.snapEvent === true && detail.type === 'movie' && Number(detail.id) === ENDGAME;
     tick();
   });
   window.addEventListener('opencloud:player-closed', () => { watching = false; tick(); });

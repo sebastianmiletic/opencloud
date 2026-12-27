@@ -1,12 +1,17 @@
 import { getCurrentAuthUser, getSupabaseClient } from './auth.js';
 
-const NOTICE_ID = 'render-player-v2';
-const NOTICE_FIELD = 'opencloud_whats_new_seen';
+function eventYear() {
+  const now = new Date();
+  return now.getMonth() === 11 && now.getDate() >= 27 ? now.getFullYear() : null;
+}
 
 export function showWhatsNewOnce() {
   if (window.ENV?.WHATS_NEW_ORIGIN !== window.location.origin) return;
   const user = getCurrentAuthUser();
-  const modal = document.getElementById('whatsNewModal');
+  const year = eventYear();
+  const NOTICE_ID = year ? 'endgame-midnight-' + year : 'render-player-v2';
+  const NOTICE_FIELD = year ? 'opencloud_snap_notice_seen' : 'opencloud_whats_new_seen';
+  const modal = document.getElementById(year ? 'snapNotice' : 'whatsNewModal');
   if (!user?.id || !modal) return;
 
   const storageKey = `oc_user_${user.id}_whats_new_${NOTICE_ID}`;
@@ -19,7 +24,7 @@ export function showWhatsNewOnce() {
   const auth = getSupabaseClient()?.auth;
 
   function openWhenReady() {
-    if (alreadySeen() || modal.open) return;
+    if (alreadySeen() || modal.open || eventYear() !== year) return;
     if (document.hidden || document.querySelector('dialog[open], .modal:not(.hidden), .player-overlay:not(.hidden), .ep-popover-overlay:not(.hidden)')) {
       setTimeout(openWhenReady, 500);
       return;
