@@ -5549,7 +5549,7 @@ span.hero-dot { cursor: default; pointer-events: none; }
 :root[data-holiday="christmas"] { --season-mark: url('./assets/seasonal/christmas.svg'); --season-tint: #23483e; --season-accent: #fff; }
 :root[data-holiday="halloween"] { --season-mark: url('./assets/seasonal/halloween.svg'); --season-tint: #502e24; --season-accent: #ffc494; }
 :root[data-holiday="easter"] { --season-mark: url('./assets/seasonal/easter.svg'); --season-tint: #493957; --season-accent: #f6dfae; }
-:root[data-holiday="newyear"] { --season-mark: url('./assets/seasonal/newyear.svg'); --season-tint: #383056; --season-accent: #f4d58a; }
+:root[data-holiday="newyear"] { --season-mark: url('./assets/seasonal/newyear.svg'); --season-tint: #383056; --season-accent: #fff; }
 :root[data-holiday="valentine"] { --season-mark: url('./assets/seasonal/valentine.svg'); --season-tint: #542e43; --season-accent: #ffccd9; }
 [data-holiday] :is(#logoHome, .auth-brand) i {
   display: inline-block;

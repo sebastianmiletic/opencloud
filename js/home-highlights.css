@@ -68,7 +68,13 @@ body.device-tv #topTenRow { --rank-tile: clamp(11rem, 17vw, 16rem); }
   font-weight: 800;
   font-variant-numeric: tabular-nums;
 }
-.hero-info .opencloud-rank:not(:empty) { margin-inline-start: .4rem; }
+.hero-tags {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  column-gap: .65rem;
+}
+.hero-tags .opencloud-rank:not(:empty):not([hidden]) { margin-bottom: .75rem; }
 .opencloud-rank:empty, .opencloud-rank[hidden] { display: none; }
 .category-card .opencloud-rank:not(:empty):not([hidden]) {
   position: absolute;
