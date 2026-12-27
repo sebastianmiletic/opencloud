@@ -9,7 +9,7 @@
   isolation: isolate;
 }
 #topTenRow .card-poster {
-  box-shadow: -5px 3px 14px oklch(.08 .01 257 / .44);
+  box-shadow: -5px 3px 14px rgb(0 0 0 / .44);
 }
 .rank-number {
   position: absolute;
@@ -18,8 +18,8 @@
   inset: auto auto 0 -37.5%;
   overflow: visible;
   font: 900 136px/1 Arial, sans-serif;
-  fill: oklch(.3 .018 255);
-  stroke: oklch(.88 .015 250);
+  fill: #000;
+  stroke: #fff;
   stroke-width: 2.6;
   stroke-linejoin: round;
   paint-order: stroke fill;
@@ -29,13 +29,13 @@
   z-index: 1;
   clip-path: inset(0 0 0 50%);
   fill: transparent;
-  stroke: oklch(.97 .012 250 / .78);
+  stroke: #fff;
   stroke-width: 1.6;
-  filter: drop-shadow(0 1px 2px oklch(.09 .01 260 / .95));
+  filter: drop-shadow(0 1px 2px #000);
 }
 #topTenRow .category-card:is(:hover,:focus-visible) .rank-number:not(.rank-outline) {
-  fill: oklch(.5 .055 246);
-  stroke: oklch(.98 .008 250);
+  fill: #fff;
+  stroke: #000;
 }
 #topTenRow .rank-number.rank-ten { left: -45%; }
 #topTenRow .rank-outline.rank-ten { clip-path: inset(0 0 0 60%); }
@@ -46,31 +46,40 @@ body.device-tv #topTenRow { --rank-tile: clamp(11rem, 17vw, 16rem); }
   display: inline-flex;
   align-items: center;
   vertical-align: middle;
-  gap: .42em;
-  padding: .35em .7em;
-  border-radius: .38rem;
-  color: oklch(.96 .025 245);
-  background: oklch(.21 .037 252 / .85);
-  box-shadow: inset 0 0 0 1px oklch(.87 .06 246 / .27);
+  gap: .48em;
+  padding: 2px .78em 2px 2px;
+  border-radius: 999px;
+  background: rgb(0 0 0 / .92);
+  color: #fff;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / .24);
   font-size: .8125rem;
-  font-weight: 720;
+  font-weight: 600;
+  letter-spacing: -.015em;
   line-height: 1.2;
+  white-space: nowrap;
+  text-shadow: none;
   margin-bottom: .6rem;
 }
+.opencloud-rank > b {
+  padding: .24em .52em;
+  border-radius: inherit;
+  background: #fff;
+  color: #000;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
 .hero-info .opencloud-rank:not(:empty) { margin-inline-start: .4rem; }
-.opencloud-rank:empty { display: none; }
+.opencloud-rank:empty, .opencloud-rank[hidden] { display: none; }
 .category-card .opencloud-rank:not(:empty):not([hidden]) {
   position: absolute;
-  inset: .45rem auto auto .45rem;
-  font-size: .69rem;
-  background: oklch(.16 .025 250 / .94);
+  inset: .5rem auto auto .5rem;
+  font-size: .65625rem;
+  gap: .36em;
+  padding-inline-end: .6em;
+  margin: 0;
 }
-.opencloud-rank::before {
-  content: '';
-  width: .8em;
-  height: .8em;
-  background: oklch(.84 .1 234);
-  clip-path: polygon(0 90%, 0 50%, 24% 50%, 24% 90%, 37% 90%, 37% 28%, 61% 28%, 61% 90%, 74% 90%, 74% 4%, 100% 4%, 100% 90%);
+.category-card .opencloud-rank > b {
+  padding-inline: .4em;
 }
 :root[data-santa] { --season-mark: url('../assets/seasonal/christmas.svg'); }
 :root[data-santa] :is(#logoHome, .auth-brand) i,

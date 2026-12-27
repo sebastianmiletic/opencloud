@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { setRanks, rankNumber, rankText } from '../js/top-ten.js';
+import { setRanks, rankBadge, rankNumber, rankText } from '../js/top-ten.js';
 import { seasonalIcon, holidayFor } from '../js/seasonal.js';
 
 test('Top 10 preserves ranks across missing metadata and separates movies from series', () => {
@@ -27,4 +27,13 @@ test('Santa icon stays through December without delaying the New Year shelf', ()
   assert.equal(seasonalIcon(new Date(2027, 0, 1)), 'newyear');
   assert.equal(seasonalIcon(new Date(2027, 0, 4)), '');
   assert.equal(seasonalIcon(december, 'halloween'), 'halloween');
+});
+
+test('rank badges highlight only the number and clear when the ranking changes', () => {
+  setRanks([1, 2, 10].map(rank_no => ({ media_type: 'tv', tmdb_id: rank_no, rank_no })));
+  for (const n of [1, 2, 10]) {
+    assert.equal(rankBadge('tv:' + n), `<b>#${n}</b> on OpenCloud`);
+  }
+  setRanks([]);
+  assert.equal(rankBadge('tv:1'), '');
 });

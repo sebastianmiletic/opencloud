@@ -39,7 +39,7 @@ import { addTitleArtwork } from './title-art.js';
 import { initProviderBrowse, watchRegion } from './provider-browse.js';
 import { appleTitleMetadata, loadAppleTitleDetails } from './apple-title-details.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
-import { rankText, rankNumber, setRanks } from './top-ten.js';
+import { rankBadge, rankNumber, setRanks } from './top-ten.js';
 import { seasonalShelves } from './seasonal.js';
 
 /* DOM refs */
@@ -1463,15 +1463,15 @@ let refreshedAt = 0;
 function updateRankTags() {
   for (const slide of document.querySelectorAll('.hero-slide[data-title-key]')) {
     const badge = slide.querySelector('.opencloud-rank');
-    if (badge) badge.textContent = rankText(slide.dataset.titleKey);
+    if (badge) badge.innerHTML = rankBadge(slide.dataset.titleKey);
   }
   for (const badge of document.querySelectorAll('.category-card .opencloud-rank')) {
     const { type, id } = badge.closest('.category-card').dataset;
-    badge.textContent = rankText(type + ':' + id);
+    badge.innerHTML = rankBadge(type + ':' + id);
   }
   const badge = document.getElementById('modalRank');
   if (badge) {
-    badge.textContent = rankText(currentModalItem?.media_type + ':' + currentModalItem?.id);
+    badge.innerHTML = rankBadge(currentModalItem?.media_type + ':' + currentModalItem?.id);
     badge.hidden = !badge.textContent;
   }
 }
@@ -2009,7 +2009,7 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
           <span class="card-poster-placeholder" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
           ${progressBadge}
-          ${rank || showProgress ? '' : `<span class="opencloud-rank">${rankText((item.media_type || type) + ':' + item.id)}</span>`}
+          ${rank || showProgress ? '' : `<span class="opencloud-rank">${rankBadge((item.media_type || type) + ':' + item.id)}</span>`}
           <span class="home-card-title"><span class="title-text-fallback">${escapeHtml(title)}</span></span>
         </span>
         ${rankNumber(rank, true)}

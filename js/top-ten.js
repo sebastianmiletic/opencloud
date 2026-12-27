@@ -15,6 +15,12 @@ export function rankText(key) {
   return rank ? `#${rank} on OpenCloud` : '';
 }
 
+// The only interpolated value is an integer validated by setRanks.
+export function rankBadge(key) {
+  const rank = ranks.get(key);
+  return rank ? `<b>#${rank}</b> on OpenCloud` : '';
+}
+
 export function rankNumber(rank, outline = false) {
   if (!Number.isInteger(rank) || rank < 1 || rank > 10) return '';
   return `<svg class="rank-number${outline ? ' rank-outline' : ''}${rank === 10 ? ' rank-ten' : ''}" aria-hidden="true" viewBox="0 0 100 100">
