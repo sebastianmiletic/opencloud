@@ -1,6 +1,16 @@
 // Installed in provider frames by the desktop and Fire TV shells.
 (() => {
   if (window === window.top) return;
+  // VidLink mutes autoplay. Restore sound once, respecting later manual mutes.
+  if (window.location?.origin === 'https://vidlink.pro') {
+    const started = new WeakSet();
+    document.addEventListener('playing', ({ target }) => {
+      if (!(target instanceof HTMLVideoElement) || !(target.duration >= 180) || started.has(target)) return;
+      started.add(target);
+      target.muted = false;
+    }, true);
+    document.addEventListener('emptied', e => started.delete(e.target), true);
+  }
   const selected = new WeakMap();
   const isEnglish = track => /^(en|eng)([-_]|$)/i.test(track.lang || track.language || '') ||
     /\b(English|ENG)\b/i.test(track.name || track.label || '');

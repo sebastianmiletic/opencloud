@@ -172,14 +172,24 @@
   to { opacity: 1; }
 }
 
-/* These providers keep their own controls accessible along the bottom edge. */
+/* Cross-origin providers draw their own bars. Cover that strip only while
+   our dock is visible, leaving the full picture intact during playback. */
 #playerOverlay[data-player-dock-visible][data-provider-chrome] {
-  --provider-control-clearance: 3.6rem;
-  --platinum-dock-height: calc(5.3rem + var(--provider-control-clearance));
+  --platinum-dock-height: max(106px, 6.75rem);
 }
 #playerOverlay[data-provider-chrome] .platinum-controls {
-  inset-block-end: var(--provider-control-clearance, 3.6rem);
-  background: linear-gradient(to top, oklch(.085 .013 258 / .88), transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: calc(var(--platinum-dock-height) + env(safe-area-inset-bottom));
+  background: #0b0d11;
+  pointer-events: auto;
+  animation: none;
+}
+#playerOverlay[data-provider-chrome] #platinumControls[hidden] { display: none; }
+#playerOverlay #playerSourceControls[aria-pressed="true"] {
+  background: var(--text-primary);
+  color: var(--bg-primary);
 }
 .platinum-controls input[data-readonly] {
   pointer-events: none;
@@ -187,3 +197,9 @@
 }
 .platinum-controls input[data-readonly]::-webkit-slider-thumb { opacity: 0; }
 .platinum-controls input[data-readonly]::-moz-range-thumb { opacity: 0; }
+
+body.player-active #toastContainer {
+  bottom: calc(max(118px, 7.5rem) + env(safe-area-inset-bottom));
+  max-width: calc(100vw - 3rem);
+}
+body.player-active #toastContainer .toast { min-width: 0; }

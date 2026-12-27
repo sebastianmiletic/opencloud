@@ -1074,7 +1074,7 @@ function handlePlayerFrameInput(detail) {
         isPlausiblePlaybackSample(detail.sample) && !detail.sample.englishAudio &&
         playerFrame && !playerFrame.dataset.audioNotice) {
       playerFrame.dataset.audioNotice = 'shown';
-      showToast('English audio unconfirmed. Check Platinum’s audio menu or select Arsenal for the dub.', 'info');
+      showToast('English audio unconfirmed. Select Arsenal to try the English dub.', 'info');
     }
     if (detail.sessionKey === playbackContextKey() && isPlausiblePlaybackSample(detail.sample)
       && detail.eventName === 'playing') {
@@ -1264,7 +1264,7 @@ function togglePlayerFullscreen() {
 
 export function initPlayer() {
   if (playerOverlay && !nativeFireTV) playerChrome = bindPlayerChrome(playerOverlay, '.player-header-bar, #platinumControls', {
-    menuOpen: () => Boolean(playerOverlay.querySelector(
+    menuOpen: () => playerOverlay.hasAttribute('data-source-controls') || Boolean(playerOverlay.querySelector(
       '#playerProviderMenu:not(.hidden), #playerCaptionsPanel:not(.hidden), #epPopoverOverlay:not(.hidden)'))
   });
   if (playerOverlay && !nativeFireTV) platinumControls = initPlatinumControls({
@@ -1453,18 +1453,20 @@ function getPlayerSrc(providerKey = _currentProviderKey, restart) {
     if (restart) {
       // VidLink falls back to its own saved position for offsets <= 1.
       url.searchParams.set('startAt', String(Math.max(1.01, restart.seconds)));
-      url.searchParams.set('autoPlay', 'true');
     }
+    // VidLink ties muted to lowercase autoplay. Only native frames can
+    // unmute after autoplay. Browsers need a gesture inside the video.
+    url.searchParams.set('autoplay', isTauri() ? 'true' : 'false');
     if (playerState.englishDub) url.searchParams.set('fallback', 'false');
     url.searchParams.set('primaryColor', 'f4f4f4');
     url.searchParams.set('secondaryColor', '444852');
     url.searchParams.set('iconColor', 'f4f4f4');
     url.searchParams.set('title', 'false');
-    raw = url.toString();
+    return url.toString();
   }
   if (providerKey === 'platinum') {
     const url = new URL(raw);
-    url.searchParams.set('controls', !nativeFireTV && (p.englishDub || p.foreignAudio) ? 'true' : 'false');
+    url.searchParams.set('controls', 'false');
     url.searchParams.set('color', '#f4f4f4');
     if (p.type === 'tv') url.searchParams.set('autonext', 'false');
     raw = url.toString();
@@ -1524,7 +1526,8 @@ function loadPlayerIframe(restart) {
   platinumControls?.reset(['platinum', 'vsembed', 'arsenal'].includes(providerKey), {
     canTransport: true,
     canSetAudio: providerKey === 'platinum' || desktopBridge,
-    hasProviderChrome: providerKey !== 'platinum' || Boolean(playerState.englishDub || playerState.foreignAudio)
+    hasProviderChrome: providerKey === 'arsenal' || providerKey === 'vsembed',
+    needsGesture: providerKey === 'arsenal' && !desktopBridge
   });
   const resumePoint = restart || getCurrentResumePoint();
   _sessionResumePoint = {
@@ -1701,7 +1704,6 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
     type,
     season: startSeason,
     episode: startEpisode,
-    foreignAudio,
     tmdbData: null,
     epData: null,
     view: 'seasons'

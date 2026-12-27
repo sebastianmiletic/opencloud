@@ -909,7 +909,7 @@ test('Arsenal pauses by detaching the frame and resumes at the most recent scrub
   c.sendSharedPlayerCommand('play');
   assert.equal(c.restart.searchParams.get('startAt'), '42');
   assert.equal(c.restart.searchParams.get('selectedLanguage'), 'eng');
-  assert.equal(c.restart.searchParams.get('autoPlay'), 'true');
+  assert.equal(c.restart.searchParams.get('autoplay'), 'false');
 });
 
 test('Plasma forwards shared controls and reports progress to the dock', async () => {
@@ -923,8 +923,21 @@ test('Plasma forwards shared controls and reports progress to the dock', async (
   assert.ok(h.commands.every(c => c.origin === 'https://vsembed.ru'));
 });
 
-test('Money Heist keeps the Platinum audio menu accessible and requests English on Arsenal', async () => {
+test('Platinum suppresses its controls even on foreign titles and dub routes', async () => {
   const h = playerHarness(await storageHarness(localHarness(), 'account-a'), { ...tv, id: '71446', foreignAudio: true });
-  assert.equal(new URL(h.context.getPlayerSrc()).searchParams.get('controls'), 'true');
+  assert.equal(new URL(h.context.getPlayerSrc()).searchParams.get('controls'), 'false');
+  h.context.playerState.englishDub = true;
+  assert.equal(new URL(h.context.getPlayerSrc()).searchParams.get('controls'), 'false');
+  h.context.playerState.englishDub = false;
   assert.equal(new URL(h.context.getPlayerSrc('arsenal')).searchParams.get('selectedLanguage'), 'eng');
+});
+
+test('Arsenal requests sound on initial web playback and next episodes', async () => {
+  const h = playerHarness(await storageHarness(localHarness(), 'account-a'), tv, 'arsenal');
+  for (const next of [false, true]) {
+    h.context._autoplayNextEpisode = next;
+    const { searchParams } = new URL(h.context.getPlayerSrc());
+    assert.equal(searchParams.get('autoplay'), 'false');
+    assert.equal(searchParams.has('autoPlay'), false);
+  }
 });

@@ -11,11 +11,14 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
   const volumeSlider = find('platinumVolume');
   const mute = find('platinumMute');
   const fullscreen = find('platinumFullscreen');
+  const sourceControls = find('playerSourceControls');
   const feedback = find('platinumFeedback');
   let enabled = false;
   let transport = true;
   let audio = true;
   let providerChrome = false;
+  let showingSource = false;
+  let waitingForGesture = false;
   let state = {};
   let previewTime;
   let previewVolume;
@@ -42,7 +45,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     const max = state.duration || 1;
     const shown = Math.max(0, Math.min(seconds, max));
     const hasPosition = state.position != null && state.duration > 0;
-    dock.hidden = !enabled;
+    dock.hidden = !enabled || showingSource;
     overlay.toggleAttribute('data-player-dock-visible', !dock.hidden);
     timeline.disabled = !hasPosition || !transport;
     timeline.toggleAttribute('data-readonly', hasPosition && !transport);
@@ -70,7 +73,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
   }
 
   function reset(active = enabled, {
-    newEpisode = false, canTransport = transport, canSetAudio = audio, hasProviderChrome = providerChrome
+    needsGesture = false, newEpisode = false, canTransport = transport, canSetAudio = audio, hasProviderChrome = providerChrome
   } = {}) {
     clearTimeout(pendingSeek?.timer);
     clearTimeout(pendingSeek?.check);
@@ -88,12 +91,28 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     overlay.toggleAttribute('data-provider-chrome', enabled && providerChrome);
     if (enabled) overlay.dataset.platinumUi = 'custom';
     else delete overlay.dataset.platinumUi;
-    feedback.textContent = '';
+    waitingForGesture = needsGesture;
+    feedback.textContent = needsGesture ? 'Press play in the video to start with sound.' : '';
+    sourceControls.classList.toggle('hidden', !enabled || !providerChrome);
+    showSourceControls(false);
+  }
+
+  function showSourceControls(active) {
+    showingSource = active;
+    overlay.toggleAttribute('data-source-controls', active);
+    sourceControls.setAttribute('aria-pressed', String(active));
+    label(sourceControls, active ? 'Show OpenCloud controls' : 'Show source controls', active ? 'rotate-left' : 'sliders');
     render();
   }
 
+  sourceControls.onclick = () => showSourceControls(!showingSource);
+
   function observe(signal) {
     if (!enabled || !signal) return;
+    if (waitingForGesture && signal.paused === false) {
+      waitingForGesture = false;
+      feedback.textContent = '';
+    }
     if (signal.ready && !awaitMetadata) {
       state.ready = true;
       requestState();
@@ -212,7 +231,7 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
       label(fullscreen, active ? 'Exit fullscreen' : 'Enter fullscreen', active ? 'compress' : 'expand');
     },
     handleKey(event, tv = false) {
-      if (!enabled || event.altKey || event.ctrlKey || event.metaKey) return false;
+      if (!enabled || showingSource || event.altKey || event.ctrlKey || event.metaKey) return false;
       const remote = fireRemoteAction(event.key, event.keyCode);
       switch (remote) {
         case 'toggle': return event.repeat || togglePlayback();
