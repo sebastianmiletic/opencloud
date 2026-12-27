@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
   <path fill="#c0d8ed" d="M7 30a6.5 6.5 0 0 1-1-13 9 9 0 0 1 17.8-1.5A7.3 7.3 0 0 1 24 30Z"/>
   <path fill="#eff8ff" d="M7 28a5.5 5.5 0 0 1-1-11 9 9 0 0 1 17.8-1.5A6.3 6.3 0 0 1 24 28Z"/>
-  <g shape-rendering="crispEdges">
+  <g shape-rendering="crispEdges" transform="translate(1 0)">
     <!-- Hand-stepped crown, with the tip folded over to the right. -->
     <path fill="#841a39" d="M6 14V9h2V6h2V4h3V2h3V1h7v1h3v2h2v3h1v4h-4V9h-2V8h-2v4h1v5h-3v-1h-4v-1h-4v-1Z"/>
     <path fill="#d8243d" d="M7 12V9h2V6h2V5h2V3h4V2h6v1h2v1h2v3h1v2h-3V7h-2V6h-3v2h-1v5h-5v-1Z"/>
