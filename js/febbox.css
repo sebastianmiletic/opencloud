@@ -7,6 +7,19 @@
   overflow: auto; z-index: 17; color: #f5f8ff;
   background: radial-gradient(ellipse at top, #1c2c45eb, #060a12f5 80%);
 }
+#febPanel:has(#febSetup:not([hidden])) {
+  background:
+    linear-gradient(#060a12db, transparent 18%, transparent 78%, #060a1299),
+    radial-gradient(ellipse at 50% 47%, #10151dbd, #10151d30 65%, #10151da8),
+    #10151d url('../assets/auth-poster-wall.webp') center / cover no-repeat;
+}
+@supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  #febPanel:has(#febSetup:not([hidden])) .feb-card {
+    background: rgb(14 19 31 / .68);
+    backdrop-filter: blur(24px) saturate(125%);
+    -webkit-backdrop-filter: blur(24px) saturate(125%);
+  }
+}
 #febPanel[hidden], #febPanel [hidden], #febBrowse[hidden], #febVideo[hidden],
 #febAudio[hidden], #playerOverlay[data-active-provider="febbox"] #playerFrame,
 #playerOverlay:has(#febPanel:not([hidden])) #platinumControls { display: none; }
