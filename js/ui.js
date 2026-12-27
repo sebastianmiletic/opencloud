@@ -40,7 +40,7 @@ import { initProviderBrowse, watchRegion } from './provider-browse.js';
 import { appleTitleMetadata, loadAppleTitleDetails } from './apple-title-details.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
 import { rankBadge, rankNumber, setRanks } from './top-ten.js';
-import { seasonalShelves } from './seasonal.js';
+import { ENDGAME, newYearMovies, seasonalShelves } from './seasonal.js';
 
 /* DOM refs */
 const searchToggle = document.getElementById('searchToggle');
@@ -248,6 +248,7 @@ export function initNav() {
   });
   initMovieDownloads();
   initShelfScrolling();
+  document.getElementById('snapOpen').onclick = () => openPlayer(ENDGAME, 'movie');
   window.addEventListener('opencloud:seasonal-change', loadSeasonalPicks);
   const seedButton = document.getElementById('recommendationSeed');
   const seedOptions = document.getElementById('recommendationOptions');
@@ -314,6 +315,7 @@ export function initNav() {
     if (currentTab === 'home') {
       void loadContinueWatching();
       void loadTopTen();
+      if (document.documentElement.dataset.holiday === 'newyear') void loadSeasonalPicks();
       void loadRecommendations();
     }
   });
@@ -1465,7 +1467,7 @@ function updateRankTags() {
     const badge = slide.querySelector('.opencloud-rank');
     if (badge) badge.innerHTML = rankBadge(slide.dataset.titleKey);
   }
-  for (const badge of document.querySelectorAll('.category-card .opencloud-rank')) {
+  for (const badge of document.querySelectorAll('.category-card .opencloud-rank:not(.new-year-pick)')) {
     const { type, id } = badge.closest('.category-card').dataset;
     badge.innerHTML = rankBadge(type + ':' + id);
   }
@@ -1515,9 +1517,22 @@ async function loadSeasonalPicks() {
   section.classList.add('hidden');
   row.replaceChildren();
   if (!shelf) return;
+  let picks = shelf.picks;
+  let title = shelf.title;
+  if (holiday === 'newyear') {
+    section.classList.remove('hidden');
+    document.getElementById('seasonalTitle').textContent = title;
+    try {
+      const { data } = await getSupabaseClient()?.rpc('opencloud_new_year_movies') || {};
+      if (run !== seasonalRun) return;
+      const result = newYearMovies(data || []);
+      picks = result.picks;
+      if (result.ranked.length) title = 'New Year’s Picks & Most Watched';
+    } catch { /* The curated films remain available offline. */ }
+  }
   const items = [];
-  for (let index = 0; index < shelf.picks.length; index += 4) {
-    const batch = await Promise.allSettled(shelf.picks.slice(index, index + 4).map(async ([media_type, id]) => {
+  for (let index = 0; index < picks.length; index += 4) {
+    const batch = await Promise.allSettled(picks.slice(index, index + 4).map(async ([media_type, id]) => {
       const data = await fetchWithAuth(`${BASE_URL}/${media_type}/${id}?language=en-US`);
       const poster_path = shelf.posterOverrides?.[id] || data?.poster_path;
       return data?.id === id && poster_path ? { ...data, media_type, poster_path } : null;
@@ -1525,8 +1540,12 @@ async function loadSeasonalPicks() {
     if (run !== seasonalRun) return;
     items.push(...batch.filter(result => result.status === 'fulfilled' && result.value).map(result => result.value));
     if (!items.length) continue;
-    document.getElementById('seasonalTitle').textContent = shelf.title;
-    document.getElementById('seasonalSection').querySelector('.shelf-remove')?.setAttribute('aria-label', `Remove ${shelf.title} row`);
+    document.getElementById('seasonalTitle').textContent = title;
+    const backdrop = items.find(item => item.id === ENDGAME)?.backdrop_path;
+    if (holiday === 'newyear' && /^\/[\w-]+\.jpg$/.test(backdrop || '')) {
+      document.getElementById('snapFeature').style.setProperty('--snap-art', `url("${IMG_BASE}w1280${backdrop}")`);
+    }
+    document.getElementById('seasonalSection').querySelector('.shelf-remove')?.setAttribute('aria-label', `Remove ${title} row`);
     renderCategoryRow(row.id, items, 'movie');
     section.classList.remove('hidden');
   }
@@ -1985,6 +2004,7 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
     const poster = item.poster_path ? `${IMG_BASE}w342${item.poster_path}` : '';
     const title = item.title || item.name || 'Untitled';
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+    const featured = containerId === 'seasonalRow' && item.id === ENDGAME && document.documentElement.dataset.holiday === 'newyear';
     const rank = containerId === 'topTenRow' ? item.rank : null;
     const progressBadge = (showProgress && item._savedProgress)
       ? `<span class="card-progress">S${item._savedProgress.season} E${item._savedProgress.episode}</span>`
@@ -2009,7 +2029,7 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
           <span class="card-poster-placeholder" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
           ${progressBadge}
-          ${rank || showProgress ? '' : `<span class="opencloud-rank">${rankBadge((item.media_type || type) + ':' + item.id)}</span>`}
+          ${featured ? '<span class="opencloud-rank new-year-pick"><b>#1</b> New Year’s pick</span>' : rank || showProgress ? '' : `<span class="opencloud-rank">${rankBadge((item.media_type || type) + ':' + item.id)}</span>`}
           <span class="home-card-title"><span class="title-text-fallback">${escapeHtml(title)}</span></span>
         </span>
         ${rankNumber(rank, true)}

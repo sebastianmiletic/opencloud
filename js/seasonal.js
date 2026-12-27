@@ -13,11 +13,70 @@ export const seasonalShelves = {
   easter: { title: 'Easter Movies & Shows', picks: [
     ...tv(85077), ...movie(335778, 615, 30628), ...tv(19649, 43899), ...movie(9837, 50359)
   ] },
-  newyear: { title: 'New Year’s Movie Night', picks: movie(62838, 639, 284, 122906) },
+  newyear: {
+    title: 'New Year’s Movie Picks',
+    picks: movie(299534, 140607, 19995, 76600, 634649, 13)
+  },
   valentine: { title: 'Valentine’s Movies & Shows', picks: [
     ...movie(4951, 4348, 455207, 122906), ...tv(124834, 91602)
   ] }
 };
+
+export const ENDGAME = seasonalShelves.newyear.picks[0][1];
+
+export function newYearMovies(rows) {
+  const picks = seasonalShelves.newyear.picks.map(([, id]) => id);
+  const watched = [...new Set(rows.map(row => row?.tmdb_id)
+    .filter(id => Number.isSafeInteger(id) && id > 0 && id !== ENDGAME))];
+  // Reserve room for every requested film, then rank the rest by audience.
+  const extras = watched.filter(id => !picks.includes(id)).slice(0, 10 - picks.length);
+  const ranked = watched.filter(id => picks.includes(id) || extras.includes(id));
+  return { picks: movie(...new Set([ENDGAME, ...ranked, ...picks])), ranked };
+}
+
+// Disney's New Year's Eve guide places the snap at 2:30:30 from the start.
+const snapSeconds = 2 * 3600 + 30 * 60 + 30;
+function clock(seconds) {
+  return [Math.floor(seconds / 3600), Math.floor(seconds / 60) % 60, seconds % 60]
+    .map(value => String(value).padStart(2, '0')).join(':');
+}
+
+export function snapCountdown(now) {
+  if (now.getMonth() !== 11 || now.getDate() < 27) return null;
+  const midnight = new Date(now.getFullYear() + 1, 0, 1);
+  const remaining = Math.ceil((midnight - now) / 1000) - snapSeconds;
+  if (remaining < 0) return { label: 'Seek to', time: clock(-remaining) };
+  if (!remaining) return { label: 'Start now', time: '00:00:00' };
+  const days = Math.floor(remaining / 86400);
+  return { label: 'Start in', time: (days ? days + 'd ' : '') + clock(remaining % 86400) };
+}
+
+export function initSnapCountdown() {
+  const feature = document.getElementById('snapFeature');
+  const hint = document.getElementById('snapHint');
+  let watching = false;
+  let timer;
+  function tick() {
+    clearTimeout(timer);
+    const now = new Date();
+    const cue = document.documentElement.dataset.holiday === 'newyear' && snapCountdown(now);
+    feature.hidden = !cue;
+    hint.hidden = !cue || !watching;
+    if (!cue) return;
+    document.getElementById('snapLabel').textContent = cue.label;
+    document.getElementById('snapTime').textContent = cue.time;
+    if (watching) hint.textContent = cue.label + ' · ' + cue.time;
+    if (!document.hidden) timer = setTimeout(tick, 1000 - now.getMilliseconds());
+  }
+  window.addEventListener('watchStarted', ({ detail }) => {
+    watching = detail?.type === 'movie' && Number(detail.id) === ENDGAME;
+    tick();
+  });
+  window.addEventListener('opencloud:player-closed', () => { watching = false; tick(); });
+  window.addEventListener('opencloud:seasonal-change', tick);
+  document.addEventListener('visibilitychange', tick);
+  tick();
+}
 
 // Gregorian computus for Western Easter Sunday.
 export function easterSunday(year) {
@@ -74,6 +133,7 @@ function updateSnow(active) {
 }
 
 export function initSeasonalTheme() {
+  initSnapCountdown();
   const root = document.documentElement;
   const favicon = document.querySelector('link[rel="icon"]');
   const originalIcon = favicon?.href;

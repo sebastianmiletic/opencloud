@@ -218,6 +218,15 @@
 
         <section class="category-section hidden" id="seasonalSection" aria-labelledby="seasonalTitle">
           <div class="category-header"><h3 id="seasonalTitle">Seasonal Picks</h3></div>
+          <div id="snapFeature" hidden>
+            <div class="snap-copy">
+              <strong>Avengers: Endgame</strong>
+              <p>For Iron Man’s snap at midnight, press play from 0:00 on December 31 at <b>9:29:30 PM</b> local time.</p>
+              <small>Use 1× speed. Timing can vary by cut or buffering.</small>
+            </div>
+            <div class="snap-clock"><span id="snapLabel"></span><span id="snapTime" role="timer"></span></div>
+            <button type="button" class="btn btn-primary" id="snapOpen"><i class="fas fa-play" aria-hidden="true"></i> Open player</button>
+          </div>
           <div class="category-row" id="seasonalRow"></div>
         </section>
 
@@ -1042,6 +1051,7 @@
     </div>
     <div class="player-frame-wrap">
       <div class="player-caption-layer"><div id="playerCaptionText" dir="auto" hidden></div></div>
+      <span id="snapHint" role="timer" hidden></span>
       <button id="playerSkipIntro" type="button" hidden>Skip intro <i class="fas fa-forward-step" aria-hidden="true"></i></button>
       <aside class="player-up-next hidden" id="playerUpNext" aria-live="polite" aria-label="Up next">
         <img id="playerUpNextArt" alt="" hidden>
