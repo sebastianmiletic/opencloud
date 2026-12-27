@@ -48,6 +48,10 @@ export function parseProviderEvent(event, options, previous = {}) {
   const protocol = BROWSER_PLAYBACK[providerKey].protocol;
   let data, name;
   if (protocol === 'cinesrc') {
+    if (envelope.type === 'cinesrc:sourceused') {
+      return typeof envelope.sourceId === 'string' && /^[a-z0-9-]{1,32}$/.test(envelope.sourceId)
+        ? { kind: 'server', id: envelope.sourceId } : null;
+    }
     if (envelope.type === 'cinesrc:ready') return { kind: 'ready' };
     if (envelope.type === 'cinesrc:nextepisode') {
       const season = Number(envelope.season), episode = Number(envelope.episode);
@@ -157,4 +161,17 @@ export function plasmaCommand(command, args = []) {
     return { player: true, action: `seek${Math.round(args[0])}` };
   }
   return null;
+}
+
+// CineSrc server preferences are distinct from the account's OpenCloud provider.
+// Keep a manual choice local to this episode, including retries and resume.
+export const PLATINUM_SERVERS = Object.freeze(['nebula', 'thunder', 'comet', 'aurora']);
+
+export function preferredPlatinumServer(context) {
+  if (PLATINUM_SERVERS.includes(context.platinumServer)) return context.platinumServer;
+  if (context.type !== 'tv' || String(context.id) !== '71446') return null;
+  // Nebula has an English default for the early multi-audio episodes, but
+  // its single-track editions cannot be switched via the browser API.
+  if (Number(context.season) === 1 && [3, 7, 11, 12, 13].includes(Number(context.episode))) return 'thunder';
+  return 'nebula';
 }

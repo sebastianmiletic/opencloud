@@ -127,7 +127,7 @@ test('player provider picker is accessible and checkpoints before switching sour
   assert.match(html, /id="playerHealth"[^>]*aria-haspopup="menu"[^>]*aria-expanded="false"/);
   assert.match(html, /id="playerProviderMenu"[^>]*role="menu"[^>]*aria-label="Choose playback provider"/);
 
-  const switchStart = playerSource.indexOf('async function switchPlayerProvider(providerKey)');
+  const switchStart = playerSource.indexOf('async function switchPlayerProvider(providerKey, server)');
   const checkpoint = playerSource.indexOf('await requestFreshPlaybackCheckpoint', switchStart);
   const providerChange = playerSource.indexOf('_currentProviderKey = providerKey', switchStart);
   const reload = playerSource.indexOf('loadPlayerIframe()', providerChange);

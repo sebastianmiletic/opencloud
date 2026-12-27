@@ -16,7 +16,7 @@ import { invokeDesktop, isElectron, isTauri, openExternal } from './desktop.js';
 import { connectionScoreForLatency, connectionScoreForPlayback, stallThresholdsForConnection } from './player-health.js';
 import { getSavedPlaybackDuration, getSavedPlaybackSeconds, isPlausiblePlaybackSample, mergePlaybackCheckpoint, episodeProgressKey, isEpisodeComplete, mergeWatchedRanges, observedPlaybackRanges, formatPlaybackTime, nextEpisodeCue, playbackCompletionCue, recordEpisodeHandoff, selectEpisodeCheckpoint, isMovieComplete } from './playback-progress.js';
 import { getNextProviderCandidate, isCurrentFrameGeneration, requiresDirectFrame } from './player-frame-lifecycle.js';
-import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent, plasmaCommand } from './provider-playback.js';
+import { BROWSER_PLAYBACK, parseProviderEvent, withBrowserResume, cinesrcCommand, parsePlatinumControlEvent, plasmaCommand, preferredPlatinumServer, PLATINUM_SERVERS } from './provider-playback.js';
 import { initPlatinumControls } from './platinum-controls.js';
 import { bindPlayerChrome } from './player-chrome.js';
 
@@ -296,6 +296,30 @@ function renderProviderMenu() {
     }
     playerProviderMenu.appendChild(option);
   });
+
+  if (_currentProviderKey === 'platinum') {
+    const servers = document.createElement('div');
+    servers.className = 'player-provider-menu-heading';
+    servers.textContent = 'Platinum servers · Try different audio';
+    playerProviderMenu.appendChild(servers);
+    const preferred = playerFrame.dataset.server || preferredPlatinumServer(playerState);
+    for (const server of PLATINUM_SERVERS) {
+      const option = document.createElement('button');
+      option.className = 'player-provider-option';
+      option.type = 'button';
+      option.dataset.provider = 'platinum';
+      option.dataset.server = server;
+      option.setAttribute('role', 'menuitemradio');
+      option.setAttribute('aria-checked', String(preferred === server));
+      const icon = document.createElement('i');
+      icon.className = preferred === server ? 'fas fa-check' : 'fas fa-server';
+      icon.setAttribute('aria-hidden', 'true');
+      const name = document.createElement('span');
+      name.textContent = server[0].toUpperCase() + server.slice(1);
+      option.append(icon, name);
+      playerProviderMenu.appendChild(option);
+    }
+  }
 }
 
 function closeProviderMenu(restoreFocus = false) {
@@ -345,9 +369,10 @@ function handleProviderMenuKeydown(event) {
   options[nextIndex].focus();
 }
 
-async function switchPlayerProvider(providerKey) {
+async function switchPlayerProvider(providerKey, server) {
+  if (server && (providerKey !== 'platinum' || !PLATINUM_SERVERS.includes(server))) return false;
   if (!PROVIDERS[providerKey] || !_providerCandidates.includes(providerKey)) return false;
-  if (providerKey === _currentProviderKey) {
+  if (providerKey === _currentProviderKey && !server) {
     closeProviderMenu(true);
     return true;
   }
@@ -369,10 +394,12 @@ async function switchPlayerProvider(providerKey) {
     setPlayerState({ ...playerState, englishDub: false });
     _providerCandidates = getProviderCandidates(playerState.type);
   }
+  if (server) setPlayerState({ ...playerState, platinumServer: server });
   _currentProviderKey = providerKey;
   _providerProbeFailures = 0;
   const resumeSeconds = getCurrentResumePoint().seconds;
   loadPlayerIframe();
+  if (server) return true;
   showToast(
     resumeSeconds > 0
       ? `Switched to ${providerName(providerKey)}. Resuming at ${formatPlaybackTime(resumeSeconds)}.`
@@ -867,11 +894,18 @@ function handleBrowserProviderMessage(event) {
   const parsed = parseProviderEvent(event, {
     providerKey: _currentProviderKey, frameWindow: playerFrame.contentWindow, context
   }, _browserProgress);
+  if (parsed?.kind === 'server') {
+    // The preferred server may be down. Show the one CineSrc actually used.
+    playerFrame.dataset.server = parsed.id;
+    return;
+  }
   if (!parsed || (isTauri() && !['episode', 'metadata'].includes(parsed.kind))) return;
   if (parsed.kind === 'episode') {
     if (playerOverlay.classList.contains('closing') ||
         (parsed.season === context.season && parsed.episode === context.episode)) return;
-    if (!parsed.internalNavigation) {
+    // An internal CineSrc jump retains its previous server. Open the new
+    // episode in a fresh frame when it needs its own server preference.
+    if (!parsed.internalNavigation || preferredPlatinumServer(context)) {
       void switchEpisode(parsed.season, parsed.episode);
       return;
     }
@@ -882,7 +916,7 @@ function handleBrowserProviderMessage(event) {
     const to = { season: parsed.season, episode: parsed.episode };
     if (isFollowingEpisode(context, to)) saveNextEpisodeHandoff(context, to);
     _episodeExplicitlySelected = false;
-    setPlayerState({ ...playerState, ...to });
+    setPlayerState({ ...playerState, ...to, platinumServer: undefined });
     _lastPlaybackCheckpoint = null;
     _activePlaybackFrameId = null;
     _lastLocalCheckpointAt = 0;
@@ -1350,7 +1384,7 @@ export function initPlayer() {
     const option = event.target.closest('.player-provider-option');
     if (!option) return;
     event.stopPropagation();
-    switchPlayerProvider(option.dataset.provider).catch(error => {
+    switchPlayerProvider(option.dataset.provider, option.dataset.server).catch(error => {
       console.error('[provider switch]', error);
       setPlayerHealth('failed', `${providerName(_currentProviderKey)} · Switch failed`, true, 1);
       showToast('The playback source could not be changed.', 'error');
@@ -1466,6 +1500,11 @@ function getPlayerSrc(providerKey = _currentProviderKey, restart) {
   }
   if (providerKey === 'platinum') {
     const url = new URL(raw);
+    const server = preferredPlatinumServer(p);
+    if (server) {
+      url.searchParams.set('prioritize', 'true');
+      url.searchParams.set('lastserver', server);
+    }
     url.searchParams.set('controls', 'false');
     url.searchParams.set('color', '#f4f4f4');
     if (p.type === 'tv') url.searchParams.set('autonext', 'false');
@@ -1687,14 +1726,6 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
     if (openToken !== _providerSwitchToken) return;
   }
 
-  // Reuse the details request from initPlayerData, without blocking playback
-  // indefinitely when metadata is offline. Manual source changes always win.
-  const language = await Promise.race([
-    fetchWithAuth(`${BASE_URL}/${type}/${id}?language=en-US`).then(data => data.original_language).catch(() => null),
-    new Promise(resolve => setTimeout(resolve, 900))
-  ]);
-  if (openToken !== _providerSwitchToken) return;
-  const foreignAudio = language ? language !== 'en' : type === 'tv' && String(id) === '71446';
   _dismissedNextEpisodeKey = null;
   _episodeExplicitlySelected = false;
   _seriesResumeAnchor = type === 'tv'
@@ -1715,18 +1746,13 @@ export async function openPlayer(id, type, season, episode, app = '', audio = ''
   _lastCloudCheckpointAt = 0;
   _lastLocalCheckpointAt = 0;
   _resumeConfirmationKey = null;
-  const englishDub = (!audio || audio === 'english-dub') && !nativeFireTV && Boolean(titanDubUrl(playerState));
+  const englishDub = audio === 'english-dub' && !nativeFireTV && Boolean(titanDubUrl(playerState));
   resetProviderSession(type);
   if (englishDub && _providerCandidates.includes('arsenal')) {
     const sources = dubSources(!isTauri() && !nativeFireTV && !isElectron());
     _currentProviderKey = sources[0];
     _providerCandidates = [...new Set([...sources, 'platinum', ..._providerCandidates])];
     setPlayerState({ ...playerState, englishDub: true });
-  } else if (foreignAudio && !isTauri() && _providerCandidates.includes('arsenal')) {
-    // CineSrc exposes no browser audio-track command. VidLink can request
-    // English by label, without changing the user's saved default provider.
-    if (_currentProviderKey !== 'arsenal') showToast('Trying English audio on Arsenal. Change source in the player menu.', 'info');
-    _currentProviderKey = 'arsenal';
   } else if (audio === 'english-dub') {
     showToast('This special has no English dub listing. Choose a regular episode.', 'info');
   }
@@ -1959,7 +1985,7 @@ async function switchEpisode(season, episode, knownName = '', options = {}) {
   finishEpisodeSession();
   if (isNext && !handedOff) saveNextEpisodeHandoff(from, to);
   _episodeExplicitlySelected = options.explicit === true;
-  setPlayerState({ ...playerState, ...to });
+  setPlayerState({ ...playerState, ...to, platinumServer: undefined });
   if (playerState.englishDub) _attemptedProviders.clear();
   _lastPlaybackCheckpoint = null;
   _resumeConfirmationKey = null;

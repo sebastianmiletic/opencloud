@@ -941,3 +941,54 @@ test('Arsenal requests sound on initial web playback and next episodes', async (
     assert.equal(searchParams.has('autoPlay'), false);
   }
 });
+
+test('opening Money Heist starts on the configured provider even after using Arsenal', async () => {
+  const { context: c } = playerHarness(await storageHarness(localHarness(), 'account-a'), tv, 'arsenal');
+  Object.assign(c, {
+    catalogPlayerNames: {}, lockScroll() {}, startFrameMonitoring() {}, initPlayerData() {},
+    getProviderCandidates: () => ['platinum', 'arsenal', 'vsembed'],
+    getSettings: () => ({ provider: 'platinum' }),
+    fetchWithAuth: async () => ({ original_language: 'es' }),
+    loadPlayerIframe: () => { c.loaded = new URL(c.getPlayerSrc()); }
+  });
+  c.playerOverlay.setAttribute = () => {};
+  c.document.body.classList.add = () => {};
+  runInNewContext([
+    segment('function resetProviderSession(', 'function clearPlaybackWatchdog('),
+    segment('export async function openPlayer(', 'function updatePlayerTitle(').replace('export ', '')
+  ].join('\n'), c);
+  await c.openPlayer(71446, 'tv', 1, 3);
+  assert.equal(c._currentProviderKey, 'platinum');
+  assert.equal(c.loaded.hostname, 'cinesrc.st');
+  assert.equal(c.loaded.searchParams.get('e'), '3');
+  assert.equal(c.loaded.searchParams.get('controls'), 'false');
+});
+
+test('Platinum chooses the server per episode and preserves the resume time and OpenCloud controls', async () => {
+  const storage = await storageHarness(localHarness(), 'account-a');
+  const moneyHeist = { ...tv, id: '71446', episode: 3 };
+  const h = playerHarness(storage, moneyHeist);
+  h.send({ type: 'cinesrc:timeupdate', currentTime: 126, duration: 3126 });
+  const params = () => new URL(h.context.getPlayerSrc()).searchParams;
+  assert.equal(params().get('t'), '126');
+  assert.equal(params().get('prioritize'), 'true');
+  assert.equal(params().get('lastserver'), 'thunder');
+  assert.equal(params().get('controls'), 'false');
+  for (const episode of [1, 2, 4]) {
+    assert.equal(adapters.preferredPlatinumServer({ ...moneyHeist, episode }), 'nebula');
+  }
+  assert.equal(adapters.preferredPlatinumServer(tv), null);
+  assert.equal(adapters.preferredPlatinumServer(movie), null);
+  assert.equal(adapters.preferredPlatinumServer({ ...tv, platinumServer: 'bogus' }), null);
+  assert.equal(adapters.preferredPlatinumServer({ ...moneyHeist, platinumServer: 'comet' }), 'comet');
+  h.send({ type: 'cinesrc:nextepisode', season: 1, episode: 4, internalNavigation: true });
+  assert.equal(h.context.switched.episode, 4);
+});
+
+test('only the current Platinum frame can report which server it used', () => {
+  const event = { type: 'cinesrc:sourceused', sourceId: 'thunder' };
+  assert.deepEqual(message('platinum', event), { kind: 'server', id: 'thunder' });
+  assert.equal(message('platinum', event, tv, { source: {} }), null);
+  assert.equal(message('platinum', event, tv, { origin: 'https://invalid.test' }), null);
+  assert.equal(message('platinum', { ...event, sourceId: 'unknown?server' }), null);
+});
