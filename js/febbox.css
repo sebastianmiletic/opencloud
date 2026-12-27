@@ -1,0 +1,56 @@
+#febVideo, #febPanel {
+  position: absolute; inset: 0; width: 100%; height: 100%; background: #000;
+}
+#febVideo { object-fit: contain; z-index: 1; }
+#febPanel {
+  display: grid; place-items: safe center; padding: 4.5rem 1rem 1rem;
+  overflow: auto; z-index: 17; color: #f5f8ff;
+  background: radial-gradient(ellipse at top, #1c2c45eb, #060a12f5 80%);
+}
+#febPanel[hidden], #febPanel [hidden], #febBrowse[hidden], #febVideo[hidden],
+#febAudio[hidden], #playerOverlay[data-active-provider="febbox"] #playerFrame,
+#playerOverlay:has(#febPanel:not([hidden])) #platinumControls { display: none; }
+#febAudio { pointer-events: auto; max-width: 6rem; background: #172032; color: white; padding: .5rem; border-radius: 1rem; }
+.feb-card {
+  width: min(100%, 30rem); min-width: 0; padding: clamp(1.1rem,4vw,1.8rem);
+  background: #101824e8; border: 1px solid #ffffff21; border-radius: 1.45rem;
+  box-shadow: 0 1.5rem 5rem #0005; font-size: .9rem; line-height: 1.5;
+}
+.feb-heading, .feb-actions, .feb-path { display: flex; align-items: center; gap: .8rem; }
+.feb-heading { margin-bottom: 1.15rem; }
+.feb-heading > i { font-size: 1.55rem; color: #bad9ff; }
+.feb-heading h2 { font-size: 1.45rem; letter-spacing: -.035em; color: white; flex: 1; }
+#febPanel button {
+  color: #d4e6ff; background: transparent; border: 0; cursor: pointer; font: inherit; font-weight: 600;
+}
+#febPanel button:hover { color: white; text-decoration: underline; }
+#febSetup ol { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+#febSetup li, #febAccount > p { display: flex; align-items: baseline; margin-bottom: .85rem; gap: .7rem; }
+#febSetup li::before, #febAccount > p::before {
+  content: counter(step); counter-increment: step; display: grid; place-items: center;
+  width: 1.55rem; height: 1.55rem; background: #b3d6ff1f; color: #c7defb;
+  font: 650 .8rem system-ui; flex-shrink: 0; border-radius: 50%;
+}
+#febAccount > p::before { content: '3'; }
+.feb-fields { display: grid; grid-template-columns: 1fr 1fr; gap: .75rem; }
+.feb-fields label { font-weight: 550; font-size: .8rem; }
+#febPanel input {
+  display: block; min-width: 0; width: 100%; padding: .65rem .8rem; border-radius: .7rem;
+  background: #060b13; color: white; font-size: 1rem; margin-top: .3rem; border: 1px solid #ffffff30;
+}
+#febPanel small { display: block; color: #bdc9da; margin: .9rem 0; font-size: .79rem; }
+#febPanel #febConnect { border-radius: 2rem; padding: .8rem; width: 100%; background: #eef4ff; color: #091322; }
+#febPanel button:disabled { opacity: .48; cursor: default; }
+.feb-actions { justify-content: space-between; margin-top: 1rem; font-size: .82rem; flex-wrap: wrap; }
+.feb-actions button, .feb-path button { min-height: 2.3rem; }
+#febMessage:not(:empty) { margin-top: .85rem; color: #ffd9a8; }
+#febFolder { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+#febFiles { overflow: auto; max-height: 42dvh; margin-top: .7rem; }
+#febFiles button { display: flex; align-items: center; text-align: left; gap: .9rem; width: 100%; padding: .8rem .55rem; overflow-wrap: anywhere; }
+#febFiles button:hover { background: #ffffff0d; border-radius: .75rem; }
+#febFiles i { color: #a5c4eb; }
+@media (max-width: 450px) {
+  .feb-fields { grid-template-columns: 1fr; }
+  #playerOverlay[data-active-provider="febbox"] #playerHealthText { max-width: 4rem; }
+}
+#playerOverlay[data-active-provider="febbox"] .player-header-bar { z-index: 20; }

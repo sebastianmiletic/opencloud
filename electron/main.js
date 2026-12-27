@@ -111,7 +111,8 @@ function registerDesktopBridge() {
       /^\/watch\/player\/_\/(?:eventCalendarId\/\d{1,20}|id\/[a-f0-9-]{36})\/?$/i.test(parsed.pathname);
     const { isSportsGuideUrl } = await import('../js/sports-catalog.js');
     if (parsed.protocol !== 'https:' || parsed.username || parsed.password || parsed.port ||
-        (!['www.themoviedb.org', 'github.com'].includes(parsed.hostname) && !espnClip && !espnReplay && !isSportsGuideUrl(parsed.href))) {
+        (!['www.themoviedb.org', 'github.com'].includes(parsed.hostname) && !espnClip && !espnReplay &&
+          parsed.href !== 'https://www.febbox.com/console' && !isSportsGuideUrl(parsed.href))) {
       throw new Error('External URL is outside the Open Cloud allowlist');
     }
     await shell.openExternal(parsed.toString());

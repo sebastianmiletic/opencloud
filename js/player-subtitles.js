@@ -101,7 +101,7 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
 
   const isOpen = () => !panel.classList.contains('hidden');
   const hasTrackControl = () => isNative() || isFireTV;
-  const supportsFile = () => Boolean(context && (hasTrackControl() || BROWSER_PLAYBACK[context.provider]));
+  const supportsFile = () => Boolean(context && (hasTrackControl() || context.provider === 'febbox' || BROWSER_PLAYBACK[context.provider]));
   const compact = !hasTrackControl();
   panel.classList.toggle('language-only', compact);
   let languageRequest = 0;
@@ -822,5 +822,12 @@ export function initPlayerSubtitles({ overlay, getContext, isNative, isFireTV, s
     setOpen(false);
     checkContext();
   });
-  return { close: setOpen, isOpen };
+  function directClock(eventName, sample) {
+    checkContext();
+    if (context?.provider !== 'febbox') return;
+    clock = { seconds: sample.seconds, at: performance.now(), rate: sample.rate || 1,
+      seeking: sample.seeking || eventName === 'ended', running: !sample.paused && eventName !== 'waiting' };
+    if (enabled) renderCaption();
+  }
+  return { close: setOpen, isOpen, directClock };
 }

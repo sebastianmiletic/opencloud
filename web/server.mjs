@@ -1,3 +1,4 @@
+import { createFebBoxHandler } from './febbox.mjs';
 import { createBooksHandler } from './books.mjs';
 import http from 'node:http';
 import { readFile, stat } from 'node:fs/promises';
@@ -79,6 +80,7 @@ export function createWebServer({ env = process.env, root = path.join(project, '
   }
   const handheld = createHandheld({ env, broadcasts, fetchImpl, request: handheldRequest });
   const handheldAccount = createHandheldAccount({ env, fetchImpl, request: handheldRequest });
+  const febbox = createFebBoxHandler(fetchImpl, env);
   let accountRequests = 0;
   let inFlight = 0;
   return http.createServer(async (req, res) => {
@@ -101,6 +103,7 @@ export function createWebServer({ env = process.env, root = path.join(project, '
     try {
       if ((req.url || '').length > 4096) return send(414, '{}');
       const url = new URL(req.url, 'http://localhost');
+      if (url.pathname.startsWith('/api/febbox/')) return await febbox(req, res, url);
       if (url.pathname === '/api/handheld/account' && req.method === 'POST') {
         if (!String(req.headers['content-type']).startsWith('application/x-www-form-urlencoded')) return send(415, '{}');
         if (accountRequests >= 12) return send(429, 'error\tAccount service is busy.\n', 'text/plain; charset=utf-8');

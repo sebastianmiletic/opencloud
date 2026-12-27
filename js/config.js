@@ -122,6 +122,11 @@ export const PROVIDERS = {
     movieUrl: 'https://vidlink.pro/movie/{id}',
     tvUrl: 'https://vidlink.pro/tv/{id}/{season}/{episode}'
   },
+  febbox: {
+    name: 'FebBox', tier: 3, movie: true, tv: true, subtitles: true,
+    description: 'Play your own FebBox videos using a read-only WebDAV account or a mounted folder.',
+    quality: 'Original file'
+  },
   platinum: {
     name: 'Platinum',
     tier: 1,
@@ -273,6 +278,7 @@ export async function hydrateSettingsFromCloud() {
 }
 
 export function getProviderUrlFor(providerKey, type, id, season = 1, episode = 1) {
+  if (providerKey === 'febbox') return ''; // Direct video, no embed URL.
   const p = PROVIDERS[providerKey] || PROVIDERS[DEFAULT_PROVIDER];
   let url = type === 'movie' ? p.movieUrl : p.tvUrl;
   url = url.replace(/{id}/g, id).replace(/{season}/g, season).replace(/{episode}/g, episode);

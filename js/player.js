@@ -1,3 +1,4 @@
+import { createFebBox } from './febbox.js';
 import { cuesAt, episodeMarkers } from './episode-cues.js';
 import { titanDubUrl, dubSources } from './titan-dub.js';
 /** Player Overlay & Episode Picker */
@@ -62,6 +63,7 @@ const epPopoverBack = document.getElementById('epPopoverBack');
 const epPopoverClose = document.getElementById('epPopoverClose');
 const skipIntro = document.getElementById('playerSkipIntro');
 let activeMarkers = null;
+let febbox;
 const epPopoverTabs = document.getElementById('epPopoverTabs');
 
 /* Elapsed-time tracking */
@@ -260,7 +262,7 @@ function renderProviderMenu() {
     option.dataset.provider = key;
     option.setAttribute('role', 'menuitemradio');
     option.setAttribute('aria-checked', String(selected));
-    const subtitle = playerState.englishDub && titanDubUrl(playerState, key)
+    const subtitle = key === 'febbox' ? (febbox?.connected() ? 'Browse your files' : 'Set up your library') : playerState.englishDub && titanDubUrl(playerState, key)
       ? 'English dub' : selected ? 'Playing now' : 'Switch player';
     option.setAttribute('aria-label', `${provider.name}${selected ? ', current provider' : ''}. ${subtitle}`);
 
@@ -375,6 +377,7 @@ async function switchPlayerProvider(providerKey, server) {
   if (!PROVIDERS[providerKey] || !_providerCandidates.includes(providerKey)) return false;
   if (providerKey === _currentProviderKey && !server) {
     closeProviderMenu(true);
+    if (providerKey === 'febbox') febbox.browse();
     return true;
   }
 
@@ -439,7 +442,7 @@ function refreshEpisodeMarkers() {
   const context = currentPlaybackContext();
   const key = playbackContextKey();
   const generation = _playerFrameSessionToken;
-  if (context?.type !== 'tv' || !BROWSER_PLAYBACK[_currentProviderKey]) return;
+  if (context?.type !== 'tv' || (_currentProviderKey !== 'febbox' && !BROWSER_PLAYBACK[_currentProviderKey])) return;
   void episodeMarkers(context, BASE_URL === '/api/tmdb').then(markers => {
     if (!markers || key !== playbackContextKey() || generation !== _playerFrameSessionToken) return;
     activeMarkers = markers;
@@ -595,7 +598,7 @@ function tryNextProvider(reason = 'The source did not respond') {
   closeProviderMenu();
   const nextKey = playerState.englishDub
     ? _providerCandidates.find(key => titanDubUrl(playerState, key) && !_attemptedProviders.has(key))
-    : getNextProviderCandidate(_providerCandidates, _attemptedProviders);
+    : getNextProviderCandidate(_providerCandidates.filter(key => key !== 'febbox'), _attemptedProviders);
   if (!nextKey && playerState.englishDub) {
     setPlayerHealth('failed', 'English dub did not load', true, 1);
     showPlayerFrameFailure('The English dub did not load. Retry or choose another source for standard playback.');
@@ -980,7 +983,10 @@ function handleBrowserProviderMessage(event) {
     playerFrame.contentWindow.postMessage(cinesrcCommand('seek', [_sessionResumePoint.seconds]), 'https://cinesrc.st');
     return;
   }
-  const { sample, eventName } = parsed;
+  handlePlaybackProgress(parsed);
+}
+
+function handlePlaybackProgress({ sample, eventName }) {
   const previousSeconds = _browserProgress.seconds || 0;
   const detail = { sessionKey: playbackContextKey(), frameId: `browser:${_playerFrameSessionToken}`,
     sample, eventName };
@@ -1036,6 +1042,7 @@ function sendPlatinumCommand(command, args) {
 }
 
 function sendSharedPlayerCommand(command, args = []) {
+  if (_currentProviderKey === 'febbox') return febbox.command(command, args);
   if (!playerFrame?.contentWindow || playerOverlay.classList.contains('closing')) return;
   if (_currentProviderKey === 'platinum') {
     sendPlatinumCommand(command, args);
@@ -1447,7 +1454,7 @@ export function initPlayer() {
     handlePlayerFrameInput(event.detail);
   });
   window.addEventListener('message', handleBrowserProviderMessage);
-  if (playerOverlay) initPlayerSubtitles({
+  const subtitles = playerOverlay && initPlayerSubtitles({
     overlay: playerOverlay,
     isNative: isTauri,
     isFireTV: nativeFireTV,
@@ -1475,16 +1482,35 @@ export function initPlayer() {
       }, '*');
     }
   });
+  if (playerOverlay && !nativeFireTV) febbox = createFebBox({
+    chooseProvider: () => openProviderMenu('selected'),
+    observe: signal => platinumControls?.observe(signal),
+    progress(eventName, sample) {
+      if (_currentProviderKey !== 'febbox' || playerOverlay.classList.contains('closing')) return;
+      handlePlaybackProgress({ eventName, sample });
+      subtitles?.directClock(eventName, sample);
+    },
+    status(label) {
+      const ready = label === 'Ready';
+      setPlayerHealth(ready ? 'ready' : 'idle', 'FebBox · ' + label, false, ready ? 5 : 1);
+      if (!ready) {
+        playerChrome?.setPlaying(false);
+        clearNextEpisodePrompt();
+        skipIntro.hidden = true;
+      }
+    }
+  });
   window.addEventListener('offline', () => {
     if (!playerOverlay?.classList.contains('hidden')) setPlayerHealth('failed', `${providerName(_currentProviderKey)} · Offline`, true, 1);
   });
   window.addEventListener('online', () => {
-    if (!playerOverlay?.classList.contains('hidden')) probeCurrentProvider();
+    if (_currentProviderKey !== 'febbox' && !playerOverlay?.classList.contains('hidden')) probeCurrentProvider();
   });
   document.addEventListener('fullscreenchange', () => updateFullscreenButton(Boolean(document.fullscreenElement)));
   document.addEventListener('webkitfullscreenchange', () => updateFullscreenButton(Boolean(document.webkitFullscreenElement)));
 
   document.addEventListener('keydown', (e) => {
+    if (e.target.closest?.('#febPanel') && e.key !== 'Escape') return;
     const playerIsOpen = playerOverlay && !playerOverlay.classList.contains('hidden');
     if (nativeFireTV && playerIsOpen && _currentProviderKey === 'platinum') handleNativePlaybackKey(e);
     const episodeMenuOpen = epPopoverOverlay && !epPopoverOverlay.classList.contains('hidden');
@@ -1585,7 +1611,7 @@ function preconnectProvider(url) {
 }
 
 function warmProviderConnections(providerKey) {
-  if (providerKey === 'vidnest') return;
+  if (providerKey === 'vidnest' || providerKey === 'febbox') return;
   const provider = PROVIDERS[providerKey];
   if (!provider) return;
   preconnectProvider(getProviderUrlFor(providerKey, 'movie', 0));
@@ -1605,12 +1631,13 @@ function loadPlayerIframe(restart) {
   _activePlaybackFrameId = null;
   _activePlaybackDuration = 0;
   _activePlaybackFrameSeenAt = 0;
+  febbox?.stop();
   resetPlaybackMonitoring();
   refreshEpisodeMarkers();
   const desktopBridge = isTauri();
-  platinumControls?.reset(['platinum', 'vsembed', 'arsenal'].includes(providerKey), {
+  platinumControls?.reset(['platinum', 'vsembed', 'arsenal', 'febbox'].includes(providerKey), {
     canTransport: true,
-    canSetAudio: providerKey === 'platinum' || desktopBridge,
+    canSetAudio: providerKey === 'febbox' || providerKey === 'platinum' || desktopBridge,
     hasProviderChrome: providerKey === 'arsenal' || providerKey === 'vsembed',
     needsGesture: providerKey === 'arsenal' && !desktopBridge
   });
@@ -1629,6 +1656,19 @@ function loadPlayerIframe(restart) {
   _frameReady = false;
   _lastFrameScore = 1;
   setPlayerHealth('connecting', `Connecting to ${providerName(providerKey)}…`, false, 2);
+  if (providerKey === 'febbox') {
+    detachIframeLoadListener();
+    const frame = document.createElement('iframe');
+    frame.id = 'playerFrame';
+    frame.hidden = true;
+    playerFrame.replaceWith(frame);
+    playerFrame = frame;
+    playerOverlay.dataset.activeProvider = providerKey;
+    playerFrameStatus.hidden = true;
+    _frameReady = true;
+    febbox.start({ ...currentPlaybackContext(), seconds: resumePoint.seconds });
+    return;
+  }
   showPlayerFrameLoading(providerKey);
   const playerSrc = getPlayerSrc(providerKey, restart);
   playerOverlay.dataset.activeProvider = providerKey;
@@ -1640,7 +1680,7 @@ function loadPlayerIframe(restart) {
   warmProviderConnections(providerKey);
   preconnectProvider(playerSrc);
   if (getSettings().autoProviderFailover === true) {
-    const nextProvider = _providerCandidates.find(key => key !== _currentProviderKey && !_attemptedProviders.has(key));
+    const nextProvider = _providerCandidates.find(key => key !== 'febbox' && key !== _currentProviderKey && !_attemptedProviders.has(key));
     if (nextProvider) preconnectProvider(getPlayerSrc(nextProvider));
   }
   const previousFrame = playerFrame;
@@ -1696,6 +1736,7 @@ export function closePlayer() {
   _metadataRequestId += 1;
   if (_isPlayerFullscreen) setPlayerFullscreen(false);
   flushPlaybackCheckpoint();
+  if (_currentProviderKey === 'febbox') febbox.stop();
   const finalCheckpoint = requestFreshPlaybackCheckpoint(145).catch(() => false);
   stopFrameMonitoring();
   clearHealthTimer();
@@ -1933,7 +1974,7 @@ function updateNextEpisodePrompt(detail) {
   }
   const { seconds, durationSeconds } = detail.sample;
   const { skipTo, credits } = cuesAt(activeMarkers, detail.sample);
-  skipIntro.hidden = skipTo == null || !BROWSER_PLAYBACK[_currentProviderKey] || _browserProgress.suspended === true;
+  skipIntro.hidden = skipTo == null || (_currentProviderKey !== 'febbox' && !BROWSER_PLAYBACK[_currentProviderKey]) || _browserProgress.suspended === true;
   // Manual navigation is safe even when the user joined at the credits.
   // Autoplay still requires verified completion, never a seek alone.
   const lead = Math.max(18, Math.min(100, durationSeconds * .045));

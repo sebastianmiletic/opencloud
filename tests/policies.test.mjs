@@ -256,7 +256,7 @@ test('retired providers remain in code but are hidden from every user-facing sou
   const visibleCandidates = getProviderCandidates('movie');
   assert.deepEqual(
     new Set(visibleCandidates),
-    new Set(['vsembed', 'arsenal', 'platinum'])
+    new Set(['vsembed', 'arsenal', 'platinum', 'febbox'])
   );
   hiddenKeys.forEach(key => assert.equal(visibleCandidates.includes(key), false));
 

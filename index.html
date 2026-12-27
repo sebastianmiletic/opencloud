@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="muos.css">
   <link rel="stylesheet" href="js/home-highlights.css">
   <link rel="stylesheet" href="js/player-refresh.css">
+  <link rel="stylesheet" href="js/febbox.css">
 </head>
 <body>
   <div class="sr-only" id="appAnnouncements" aria-live="polite" aria-atomic="true"></div>
@@ -1032,6 +1033,8 @@
         <button class="player-header-btn player-icon-btn" id="playerFullscreenBtn" type="button" aria-label="Enter fullscreen" aria-pressed="false" title="Enter fullscreen (F)">
           <i class="fas fa-expand" aria-hidden="true"></i>
         </button>
+        <select id="febAudio" hidden aria-label="FebBox audio track"></select>
+        <button class="player-header-btn player-icon-btn" id="febBrowse" type="button" hidden aria-label="FebBox files and connection" title="FebBox files and connection"><i class="fas fa-folder"></i></button>
         <button class="player-header-btn player-icon-btn" id="playerEpBtn" type="button" aria-label="Episodes" title="Episodes" style="display:none;">
           <i class="fas fa-list" aria-hidden="true"></i>
         </button>
@@ -1074,6 +1077,44 @@
             <button type="button" id="platinumMute" aria-label="Mute" title="Mute" disabled><i class="fas fa-volume-high" aria-hidden="true"></i></button>
             <input id="platinumVolume" type="range" min="0" max="100" step="1" value="100" aria-label="Volume" disabled>
             <button type="button" id="platinumFullscreen" aria-label="Enter fullscreen" title="Enter fullscreen" aria-pressed="false"><i class="fas fa-expand" aria-hidden="true"></i></button>
+          </div>
+        </div>
+      </section>
+      <video id="febVideo" playsinline hidden></video>
+      <section id="febPanel" aria-labelledby="febTitle" hidden>
+        <div class="feb-card">
+          <div class="feb-heading">
+            <i class="fas fa-cloud" aria-hidden="true"></i>
+            <h2 id="febTitle">Connect FebBox</h2>
+            <button id="febResume" type="button" aria-label="Return to playback" hidden><i class="fas fa-times"></i></button>
+          </div>
+          <div id="febSetup">
+            <ol>
+              <li><div><button type="button" id="febConsole">Open FebBox ↗</button> and sign in.</div></li>
+              <li><div>In Console, open <strong>Settings → WebDAV</strong>. Create a separate account with <strong>read-only</strong> access to your video folder.</div></li>
+              <li id="febMount"><div>Connect the WebDAV address in Finder or your file manager. Choose a video from the mounted folder below.</div></li>
+            </ol>
+            <div id="febAccount">
+              <p>Paste the WebDAV details here. Never paste your login cookie or main password.</p>
+              <div class="feb-fields">
+                <label>WebDAV username<input id="febUsername" maxlength="200" autocomplete="off" autocapitalize="none" spellcheck="false"></label>
+                <label>WebDAV password<input id="febPassword" maxlength="256" type="password" autocomplete="off"></label>
+              </div>
+              <small>This tab keeps the details in memory. OpenCloud’s server relays them to FebBox to browse and stream your files. Disconnect or close this tab to clear them.</small>
+              <button type="button" id="febConnect">Connect and browse</button>
+            </div>
+          </div>
+          <div id="febLibrary" hidden>
+            <p id="febContext"></p>
+            <div class="feb-path"><button type="button" id="febUp" aria-label="Parent folder"><i class="fas fa-arrow-left"></i></button><strong id="febFolder"></strong><button type="button" id="febDisconnect">Disconnect</button></div>
+            <input id="febSearch" type="search" aria-label="Filter this folder" placeholder="Search this folder" autocomplete="off">
+            <div id="febFiles"></div>
+          </div>
+          <p id="febMessage" role="status"></p>
+          <div class="feb-actions">
+            <button type="button" id="febPick">Open mounted file</button>
+            <input type="file" id="febLocal" accept="video/*,.mkv,.m4v" hidden>
+            <button type="button" id="febOther">Change player</button>
           </div>
         </div>
       </section>

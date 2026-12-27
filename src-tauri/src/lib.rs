@@ -529,7 +529,8 @@ fn open_external(url: String) -> Result<(), String> {
         | "https://www.nhl.com/info/how-to-watch-and-stream-nhl-games" | "https://www.mlb.com/live-stream-games");
     let permitted = parsed.scheme() == "https"
         && parsed.username().is_empty() && parsed.password().is_none() && parsed.port().is_none()
-        && (matches!(parsed.host_str(), Some("www.themoviedb.org") | Some("github.com")) || espn_clip || espn_replay || sports_guide);
+        && (matches!(parsed.host_str(), Some("www.themoviedb.org") | Some("github.com")) || espn_clip || espn_replay || sports_guide
+            || url == "https://www.febbox.com/console");
     if !permitted {
         return Err("external URL is outside the Open Cloud allowlist".into());
     }

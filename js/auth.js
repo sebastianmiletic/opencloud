@@ -217,6 +217,7 @@ export async function signIn(email, password) {
 }
 
 export async function signOut() {
+  window.dispatchEvent(new Event('opencloud:clear-febbox'));
   if (!supabaseClient) return;
   try {
     await supabaseClient.auth.signOut();
@@ -230,6 +231,7 @@ export async function signOut() {
 }
 
 export async function clearRevokedSession() {
+  window.dispatchEvent(new Event('opencloud:clear-febbox'));
   try {
     await supabaseClient?.auth.signOut({ scope: 'local' });
   } catch (err) {
@@ -313,6 +315,7 @@ export async function deleteAccount() {
     // Delete profile first (RLS will enforce user can only delete own profile)
     await supabaseClient.from('profiles').delete().eq('id', currentUser.id);
     // Sign out locally
+    window.dispatchEvent(new Event('opencloud:clear-febbox'));
     await supabaseClient.auth.signOut();
     currentUser = null;
     clearOfflineAccount();

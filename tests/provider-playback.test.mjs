@@ -428,7 +428,9 @@ for (const [key, provider] of Object.entries(PROVIDERS)) {
       assert.equal(recovered.episode, initial.episode);
       assert.equal(playback.getSavedPlaybackSeconds(recovered, 'tv', initial.season, initial.episode), position);
       assert.equal(playback.getSavedPlaybackSeconds(recovered, 'tv', next.season, next.episode), 5.375);
-      assert.match(new URL(getProviderUrlFor(key, 'tv', tv.id, next.season, next.episode)).href, /1399/);
+      const embed = getProviderUrlFor(key, 'tv', tv.id, next.season, next.episode);
+      if (key === 'febbox') assert.equal(embed, '');
+      else assert.match(new URL(embed).href, /1399/);
     });
   }
 }
