@@ -1,0 +1,107 @@
+#topTenRow {
+  --rank-tile: clamp(9rem, 14.4vw, 12.375rem);
+  gap: clamp(.65rem, 1.45vw, 1.5rem);
+}
+#topTenRow .category-card {
+  width: var(--rank-tile);
+  margin-inline-start: calc(var(--rank-tile) * .36);
+  scroll-margin-inline-start: calc(var(--rank-tile) * .36);
+  isolation: isolate;
+}
+#topTenRow .card-poster {
+  box-shadow: -5px 3px 14px oklch(.08 .01 257 / .44);
+}
+.rank-number {
+  position: absolute;
+  width: 75%;
+  height: 50%;
+  inset: auto auto 0 -37.5%;
+  overflow: visible;
+  font: 900 136px/1 Arial, sans-serif;
+  fill: oklch(.3 .018 255);
+  stroke: oklch(.88 .015 250);
+  stroke-width: 2.6;
+  stroke-linejoin: round;
+  paint-order: stroke fill;
+  pointer-events: none;
+}
+#topTenRow .rank-outline {
+  z-index: 1;
+  clip-path: inset(0 0 0 50%);
+  fill: transparent;
+  stroke: oklch(.97 .012 250 / .78);
+  stroke-width: 1.6;
+  filter: drop-shadow(0 1px 2px oklch(.09 .01 260 / .95));
+}
+#topTenRow .category-card:is(:hover,:focus-visible) .rank-number:not(.rank-outline) {
+  fill: oklch(.5 .055 246);
+  stroke: oklch(.98 .008 250);
+}
+#topTenRow .rank-number.rank-ten { left: -45%; }
+#topTenRow .rank-outline.rank-ten { clip-path: inset(0 0 0 60%); }
+#topTenRow .category-card:has(.rank-ten) { margin-inline-start: calc(var(--rank-tile) * .49); }
+body.device-tv #topTenRow { --rank-tile: clamp(11rem, 17vw, 16rem); }
+@media (max-width: 520px) { #topTenRow { --rank-tile: 8.375rem; } }
+.opencloud-rank:not(:empty):not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  vertical-align: middle;
+  gap: .42em;
+  padding: .35em .7em;
+  border-radius: .38rem;
+  color: oklch(.96 .025 245);
+  background: oklch(.21 .037 252 / .85);
+  box-shadow: inset 0 0 0 1px oklch(.87 .06 246 / .27);
+  font-size: .8125rem;
+  font-weight: 720;
+  line-height: 1.2;
+  margin-bottom: .6rem;
+}
+.hero-info .opencloud-rank:not(:empty) { margin-inline-start: .4rem; }
+.opencloud-rank:empty { display: none; }
+.category-card .opencloud-rank:not(:empty):not([hidden]) {
+  position: absolute;
+  inset: .45rem auto auto .45rem;
+  font-size: .69rem;
+  background: oklch(.16 .025 250 / .94);
+}
+.opencloud-rank::before {
+  content: '';
+  width: .8em;
+  height: .8em;
+  background: oklch(.84 .1 234);
+  clip-path: polygon(0 90%, 0 50%, 24% 50%, 24% 90%, 37% 90%, 37% 28%, 61% 28%, 61% 90%, 74% 90%, 74% 4%, 100% 4%, 100% 90%);
+}
+:root[data-santa] { --season-mark: url('../assets/seasonal/christmas.svg'); }
+:root[data-santa] :is(#logoHome, .auth-brand) i,
+:root[data-santa] .splash-logo::before { image-rendering: pixelated; }
+#seasonSnow { display: none; }
+@media (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  :root[data-santa] body:not(.player-active,.device-fire-tv,.device-muos):not(:has(#sportsPlayer:not(.hidden))) #seasonSnow {
+    display: block;
+    position: fixed;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    z-index: 95;
+    contain: strict;
+  }
+  #seasonSnow i {
+    position: absolute;
+    top: -1rem;
+    left: var(--x);
+    width: var(--size);
+    height: var(--size);
+    border-radius: 50%;
+    background: oklch(.97 .015 236);
+    animation: opencloud-snow var(--fall) linear var(--delay) infinite;
+  }
+  @keyframes opencloud-snow {
+    0% { opacity: 0; transform: translate(0, 0); }
+    13% { opacity: .37; }
+    40% { transform: translate(var(--drift), 41vh); opacity: .18; }
+    72% { opacity: .33; }
+    100% { opacity: 0; transform: translate(0, calc(100vh + 2rem)); }
+  }
+  @media (max-width: 640px) { #seasonSnow i:nth-child(even) { display: none; } }
+}

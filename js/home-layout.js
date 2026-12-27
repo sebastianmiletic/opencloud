@@ -65,7 +65,11 @@ export function initHomeLayout(navigateHome) {
     if (drag?.started) return;
     const state = settings();
     for (const group of ['shelves', 'apps', 'resume', catalogGroup()]) {
-      const order = state.order[group] || [];
+      const order = [...(state.order[group] || [])];
+      // Layouts saved before the rankings existed should keep their other rows in place.
+      if (group === 'shelves' && order.includes('recommendationsSection') && !order.includes('topTenSection')) {
+        order.splice(order.indexOf('recommendationsSection') + 1, 0, 'topTenSection');
+      }
       const rank = id => order.includes(id) ? order.indexOf(id) : Infinity;
       const list = entries(group).sort((a, b) => rank(a.id) - rank(b.id));
       let next = parentFor(group).children[parentFor(group).children.length - list.length];

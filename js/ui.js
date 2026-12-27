@@ -39,6 +39,7 @@ import { addTitleArtwork } from './title-art.js';
 import { initProviderBrowse, watchRegion } from './provider-browse.js';
 import { appleTitleMetadata, loadAppleTitleDetails } from './apple-title-details.js';
 import { isElectron, isTauri, openExternal } from './desktop.js';
+import { rankText, rankNumber, setRanks } from './top-ten.js';
 import { seasonalShelves } from './seasonal.js';
 
 /* DOM refs */
@@ -312,6 +313,7 @@ export function initNav() {
     sessionCache = null;
     if (currentTab === 'home') {
       void loadContinueWatching();
+      void loadTopTen();
       void loadRecommendations();
     }
   });
@@ -470,6 +472,7 @@ function toggleView(tab) {
   }
   if (tab === 'history') renderUserHistory();
   if (tab === 'home') {
+    void loadTopTen();
     loadRecommendations();
     loadContinueWatching();
   }
@@ -1454,6 +1457,53 @@ function renderSearchGallery(results, query, customTitle = null) {
 }
 
 /* Categories */
+let rankingRun = 0;
+let refreshedAt = 0;
+
+function updateRankTags() {
+  for (const slide of document.querySelectorAll('.hero-slide[data-title-key]')) {
+    const badge = slide.querySelector('.opencloud-rank');
+    if (badge) badge.textContent = rankText(slide.dataset.titleKey);
+  }
+  for (const badge of document.querySelectorAll('.category-card .opencloud-rank')) {
+    const { type, id } = badge.closest('.category-card').dataset;
+    badge.textContent = rankText(type + ':' + id);
+  }
+  const badge = document.getElementById('modalRank');
+  if (badge) {
+    badge.textContent = rankText(currentModalItem?.media_type + ':' + currentModalItem?.id);
+    badge.hidden = !badge.textContent;
+  }
+}
+
+async function loadTopTen() {
+  const client = getSupabaseClient();
+  const user = getCurrentAuthUser()?.id;
+  if (!user || !client || Date.now() - refreshedAt < 60000) return;
+  const run = ++rankingRun;
+  const current = () => run === rankingRun && user === getCurrentAuthUser()?.id;
+  try {
+    const { data, error } = await client.rpc('opencloud_top_ten');
+    if (!current()) return;
+    if (error) throw error;
+    const ranked = setRanks(data || []);
+    updateRankTags();
+    const titles = await Promise.allSettled(ranked.map(async ({ media_type, tmdb_id, rank_no }) => {
+      const details = await fetchWithAuth(`${BASE_URL}/${media_type}/${tmdb_id}?language=en-US`);
+      return details?.id === tmdb_id ? { ...details, media_type, rank: rank_no } : null;
+    }));
+    if (!current()) return;
+    const items = titles.filter(t => t.status === 'fulfilled' && t.value).map(t => t.value);
+    if (ranked.length && !items.length) return;
+    const section = document.getElementById('topTenSection');
+    section.classList.toggle('hidden', !items.length);
+    if (items.length) renderCategoryRow('topTenRow', items, 'movie');
+    refreshedAt = Date.now();
+  } catch (error) {
+    console.warn('[Top 10] Could not refresh rankings', error.message);
+  }
+}
+
 let seasonalRun = 0;
 
 async function loadSeasonalPicks() {
@@ -1501,6 +1551,7 @@ export async function loadHomeCategories() {
   // Start personal and editorial rows immediately; none blocks another row.
   loadRecommendations();
   void loadSeasonalPicks();
+  void loadTopTen();
   loadStarWarsSaga();
   const resumeReady = loadContinueWatching();
 
@@ -1934,6 +1985,7 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
     const poster = item.poster_path ? `${IMG_BASE}w342${item.poster_path}` : '';
     const title = item.title || item.name || 'Untitled';
     const year = (item.release_date || item.first_air_date || '').slice(0, 4);
+    const rank = containerId === 'topTenRow' ? item.rank : null;
     const progressBadge = (showProgress && item._savedProgress)
       ? `<span class="card-progress">S${item._savedProgress.season} E${item._savedProgress.episode}</span>`
       : '';
@@ -1951,13 +2003,16 @@ export function renderCategoryRow(containerId, items, type, showProgress = false
     }
 
     return `
-      <button type="button" class="category-card" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type || type)}" aria-label="${escapeAttribute(`Open ${title}${year ? ', ' + year : ''}`)}">
+      <button type="button" class="category-card" data-id="${escapeAttribute(item.id)}" data-type="${escapeAttribute(item.media_type || type)}" aria-label="${escapeAttribute(`${rank ? `#${rank} on OpenCloud. ` : ''}Open ${title}${year ? ', ' + year : ''}`)}">
+        ${rankNumber(rank)}
         <span class="card-poster">
           <span class="card-poster-placeholder" aria-hidden="true"><i class="fas fa-film"></i></span>
           ${poster ? `<img src="${escapeAttribute(poster)}" alt="" loading="lazy" decoding="async" onerror="this.remove()">` : ''}
           ${progressBadge}
+          ${rank || showProgress ? '' : `<span class="opencloud-rank">${rankText((item.media_type || type) + ':' + item.id)}</span>`}
           <span class="home-card-title"><span class="title-text-fallback">${escapeHtml(title)}</span></span>
         </span>
+        ${rankNumber(rank, true)}
         ${progressBar}
       </button>`;
   }).join('');
@@ -2024,6 +2079,7 @@ export async function openItemModal(id, type, app = '') {
     const omdbRating = apple || hbo ? null : await getOMDBRating(title, year);
     if (request !== modalRequest) return;
     setCurrentModalItem({ ...data, media_type: type });
+    updateRankTags();
     const rating = omdbRating != null ? omdbRating.toFixed(1) : (data.vote_average != null ? data.vote_average.toFixed(1) : 'N/A');
 
     const modalTitle = document.getElementById('modalTitle');

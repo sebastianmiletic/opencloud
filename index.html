@@ -14,6 +14,7 @@
   <link rel="stylesheet" href="espn.css">
   <link rel="stylesheet" href="platinum-player.css">
   <link rel="stylesheet" href="muos.css">
+  <link rel="stylesheet" href="js/home-highlights.css">
 </head>
 <body>
   <div class="sr-only" id="appAnnouncements" aria-live="polite" aria-atomic="true"></div>
@@ -207,6 +208,11 @@
           </div>
           <div class="category-row" id="recommendationsRow"></div>
         </div>
+
+        <section class="category-section hidden" id="topTenSection" aria-labelledby="topTenTitle">
+          <div class="category-header"><h3 id="topTenTitle">Top 10 on OpenCloud</h3></div>
+          <div class="category-row" id="topTenRow"></div>
+        </section>
 
         <section class="category-section hidden" id="seasonalSection" aria-labelledby="seasonalTitle">
           <div class="category-header"><h3 id="seasonalTitle">Seasonal Picks</h3></div>
@@ -676,6 +682,7 @@
         <div class="modal-details">
           <img id="modalPoster" class="modal-poster" src="" alt="">
           <div class="modal-info">
+            <span class="opencloud-rank" id="modalRank" hidden></span>
             <h2 id="modalTitle"></h2>
             <div class="modal-meta">
               <span id="modalYear" class="meta-item"></span>

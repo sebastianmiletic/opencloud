@@ -172,21 +172,27 @@
   to { opacity: 1; }
 }
 
-/* Cross-origin providers draw their own bars. Cover that strip only while
-   our dock is visible, leaving the full picture intact during playback. */
-#playerOverlay[data-player-dock-visible][data-provider-chrome] {
-  --platinum-dock-height: max(106px, 6.75rem);
-}
+/* Let embedded controls time out without waking them on every pointer move.
+   A feathered blur softens controls a provider keeps visible while paused. */
+#playerOverlay[data-direct-playback] #playerFrame { pointer-events: none; }
 #playerOverlay[data-provider-chrome] .platinum-controls {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: calc(var(--platinum-dock-height) + env(safe-area-inset-bottom));
-  background: #0b0d11;
+  background: transparent;
   pointer-events: auto;
   animation: none;
+  isolation: isolate;
 }
-#playerOverlay[data-provider-chrome] #platinumControls[hidden] { display: none; }
+#playerOverlay[data-provider-chrome] .platinum-controls::before {
+  content: '';
+  position: absolute;
+  inset: -4.5rem 0 0;
+  z-index: -1;
+  pointer-events: none;
+  background: linear-gradient(to top, oklch(.1 .012 258 / .76), oklch(.15 .012 258 / .28) 62%, transparent);
+  -webkit-backdrop-filter: blur(22px);
+  backdrop-filter: blur(22px);
+  -webkit-mask-image: linear-gradient(to bottom, transparent, black 39%);
+  mask-image: linear-gradient(to bottom, transparent, black 39%);
+}
 #playerOverlay #playerSourceControls[aria-pressed="true"] {
   background: var(--text-primary);
   color: var(--bg-primary);

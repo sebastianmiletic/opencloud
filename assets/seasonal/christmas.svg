@@ -1,7 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <path fill="#e6f3ff" d="M16 54a12 12 0 0 1-1-24 17 17 0 0 1 32 2 11 11 0 1 1 2 22Z"/>
-  <path fill="#c4e2f1" d="M6 45c3 4 6 5 11 5h32c4 0 7-2 10-5-1 5-5 9-10 9H16C10 54 7 50 6 45Z"/>
-  <path fill="#df4856" d="M17 29c2-4 3-10 8-17 7-9 19-7 24 1 2 3 2 6 2 9l-8 1c-1-5-3-6-5-7 0 4 3 8 4 12Z"/>
-  <path fill="#f9eee9" d="M19 25c7-1 17-1 24 1 4 1 3 8-1 8l-24-1c-5 0-5-7 1-8Z"/>
-  <circle cx="50" cy="22" r="5" fill="#f9eee9"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+  <path fill="#c0d8ed" d="M7 30a6.5 6.5 0 0 1-1-13 9 9 0 0 1 17.8-1.5A7.3 7.3 0 0 1 24 30Z"/>
+  <path fill="#eff8ff" d="M7 28a5.5 5.5 0 0 1-1-11 9 9 0 0 1 17.8-1.5A6.3 6.3 0 0 1 24 28Z"/>
+  <g shape-rendering="crispEdges">
+    <!-- Hand-stepped crown, with the tip folded over to the right. -->
+    <path fill="#841a39" d="M6 14V9h2V6h2V4h3V2h3V1h7v1h3v2h2v3h1v4h-4V9h-2V8h-2v4h1v5h-3v-1h-4v-1h-4v-1Z"/>
+    <path fill="#d8243d" d="M7 12V9h2V6h2V5h2V3h4V2h6v1h2v1h2v3h1v2h-3V7h-2V6h-3v2h-1v5h-5v-1Z"/>
+    <path fill="#fa4847" d="M8 10V9h2V7h2V5h3V4h3V3h5v1h-3v1h-3v2h-2v2h-2v2h-3v-1Z"/>
+    <path fill="#ff8c6e" d="M12 6h2v1h-2zm3-2h3v1h-3z"/>
+    <path fill="#a0163b" d="M15 12v-2h2V8h2v5h-2v-1zM22 6V5h2v1Z"/>
+    <!-- Wool shadow and staggered fur trim. -->
+    <path fill="#6585aa" d="M4 12h1v-2h6v1h4v1h4v1h3v1h1v4h-1v1h-5v-1h-3v-1h-4v-1H6v-1H4Z"/>
+    <path fill="#bed7e9" d="M4 11h1v-1h6v1h4v1h4v1h3v1h1v3h-2v1h-4v-1h-3v-1h-4v-1H6v-1H4Z"/>
+    <path fill="#fff9eb" d="M4 11h1v-1h6v1h4v1h4v1h3v3h-2v1h-2v-2h-3v-1h-2v1h-2v-2H8v1H5v-1H4Z"/>
+    <path fill="#7694b6" d="M25 9h5v1h1v5h-2v1h-4v-1h-1v-5h1Z"/>
+    <path fill="#c7dfed" d="M25 9h5v1h1v4h-2v1h-4v-1h-1v-4h1Z"/>
+    <path fill="#fff9eb" d="M25 9h4v1h1v2h-2v2h-2v-1h-2v-3h1Z"/>
+  </g>
 </svg>

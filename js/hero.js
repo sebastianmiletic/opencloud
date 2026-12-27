@@ -5,6 +5,7 @@ import { openPlayer } from './player.js';
 import { addTitleArtwork } from './title-art.js';
 import { formatPlaybackTime } from './playback-progress.js';
 import { escapeAttribute, escapeHtml } from './utils.js';
+import { rankText } from './top-ten.js';
 import { fireTV } from './fire-tv.js';
 
 let transitionTimer = null;
@@ -310,6 +311,7 @@ function buildSlideHtml(item, index) {
       <div class="hero-slide-content">
         <div class="hero-info">
           <span class="hero-badge">${item.personalLabel || (resume ? 'Continue' : typeLabel)}</span>
+          <span class="opencloud-rank">${rankText(titleKey(item))}</span>
           <h1><span class="title-text-fallback">${escapeHtml(title ?? '')}</span></h1>
           ${detail ? `<div class="hero-resume-detail">${escapeHtml(detail)}</div>` : ''}
           ${overview ? `<p>${escapeHtml(overview)}</p>` : ''}

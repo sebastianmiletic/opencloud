@@ -47,6 +47,10 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     const hasPosition = state.position != null && state.duration > 0;
     dock.hidden = !enabled || showingSource;
     overlay.toggleAttribute('data-player-dock-visible', !dock.hidden);
+    // Keep hover events out of the embedded player once playback starts.
+    // The initial play gesture and explicit source mode still reach the frame.
+    overlay.toggleAttribute('data-direct-playback', enabled && providerChrome && !showingSource &&
+      !waitingForGesture && state.paused != null && hasPosition);
     timeline.disabled = !hasPosition || !transport;
     timeline.toggleAttribute('data-readonly', hasPosition && !transport);
     timeline.max = max;
@@ -198,6 +202,10 @@ export function initPlatinumControls({ overlay, send, onFullscreen }) {
     return true;
   }
 
+  overlay.querySelector('.player-frame-wrap').addEventListener('click', event => {
+    if (event.target !== event.currentTarget || !overlay.hasAttribute('data-direct-playback')) return;
+    togglePlayback();
+  });
   play.onclick = togglePlayback;
   mute.onclick = toggleMute;
   fullscreen.onclick = onFullscreen;

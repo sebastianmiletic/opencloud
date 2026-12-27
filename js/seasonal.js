@@ -49,6 +49,30 @@ export function holidayFor(date) {
   return '';
 }
 
+export function seasonalIcon(date, preview = '') {
+  return preview || (date.getMonth() === 11 ? 'christmas' : holidayFor(date));
+}
+
+function updateSnow(active) {
+  const existing = document.getElementById('seasonSnow');
+  if (!active) { existing?.remove(); return; }
+  if (existing) return;
+  const snow = document.createElement('div');
+  snow.id = 'seasonSnow';
+  snow.setAttribute('aria-hidden', 'true');
+  for (let i = 0; i < 42; i++) {
+    const flake = document.createElement('i');
+    const duration = 16 + i * 7 % 19;
+    flake.style.setProperty('--x', (i * 61.803 % 100) + '%');
+    flake.style.setProperty('--size', (1.5 + i % 5 * .52) + 'px');
+    flake.style.setProperty('--drift', (i * 31 % 107 - 53) + 'px');
+    flake.style.setProperty('--fall', duration + 's');
+    flake.style.setProperty('--delay', -(i * 17 % 43) / 43 * duration + 's');
+    snow.appendChild(flake);
+  }
+  document.body.appendChild(snow);
+}
+
 export function initSeasonalTheme() {
   const root = document.documentElement;
   const favicon = document.querySelector('link[rel="icon"]');
@@ -59,11 +83,14 @@ export function initSeasonalTheme() {
   function refresh() {
     const now = new Date();
     const holiday = override || holidayFor(now);
-    if ((root.dataset.holiday || '') !== holiday) {
+    const icon = seasonalIcon(now, override);
+    if ((root.dataset.holiday || '') !== holiday || root.hasAttribute('data-santa') !== (icon === 'christmas')) {
+      root.toggleAttribute('data-santa', icon === 'christmas');
+      updateSnow(icon === 'christmas');
       if (holiday) root.dataset.holiday = holiday;
       else delete root.dataset.holiday;
       if (favicon) {
-        favicon.href = holiday ? new URL(`../assets/seasonal/${holiday}.svg`, import.meta.url).href : originalIcon;
+        favicon.href = icon ? new URL(`../assets/seasonal/${icon}.svg`, import.meta.url).href : originalIcon;
       }
       window.dispatchEvent(new Event('opencloud:seasonal-change'));
     }
