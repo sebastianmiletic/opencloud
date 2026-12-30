@@ -169,8 +169,7 @@ export const PLATINUM_SERVERS = Object.freeze(['nebula', 'thunder', 'comet', 'au
 
 export function preferredPlatinumServer(context) {
   if (PLATINUM_SERVERS.includes(context.platinumServer)) return context.platinumServer;
-  // Thunder is the default for every Platinum title because Nebula's CDN can
-  // serve some HLS segments extremely slowly, stalling playback. A manual
-  // server choice (or the Endgame snap's explicit Nebula pin) above still wins.
-  return 'thunder';
+  // Nebula is the highest-quality Platinum source. Manual server choices
+  // above still win (and the Endgame snap pins Nebula explicitly).
+  return 'nebula';
 }
