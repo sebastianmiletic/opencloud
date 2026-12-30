@@ -170,8 +170,8 @@ export const PLATINUM_SERVERS = Object.freeze(['nebula', 'thunder', 'comet', 'au
 export function preferredPlatinumServer(context) {
   if (PLATINUM_SERVERS.includes(context.platinumServer)) return context.platinumServer;
   if (context.type !== 'tv' || String(context.id) !== '71446') return null;
-  // Nebula has an English default for the early multi-audio episodes, but
-  // its single-track editions cannot be switched via the browser API.
-  if (Number(context.season) === 1 && [3, 7, 11, 12, 13].includes(Number(context.episode))) return 'thunder';
-  return 'nebula';
+  // Thunder is the default because Nebula's CDN can serve some HLS segments
+  // extremely slowly, stalling playback on resumed episodes. A manual server
+  // choice above still wins for the current episode.
+  return 'thunder';
 }
