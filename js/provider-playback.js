@@ -169,9 +169,8 @@ export const PLATINUM_SERVERS = Object.freeze(['nebula', 'thunder', 'comet', 'au
 
 export function preferredPlatinumServer(context) {
   if (PLATINUM_SERVERS.includes(context.platinumServer)) return context.platinumServer;
-  if (context.type !== 'tv' || String(context.id) !== '71446') return null;
-  // Thunder is the default because Nebula's CDN can serve some HLS segments
-  // extremely slowly, stalling playback on resumed episodes. A manual server
-  // choice above still wins for the current episode.
+  // Thunder is the default for every Platinum title because Nebula's CDN can
+  // serve some HLS segments extremely slowly, stalling playback. A manual
+  // server choice (or the Endgame snap's explicit Nebula pin) above still wins.
   return 'thunder';
 }
